@@ -10,12 +10,15 @@
 //     in with OAuth as the person lists its tools and calls status. BASE_URL
 //     must be Byname's PUBLIC_URL, since the client checks the resource it
 //     discovers against the URL it connects to.
+//   - The MCP server grade signs in to Byname's own MCP server through its
+//     OAuth and then grades it complete. The instance must run with
+//     SOURCES_ALLOW_PRIVATE_IPS=true so the grade can reach its own URL.
 //   - A password alone never sets a session, and a used setup link is dead.
 //
 // Run it against a fresh compose stack, passing the token of the setup link
 // Byname logs at start:
 //
-//	docker compose up -d --build --wait
+//	SOURCES_ALLOW_PRIVATE_IPS=true docker compose up -d --build --wait
 //	make e2e E2E_SETUP_TOKEN=<token from the setup link>
 //
 // The tests sign in the way a person does, with no test-only backdoor:

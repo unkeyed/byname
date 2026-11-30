@@ -133,6 +133,76 @@ func TestMCPStatus(t *testing.T) {
 	}
 }
 
+// TestMCPServerGradeSignsIn grades Byname's own MCP server, which asks for
+// sign-in, so the grade has to sign in through Byname's OAuth like any MCP
+// client.
+func TestMCPServerGradeSignsIn(t *testing.T) {
+	session := bootstrap(t)
+	server := publicURL + "/mcp"
+	do(t, request{method: "PUT", path: "/v1/mcp-server", session: session, body: map[string]string{"url": server}}).expect(t, http.StatusOK)
+	do(t, request{method: "DELETE", path: "/v1/mcp-server/sign-in", session: session}).expect(t, http.StatusOK)
+
+	var before struct {
+		Latest struct {
+			Partial string `json:"partial"`
+		} `json:"latest"`
+	}
+	do(t, request{method: "POST", path: "/v1/mcp-server/grade", session: session}).decodeAs(t, http.StatusOK, &before)
+	if before.Latest.Partial != "needs_sign_in" {
+		t.Fatalf("grade before sign-in: partial = %q, want needs_sign_in; is the instance running with SOURCES_ALLOW_PRIVATE_IPS=true?", before.Latest.Partial)
+	}
+
+	var started struct{ URL string }
+	do(t, request{method: "POST", path: "/v1/mcp-server/sign-in", session: session, body: map[string]string{"url": server}}).decodeAs(t, http.StatusOK, &started)
+	noFollow := &http.Client{Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	res, err := noFollow.Get(started.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	consent, err := url.Parse(res.Header.Get("Location"))
+	if err != nil || consent.Query().Get("request") == "" {
+		t.Fatalf("GET %s = %d to %q, want the consent page", started.URL, res.StatusCode, res.Header.Get("Location"))
+	}
+	var approved struct{ Redirect string }
+	do(t, request{method: "POST", path: "/v1/oauth/requests/" + consent.Query().Get("request"), session: session,
+		body: map[string]any{"approve": true, "scopes": []string{"results:read"}}}).decodeAs(t, http.StatusOK, &approved)
+	if !strings.HasPrefix(approved.Redirect, publicURL+"/auth/mcp/callback?") {
+		t.Fatalf("consent sent the browser to %q, want Byname's MCP sign-in callback", approved.Redirect)
+	}
+
+	cb, err := http.NewRequest(http.MethodGet, strings.Replace(approved.Redirect, publicURL, baseURL, 1), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cb.AddCookie(&http.Cookie{Name: "byname_session", Value: session})
+	res, err = noFollow.Do(cb)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if back := res.Header.Get("Location"); !strings.HasSuffix(back, "/settings/mcp-server?signed_in=1") {
+		t.Fatalf("callback = %d to %q, want Settings > MCP server with signed_in=1", res.StatusCode, back)
+	}
+
+	var after struct {
+		SignedIn bool `json:"signed_in"`
+		Latest   struct {
+			Partial string `json:"partial"`
+			Server  struct {
+				SignedIn bool `json:"signed_in"`
+			} `json:"server"`
+			Tools []struct{ Name string } `json:"tools"`
+		} `json:"latest"`
+	}
+	do(t, request{method: "POST", path: "/v1/mcp-server/grade", session: session}).decodeAs(t, http.StatusOK, &after)
+	if !after.SignedIn || !after.Latest.Server.SignedIn || after.Latest.Partial != "" || len(after.Latest.Tools) == 0 {
+		t.Fatalf("grade after sign-in: signed_in %v, graded signed in %v, partial %q, %d tools; want a complete grade with tools",
+			after.SignedIn, after.Latest.Server.SignedIn, after.Latest.Partial, len(after.Latest.Tools))
+	}
+	t.Logf("graded %s signed in: partial %q, %d tools", server, after.Latest.Partial, len(after.Latest.Tools))
+}
+
 func TestPasswordAloneIsRefused(t *testing.T) {
 	bootstrap(t)
 	res := do(t, request{method: "POST", path: "/auth/password", body: map[string]string{"email": adminEmail, "password": "a-guessed-password"}})
