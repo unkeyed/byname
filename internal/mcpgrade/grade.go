@@ -14,7 +14,8 @@ import (
 type Target struct {
 	// URL is the Streamable HTTP endpoint.
 	URL string
-	// Token, when set, is sent as "Authorization: Bearer" on requests to URL
+	// Token, when set, is the access token from an admin's sign-in to the
+	// server. It is sent as "Authorization: Bearer" on requests to URL
 	// itself and nowhere else: not to well-known documents, authorization
 	// servers or the registry. Authorization is always probed without it.
 	Token string
@@ -51,7 +52,7 @@ type Report struct {
 	Rules      string        `json:"rules" jsonschema:"the version of the check catalog this grade used"`
 	Score      int           `json:"score" jsonschema:"0 to 100, the equal-weight mean of the categories that count"`
 	Grade      Letter        `json:"grade"`
-	Partial    PartialReason `json:"partial" jsonschema:"empty when complete; else why a required category counted as 0: needs_token, no_session or no_tools"`
+	Partial    PartialReason `json:"partial" jsonschema:"empty when complete; else why a required category counted as 0: needs_sign_in, no_session or no_tools"`
 	Server     ServerInfo    `json:"server"`
 	Categories []Category    `json:"categories"`
 	Tools      []Tool        `json:"tools" jsonschema:"each tool as listed, with its documentation score by the rules"`
@@ -62,10 +63,10 @@ type Report struct {
 type PartialReason string
 
 const (
-	Complete   PartialReason = ""
-	NeedsToken PartialReason = "needs_token"
-	NoSession  PartialReason = "no_session"
-	NoTools    PartialReason = "no_tools"
+	Complete    PartialReason = ""
+	NeedsSignIn PartialReason = "needs_sign_in"
+	NoSession   PartialReason = "no_session"
+	NoTools     PartialReason = "no_tools"
 )
 
 // Letter is A+, A, B, C, D or F.
@@ -95,7 +96,7 @@ type ServerInfo struct {
 	ProtocolVersion string `json:"protocol_version" jsonschema:"empty when no session was made"`
 	Transport       string `json:"transport" jsonschema:"streamable_http, sse or none"`
 	NegotiateMS     *int   `json:"negotiate_ms"`
-	TokenUsed       bool   `json:"token_used"`
+	SignedIn        bool   `json:"signed_in" jsonschema:"whether the grade ran as the admin who signed in to the server"`
 }
 
 // Category is one equal-weight part of the score.
@@ -104,7 +105,7 @@ type Category struct {
 	Title string `json:"title"`
 	// Score is null when the category does not count: an optional one with
 	// nothing to assess. A required one that cannot be assessed counts as 0
-	// with Note saying why, such as "Needs a token to grade".
+	// with Note saying why, such as "Needs sign-in to grade".
 	Score  *int    `json:"score"`
 	Note   string  `json:"note"`
 	Checks []Check `json:"checks"`

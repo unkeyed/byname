@@ -90,8 +90,8 @@ func score(o *observation) Report {
 // category that can go unassessed is documentation, when no tool is listed.
 func partialReason(o *observation) PartialReason {
 	switch {
-	case needsToken(o):
-		return NeedsToken
+	case needsSignIn(o):
+		return NeedsSignIn
 	case o.session == nil:
 		return NoSession
 	}
@@ -155,7 +155,7 @@ func serverInfo(o *observation) ServerInfo {
 	}
 	s.ProtocolVersion = o.session.init.ProtocolVersion
 	s.NegotiateMS = new(int(o.session.negotiate.Milliseconds()))
-	s.TokenUsed = o.tokenGiven
+	s.SignedIn = o.signedIn
 	if si := o.session.init.ServerInfo; si != nil {
 		s.Name, s.Title, s.Version = si.Name, si.Title, si.Version
 	}

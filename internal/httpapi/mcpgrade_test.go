@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -14,9 +15,8 @@ import (
 
 	"github.com/unkeyed/byname/internal/core"
 	"github.com/unkeyed/byname/internal/engines/tregtest"
+	"github.com/unkeyed/byname/internal/mcpgrade/mcpgradetest"
 )
-
-const mcpToken = "mcp_secret_northwind_tokenvalue"
 
 func fakeMCPRegistry(t *testing.T) string {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, `{"servers":[]}`) }))
@@ -24,30 +24,30 @@ func fakeMCPRegistry(t *testing.T) string {
 	return srv.URL
 }
 
-func northwindMCP(t *testing.T) string {
+// mcpCallback has person start a sign-in to srv and plays the browser
+// through srv's sign-in page, returning the callback path it comes back
+// to on Byname.
+func mcpCallback(t *testing.T, person client, srv *mcpgradetest.Server) string {
 	t.Helper()
-	srv := mcp.NewServer(&mcp.Implementation{Name: "northwind", Title: "Northwind", Version: "1.0.0"}, nil)
-	mcp.AddTool(srv, &mcp.Tool{Name: "search", Description: "Searches Northwind's documentation and returns the best pages."},
-		func(context.Context, *mcp.CallToolRequest, struct{}) (*mcp.CallToolResult, struct{}, error) {
-			t.Error("the grade called a tool")
-			return nil, struct{}{}, nil
-		})
-	h := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return srv }, &mcp.StreamableHTTPOptions{Stateless: true})
-	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "Bearer "+mcpToken {
-			w.Header().Set("WWW-Authenticate", `Bearer realm="northwind"`)
-			http.Error(w, "sign in", http.StatusUnauthorized)
-			return
-		}
-		h.ServeHTTP(w, r)
-	}))
-	t.Cleanup(ts.Close)
-	return ts.URL + "/mcp"
+	var start struct{ URL string }
+	person.call("POST", "/v1/mcp-server/sign-in", map[string]string{"url": srv.URL}, http.StatusOK, &start)
+	back := srv.SignIn(t, start.URL)
+	if back.Path != "/auth/mcp/callback" {
+		t.Fatalf("the server's sign-in sent the browser to %s", back)
+	}
+	return "/auth/mcp/callback?" + back.RawQuery
+}
+
+func signInToMCP(t *testing.T, person client, srv *mcpgradetest.Server) {
+	t.Helper()
+	if code, loc := browserReturn(t, person, mcpCallback(t, person, srv)); code != http.StatusSeeOther || loc != "/e/default/settings/mcp-server?signed_in=1" {
+		t.Fatalf("signing in to the MCP server = %d to %q", code, loc)
+	}
 }
 
 type mcpServerView struct {
 	URL      string `json:"url"`
-	TokenSet bool   `json:"token_set"`
+	SignedIn bool   `json:"signed_in"`
 	Latest   *struct {
 		ID      int64  `json:"id"`
 		URL     string `json:"url"`
@@ -55,7 +55,7 @@ type mcpServerView struct {
 		Grade   string `json:"grade"`
 		Partial string `json:"partial"`
 		Server  struct {
-			TokenUsed bool `json:"token_used"`
+			SignedIn bool `json:"signed_in"`
 		} `json:"server"`
 		Categories []struct {
 			ID     string            `json:"id"`
@@ -117,11 +117,12 @@ func TestMCPServerGradeOverHTTP(t *testing.T) {
 	editor, viewer := join("ed@example.com", core.Editor), join("vi@example.com", core.Viewer)
 	var bodies []string
 	keep := func(r reply) reply { bodies = append(bodies, string(r.body)); return r }
-	endpoint := northwindMCP(t)
+	srv := mcpgradetest.New(t, true)
+	endpoint := srv.URL
 
 	var v mcpServerView
 	r := keep(viewer.call("GET", "/v1/mcp-server", nil, http.StatusOK, &v))
-	if v.URL != "" || v.TokenSet || v.Latest != nil || v.History == nil || !strings.Contains(string(r.body), `"history":[]`) {
+	if v.URL != "" || v.SignedIn || v.Latest != nil || v.History == nil || !strings.Contains(string(r.body), `"history":[]`) {
 		t.Fatalf("before a URL: %s", r.body)
 	}
 	agent.call("POST", "/v1/mcp-server/grade", nil, http.StatusBadRequest, nil)
@@ -134,27 +135,40 @@ func TestMCPServerGradeOverHTTP(t *testing.T) {
 	}
 
 	for _, as := range []client{agent, editor, viewer} {
-		if r := as.do("PUT", "/v1/mcp-server/token", map[string]string{"token": mcpToken}); r.code != http.StatusForbidden {
-			t.Errorf("PUT /v1/mcp-server/token by a non-admin = %d %s, want 403", r.code, r.body)
+		if r := as.do("POST", "/v1/mcp-server/sign-in", map[string]string{"url": endpoint}); r.code != http.StatusForbidden {
+			t.Errorf("POST /v1/mcp-server/sign-in by a non-admin = %d %s, want 403", r.code, r.body)
+		}
+		if r := as.do("DELETE", "/v1/mcp-server/sign-in", nil); r.code != http.StatusForbidden {
+			t.Errorf("DELETE /v1/mcp-server/sign-in by a non-admin = %d %s, want 403", r.code, r.body)
 		}
 	}
 	reader.call("POST", "/v1/mcp-server/grade", nil, http.StatusForbidden, nil)
 	viewer.call("POST", "/v1/mcp-server/grade", nil, http.StatusForbidden, nil)
 
 	keep(agent.call("POST", "/v1/mcp-server/grade", nil, http.StatusOK, &v))
-	if v.Latest == nil || v.Latest.Partial != "needs_token" || v.Latest.Server.TokenUsed || v.Latest.URL != endpoint || len(v.Latest.Categories) != 6 {
-		t.Fatalf("a grade without the token = %+v", v.Latest)
+	if v.Latest == nil || v.Latest.Partial != "needs_sign_in" || v.Latest.Server.SignedIn || v.Latest.URL != endpoint || len(v.Latest.Categories) != 6 {
+		t.Fatalf("a grade signed out = %+v", v.Latest)
 	}
 	partial := v.Latest.ID
 
-	person.call("PUT", "/v1/mcp-server/token", map[string]string{"token": mcpToken, "url": "https://mcp.elsewhere.example/mcp"}, http.StatusConflict, nil)
-	keep(person.call("PUT", "/v1/mcp-server/token", map[string]string{"token": mcpToken, "url": endpoint}, http.StatusOK, &v))
-	if !v.TokenSet {
-		t.Fatal("token_set is false after an admin set it")
+	person.call("POST", "/v1/mcp-server/sign-in", map[string]string{"url": "https://mcp.elsewhere.example/mcp"}, http.StatusConflict, nil)
+	callback := mcpCallback(t, person, srv)
+	if code, loc := browserReturn(t, editor, callback); code != http.StatusSeeOther || !strings.HasPrefix(loc, "/e/default/settings/mcp-server?error=") || !strings.Contains(loc, "sign+in+to+Byname+as+an+admin") {
+		t.Fatalf("an editor landing on the callback = %d to %q", code, loc)
+	}
+	if _, loc := browserReturn(t, person, strings.Replace(callback, "code=", "code=x", 1)); !strings.HasPrefix(loc, "/e/default/settings/mcp-server?error=") {
+		t.Fatalf("a callback with a code the server never issued redirected to %q", loc)
+	}
+	if code, loc := browserReturn(t, person, callback); code != http.StatusSeeOther || loc != "/e/default/settings/mcp-server?signed_in=1" {
+		t.Fatalf("the admin landing on the callback = %d to %q", code, loc)
+	}
+	keep(viewer.call("GET", "/v1/mcp-server", nil, http.StatusOK, &v))
+	if !v.SignedIn {
+		t.Fatal("signed_in is false after an admin signed in")
 	}
 	keep(editor.call("POST", "/v1/mcp-server/grade", nil, http.StatusOK, &v))
-	if v.Latest.Partial != "" || !v.Latest.Server.TokenUsed || len(v.Latest.Tools) != 1 {
-		t.Fatalf("a grade with the token = %+v", v.Latest)
+	if v.Latest.Partial != "" || !v.Latest.Server.SignedIn || len(v.Latest.Tools) != 1 {
+		t.Fatalf("a grade signed in = %+v", v.Latest)
 	}
 	if len(v.History) != 2 || v.History[0].ID != v.Latest.ID || v.History[1].ID != partial || v.History[0].Score <= v.History[1].Score {
 		t.Fatalf("history = %+v, want the full grade above the partial one", v.History)
@@ -173,20 +187,41 @@ func TestMCPServerGradeOverHTTP(t *testing.T) {
 		t.Fatalf("%d grades stored, %v; want the newest 50", stored, err)
 	}
 
+	keep(person.call("DELETE", "/v1/mcp-server/sign-in", nil, http.StatusOK, &v))
+	if v.SignedIn || v.URL != endpoint {
+		t.Fatalf("after signing out: %+v", v)
+	}
+	signInToMCP(t, person, srv)
 	keep(reader.call("GET", "/v1/mcp-server", nil, http.StatusOK, nil))
 	u, _ := url.Parse(endpoint)
 	keep(agent.call("PUT", "/v1/mcp-server", map[string]string{"url": "http://localhost:" + u.Port() + "/mcp"}, http.StatusOK, &v))
-	if v.TokenSet {
-		t.Error("moving the URL to another host kept the token")
+	if v.SignedIn {
+		t.Error("moving the URL to another host kept the sign-in")
 	}
 	keep(agent.call("PUT", "/v1/mcp-server", map[string]string{"url": ""}, http.StatusOK, &v))
 	if v.URL != "" || v.Latest == nil {
 		t.Errorf("removing the server = %+v, want no URL and the grades kept", v)
 	}
 	for _, b := range bodies {
-		if strings.Contains(b, mcpToken) {
-			t.Fatalf("an API response carries the MCP server token: %s", b)
+		if strings.Contains(b, "access_token") || strings.Contains(b, "refresh_token") {
+			t.Fatalf("an API response carries the MCP server sign-in: %s", b)
 		}
+	}
+}
+
+func TestMCPClientDocumentIsPublic(t *testing.T) {
+	c := newServer(t)
+	var d struct {
+		ClientID     string   `json:"client_id"`
+		ClientName   string   `json:"client_name"`
+		RedirectURIs []string `json:"redirect_uris"`
+		GrantTypes   []string `json:"grant_types"`
+		AuthMethod   string   `json:"token_endpoint_auth_method"`
+	}
+	c.call("GET", "/oauth/mcp-client.json", nil, http.StatusOK, &d)
+	if d.ClientID != testOrigin+"/oauth/mcp-client.json" || d.ClientName != "Byname" || len(d.RedirectURIs) != 1 ||
+		d.RedirectURIs[0] != testOrigin+"/auth/mcp/callback" || !slices.Contains(d.GrantTypes, "refresh_token") || d.AuthMethod != "none" {
+		t.Errorf("GET /oauth/mcp-client.json = %+v", d)
 	}
 }
 
@@ -196,9 +231,9 @@ func TestMCPToolReviewOverHTTP(t *testing.T) {
 	reader := c.withKey(t, person, core.ResultsRead)
 	c.treg.Reply(func(tregtest.Call) []byte { return tregtest.LLMBody(reviewReply) })
 	agent.call("POST", "/v1/mcp-server/review", nil, http.StatusBadRequest, nil)
-	endpoint := northwindMCP(t)
-	agent.call("PUT", "/v1/mcp-server", map[string]string{"url": endpoint}, http.StatusOK, nil)
-	person.call("PUT", "/v1/mcp-server/token", map[string]string{"token": mcpToken, "url": endpoint}, http.StatusOK, nil)
+	srv := mcpgradetest.New(t, true)
+	agent.call("PUT", "/v1/mcp-server", map[string]string{"url": srv.URL}, http.StatusOK, nil)
+	signInToMCP(t, person, srv)
 	var v mcpServerView
 	r := agent.call("POST", "/v1/mcp-server/grade", nil, http.StatusOK, &v)
 	if v.Review.Status != "none" || v.Review.HasToken || v.Review.Tools != 1 || v.Review.EstimateTools != 1 || !strings.Contains(string(r.body), `"review":null`) {
@@ -246,7 +281,8 @@ func TestMCPToolReviewOverHTTP(t *testing.T) {
 // against its schema.
 func TestMCPServerToolsOverMCP(t *testing.T) {
 	anon, person := newLocalServer(t)
-	endpoint := northwindMCP(t)
+	srv := mcpgradetest.New(t, true)
+	endpoint := srv.URL
 	id := register(t, anon, "grader", loopbackRedirect)
 	p := authorizeQuery(anon, id, loopbackRedirect)
 	p.query.Set("scope", "results:read config:write runs:write")
@@ -279,19 +315,19 @@ func TestMCPServerToolsOverMCP(t *testing.T) {
 	if v := call("set_mcp_server", map[string]any{"url": endpoint}); v.URL != endpoint {
 		t.Fatalf("set_mcp_server = %+v", v)
 	}
-	person.call("PUT", "/v1/mcp-server/token", map[string]string{"token": mcpToken, "url": endpoint}, http.StatusOK, nil)
+	signInToMCP(t, person, srv)
 	if v := call("grade_mcp_server", nil); v.Latest == nil || v.Latest.Partial != "" || len(v.Latest.Tools) != 1 {
 		t.Fatalf("grade_mcp_server = %+v", v.Latest)
 	}
-	person.call("PUT", "/v1/mcp-server/token", map[string]string{"token": ""}, http.StatusOK, nil)
-	if v := call("grade_mcp_server", nil); v.Latest == nil || v.Latest.Partial != "needs_token" || len(v.History) != 2 {
-		t.Fatalf("grade_mcp_server without the token = %+v", v.Latest)
+	person.call("DELETE", "/v1/mcp-server/sign-in", nil, http.StatusOK, nil)
+	if v := call("grade_mcp_server", nil); v.Latest == nil || v.Latest.Partial != "needs_sign_in" || len(v.History) != 2 {
+		t.Fatalf("grade_mcp_server signed out = %+v", v.Latest)
 	}
-	if v := call("mcp_server_grade", nil); v.TokenSet || len(v.History) != 2 {
+	if v := call("mcp_server_grade", nil); v.SignedIn || len(v.History) != 2 {
 		t.Fatalf("mcp_server_grade = %+v", v)
 	}
 
-	person.call("PUT", "/v1/mcp-server/token", map[string]string{"token": mcpToken, "url": endpoint}, http.StatusOK, nil)
+	signInToMCP(t, person, srv)
 	call("grade_mcp_server", nil)
 	if res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "review_mcp_tools"}); err != nil || !res.IsError {
 		t.Fatalf("review_mcp_tools without a Treg token = %v, %+v; want a tool error", err, res)

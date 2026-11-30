@@ -236,7 +236,7 @@ func TestGradeWellDocumentedServer(t *testing.T) {
 	if r.Score != 100 || r.Grade != "A+" {
 		t.Errorf("score %d %s, want 100 A+", r.Score, r.Grade)
 	}
-	if r.Server.ProtocolVersion != "2026-07-28" || r.Server.Name != "northwind-docs" || r.Server.TokenUsed {
+	if r.Server.ProtocolVersion != "2026-07-28" || r.Server.Name != "northwind-docs" || r.Server.SignedIn {
 		t.Errorf("server %+v", r.Server)
 	}
 	if len(r.Tools) != 1 || r.Tools[0].Score != 100 || len(r.Tools[0].Params) != 2 || !r.Tools[0].HasOutput {
@@ -319,8 +319,8 @@ func TestGradeSignIn(t *testing.T) {
 			for id, want := range tc.want {
 				wantStatus(t, r, id, want)
 			}
-			if c := categoryIn(t, r, "metadata"); scoreOf(c) != "0" || c.Note != "Needs a token to grade" {
-				t.Errorf("metadata without a token %s %q", scoreOf(c), c.Note)
+			if c := categoryIn(t, r, "metadata"); scoreOf(c) != "0" || c.Note != "Needs sign-in to grade" {
+				t.Errorf("metadata signed out %s %q", scoreOf(c), c.Note)
 			}
 			wantStatus(t, r, "connection.transport", Pass)
 			wantStatus(t, r, "connection.negotiate", Skipped)
@@ -332,7 +332,7 @@ func TestGradeWithToken(t *testing.T) {
 	f := &fake{toolsJSON: `[{"name":"lookup","description":"Looks up one customer record.","inputSchema":{"type":"object"}}]`,
 		signIn: true, token: "secret", prm: true, s256: true}
 	r := grade(t, Target{URL: f.start(t), Token: "secret"})
-	if !r.Server.TokenUsed || len(r.Tools) != 1 {
+	if !r.Server.SignedIn || len(r.Tools) != 1 {
 		t.Errorf("a token should open the session: %+v, %d tools", r.Server, len(r.Tools))
 	}
 	wantStatus(t, r, "authorization.pkce", Pass)

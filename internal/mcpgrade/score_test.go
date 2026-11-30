@@ -164,17 +164,17 @@ func TestSignInWithoutToken(t *testing.T) {
 			t.Errorf("%s scored %s, want %s", id, scoreOf(c), s)
 		}
 	}
-	if c := categoryIn(t, r, "metadata"); c.Note != "Needs a token to grade" {
-		t.Errorf("a required category that needs a token should say so, got %q", c.Note)
+	if c := categoryIn(t, r, "metadata"); c.Note != "Needs sign-in to grade" {
+		t.Errorf("a required category that needs sign-in should say so, got %q", c.Note)
 	}
-	if ch := checkIn(t, r, "connection.negotiate"); ch.Status != Skipped || ch.Finding != "Needs a token to grade" {
+	if ch := checkIn(t, r, "connection.negotiate"); ch.Status != Skipped || ch.Finding != "Needs sign-in to grade" {
 		t.Errorf("negotiate %s %q", ch.Status, ch.Finding)
 	}
 	if r.Score != 50 || r.Grade != "D" {
 		t.Errorf("overall %d %s, want the mean of six categories, 50 D", r.Score, r.Grade)
 	}
-	if r.Partial != NeedsToken {
-		t.Errorf("a grade whose tool checks sign-in blocked is partial %q, want %q", r.Partial, NeedsToken)
+	if r.Partial != NeedsSignIn {
+		t.Errorf("a grade whose tool checks sign-in blocked is partial %q, want %q", r.Partial, NeedsSignIn)
 	}
 }
 
@@ -186,7 +186,7 @@ func TestPartialSaysWhy(t *testing.T) {
 		zeroed string
 	}{
 		{"complete", good, Complete, ""},
-		{"sign-in without a token", signIn, NeedsToken, "metadata"},
+		{"sign-in not done", signIn, NeedsSignIn, "metadata"},
 		{"no session", func() *observation {
 			o := good()
 			o.session, o.sessionErr = nil, errors.New("connection refused")

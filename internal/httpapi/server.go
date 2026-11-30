@@ -184,7 +184,10 @@ var routes = []route{
 
 	{"GET /v1/mcp-server", needs(core.ResultsRead), (*server).mcpServer},
 	{"PUT /v1/mcp-server", needs(core.ConfigWrite), (*server).setMCPServer},
-	{"PUT /v1/mcp-server/token", admin, (*server).setMCPServerToken},
+	{"POST /v1/mcp-server/sign-in", admin, (*server).startMCPSignIn},
+	{"DELETE /v1/mcp-server/sign-in", admin, (*server).mcpSignOut},
+	{"GET /auth/mcp/callback", public, (*server).mcpSignInCallback},
+	{"GET /oauth/mcp-client.json", public, (*server).mcpClientDocument},
 	{"POST /v1/mcp-server/grade", needs(core.RunsWrite), (*server).gradeMCPServer},
 	{"POST /v1/mcp-server/review", needs(core.RunsWrite), (*server).reviewMCPTools},
 

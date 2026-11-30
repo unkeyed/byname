@@ -120,7 +120,8 @@ tags:
       score, a letter, category scores and each check with how to fix it.
       The grade reads the server's metadata and never calls a tool.
       results:read reads the grades; config:write sets the URL; runs:write
-      grades it now; a signed-in admin sets the token.
+      grades it now; a signed-in admin signs in to a server that asks for
+      it, through the server's own OAuth sign-in.
   - name: settings
     description: Keys, apps, the team and the Treg token, for signed-in admins, and the consent page.
   - name: auth
@@ -3151,7 +3152,7 @@ paths:
     get:
       tags: [mcp-server]
       operationId: getMCPServer
-      summary: Your MCP server, whether a token is stored, its newest grade in full and the scores of the newest 50. Never the token.
+      summary: Your MCP server, whether an admin signed in to it, its newest grade in full and the scores of the newest 50. Never a token.
       security:
         - apiKey: [results:read]
         - session: [results:read]
@@ -3171,7 +3172,7 @@ paths:
     put:
       tags: [mcp-server]
       operationId: setMCPServer
-      summary: Set the MCP server to grade. A URL on another origin deletes the stored token; an empty URL removes the server and its token, and keeps the grades.
+      summary: Set the MCP server to grade. A URL on another origin signs out of the server; an empty URL removes the server and signs out, and keeps the grades.
       security:
         - apiKey: [config:write]
         - session: [config:write]
@@ -3203,12 +3204,21 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "503":
           $ref: "#/components/responses/Unavailable"
-  /v1/mcp-server/token:
-    put:
+  /v1/mcp-server/sign-in:
+    post:
       tags: [mcp-server]
-      operationId: setMCPServerToken
-      summary: Store the bearer token the grade sends to the server URL, sealed with ENCRYPTION_KEY, or delete it with an empty token.
-      description: Needs a recent sign-in. The grade sends the token only to the server URL itself, never to its sign-in metadata, its authorization server or the registry. The response never carries the token.
+      operationId: startMCPServerSignIn
+      summary: Start signing in to the MCP server, as an MCP client does, so grades run as you.
+      description: >-
+        Needs a recent sign-in. Byname posts an initialize without credentials,
+        follows the 401's Bearer challenge to the server's protected resource
+        metadata and its authorization server's metadata, and registers itself
+        there with its client ID metadata document at /oauth/mcp-client.json
+        or by dynamic client registration. Open the returned URL in the
+        browser; the server's sign-in sends it back to /auth/mcp/callback,
+        which stores the grant sealed with ENCRYPTION_KEY and redirects to
+        Settings > MCP server. A 400 says which step the server failed, such as
+        not asking for sign-in at all.
       security:
         - session: [admin]
       requestBody:
@@ -3217,24 +3227,24 @@ paths:
           application/json:
             schema:
               type: object
-              required: [token]
+              required: [url]
               additionalProperties: false
               properties:
-                token:
-                  type: string
-                  maxLength: 4096
-                  description: A bearer token the server accepts. Empty deletes the stored one.
                 url:
                   type: string
                   maxLength: 2048
-                  description: The server URL the token is for, as the admin saw it. Needed with a token; the write fails when the stored URL differs.
+                  description: The server URL as the admin saw it. The sign-in fails when the stored URL differs.
       responses:
         "200":
-          description: The server and its grades.
+          description: The server's sign-in page.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/MCPServer"
+                type: object
+                required: [url]
+                properties:
+                  url:
+                    type: string
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -3243,6 +3253,27 @@ paths:
           $ref: "#/components/responses/Reauth"
         "409":
           $ref: "#/components/responses/Conflict"
+        "502":
+          $ref: "#/components/responses/BadGateway"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+    delete:
+      tags: [mcp-server]
+      operationId: signOutOfMCPServer
+      summary: Sign out of the MCP server. Deletes the stored grant; grades run signed out. Nothing is revoked at the server.
+      security:
+        - session: [admin]
+      responses:
+        "200":
+          description: The server and its grades.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MCPServer"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "503":
           $ref: "#/components/responses/Unavailable"
   /v1/mcp-server/grade:
@@ -4571,6 +4602,70 @@ paths:
       responses:
         "303":
           description: Back to Settings > Search engines, or onboarding.
+  /auth/mcp/callback:
+    get:
+      tags: [mcp-server]
+      operationId: finishMCPServerSignIn
+      summary: Where an MCP server's sign-in sends the browser back.
+      description: Only the admin who started the sign-in can finish it, with their session, within 15 minutes, and only while the server URL is the one the sign-in started for. Always redirects to Settings > MCP server in the entity the sign-in started in, with ?signed_in=1, or ?error= saying what went wrong, including a missing or non-admin session.
+      security: []
+      parameters:
+        - name: state
+          in: query
+          schema:
+            type: string
+        - name: code
+          in: query
+          schema:
+            type: string
+        - name: error
+          in: query
+          schema:
+            type: string
+        - name: iss
+          in: query
+          schema:
+            type: string
+      responses:
+        "303":
+          description: Back to Settings > MCP server.
+  /oauth/mcp-client.json:
+    get:
+      tags: [mcp-server]
+      operationId: getMCPClientDocument
+      summary: Byname's OAuth client ID metadata document, which an MCP server's authorization server reads when Byname signs in with this URL as its client_id.
+      security: []
+      responses:
+        "200":
+          description: The document.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [client_id, client_name, redirect_uris, grant_types, response_types, token_endpoint_auth_method]
+                properties:
+                  client_id:
+                    type: string
+                    description: This document's own URL.
+                  client_name:
+                    type: string
+                  redirect_uris:
+                    type: array
+                    items:
+                      type: string
+                    description: /auth/mcp/callback under PUBLIC_URL.
+                  grant_types:
+                    type: array
+                    items:
+                      type: string
+                  response_types:
+                    type: array
+                    items:
+                      type: string
+                  token_endpoint_auth_method:
+                    type: string
+                  application_type:
+                    type: string
   /auth/setup/{token}:
     parameters:
       - name: token
@@ -8478,15 +8573,15 @@ components:
           type: string
     MCPServer:
       type: object
-      description: Your MCP server as anyone with results:read sees it. Never the token.
-      required: [url, token_set, latest, history, review]
+      description: Your MCP server as anyone with results:read sees it. Never a token.
+      required: [url, signed_in, latest, history, review]
       properties:
         url:
           type: string
           description: The endpoint graded. Empty when none is set.
-        token_set:
+        signed_in:
           type: boolean
-          description: A bearer token is stored.
+          description: An admin signed in to the server, so grades run as that admin.
         latest:
           description: The newest grade in full. Null before the first.
           oneOf:
@@ -8591,11 +8686,11 @@ components:
           $ref: "#/components/schemas/MCPLetter"
         partial:
           type: string
-          enum: ["", needs_token, no_session, no_tools]
-          description: Empty when the grade is complete. Otherwise why a required category counted as 0 because none of its checks could be assessed. needs_token means sign-in blocked the session and no token is stored, no_session means no session started for another reason (connection says why), no_tools means the server listed no tools.
+          enum: ["", needs_sign_in, no_session, no_tools]
+          description: Empty when the grade is complete. Otherwise why a required category counted as 0 because none of its checks could be assessed. needs_sign_in means the server asks for sign-in and no admin has signed in, no_session means no session started for another reason (connection says why), no_tools means the server listed no tools.
         server:
           type: object
-          required: [name, title, version, protocol_version, transport, negotiate_ms, token_used]
+          required: [name, title, version, protocol_version, transport, negotiate_ms, signed_in]
           properties:
             name:
               type: string
@@ -8612,8 +8707,9 @@ components:
             negotiate_ms:
               type: [integer, "null"]
               description: How long the session took to start. Shown, not scored.
-            token_used:
+            signed_in:
               type: boolean
+              description: The grade ran as the admin who signed in to the server.
         categories:
           type: array
           items:
@@ -8637,7 +8733,7 @@ components:
           description: 0 to 100. Null when an optional category had nothing to assess and does not count.
         note:
           type: string
-          description: Why the category was not assessed, such as Needs a token to grade. Empty otherwise.
+          description: Why the category was not assessed, such as Needs sign-in to grade. Empty otherwise.
         checks:
           type: array
           items:

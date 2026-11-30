@@ -12,12 +12,12 @@ import (
 
 func addMCPGradeTools(srv *mcp.Server, svc app.Services) {
 	addTool(srv, core.ResultsRead, &mcp.Tool{Name: "mcp_server_grade", Annotations: readOnly(),
-		Description: "The entity's own MCP server graded against the MCP spec essentials: the URL, whether a token is stored (never the token), the newest grade in full (0 to 100 score, letter, whether it is partial and why, each category's score and each check's status, finding and fix, and each tool's documentation score and model review) and the scores of the newest 50 grades, and the paid review's status, score and estimate. GET /v1/mcp-server."},
+		Description: "The entity's own MCP server graded against the MCP spec essentials: the URL, whether an admin signed in to it so grades run as them (never a token), the newest grade in full (0 to 100 score, letter, whether it is partial and why, each category's score and each check's status, finding and fix, and each tool's documentation score and model review) and the scores of the newest 50 grades, and the paid review's status, score and estimate. GET /v1/mcp-server."},
 		func(ctx context.Context, _ core.Actor, _ noInput) (mcpgrade.Server, error) {
 			return svc.MCPGrade.Server(ctx)
 		})
 	addTool(srv, core.ConfigWrite, &mcp.Tool{Name: "set_mcp_server", Annotations: mutates(false, true),
-		Description: "Set the entity's MCP server URL, its Streamable HTTP endpoint. A URL on another origin deletes the stored token; an empty URL removes the server and its token and keeps the grades. Does not grade; call grade_mcp_server next. PUT /v1/mcp-server."},
+		Description: "Set the entity's MCP server URL, its Streamable HTTP endpoint. A URL on another origin signs out of the server; an empty URL removes the server, signs out and keeps the grades. Signing in to a server that asks for it is for an admin in the browser, under Settings > MCP server. Does not grade; call grade_mcp_server next. PUT /v1/mcp-server."},
 		func(ctx context.Context, _ core.Actor, in mcpgrade.URLInput) (mcpgrade.Server, error) {
 			return svc.MCPGrade.SetURL(ctx, in.URL)
 		})
