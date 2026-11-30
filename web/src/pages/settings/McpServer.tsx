@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useIsMutating, useMutation, useMutationState, useQueryClient } from "@tanstack/react-query";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { api, ApiError, type McpCategory, type McpGrade, type McpReview, type McpServer as Server, type McpTool } from "../../api";
 import { Donut, Sparkline } from "../../charts";
 import { useToast } from "../../components/Toaster";
@@ -26,6 +26,7 @@ import {
   transportLabel,
 } from "./mcpserver/model";
 import { useReauthMutation } from "./Reauth";
+import { Banner } from "./SearchEngines";
 import { SettingsHeader, SettingsSubhead } from "./Settings";
 
 const gradingHint = "Grading reads the server's metadata and tool list, never calls a tool, and takes up to 30 seconds.";
@@ -36,6 +37,7 @@ export function McpServer() {
   return (
     <>
       <SettingsHeader title="MCP server" />
+      <SignInReturn />
       {!canEdit && <ReadOnlyNote>You can see the grade. An admin or editor can change the server and grade it again.</ReadOnlyNote>}
       {server.isPending ? <Pending /> : server.isError ? <ErrorNote error={server.error} /> : <Page s={server.data} canEdit={canEdit} />}
     </>
@@ -75,7 +77,7 @@ function Page({ s, canEdit }: { s: Server; canEdit: boolean }) {
             <span className="font-mono text-xs [overflow-wrap:anywhere]">{s.url}</span>
           </p>
         )}
-        <TokenRow s={s} />
+        <SignInRow s={s} />
       </section>
       {g ? (
         <>
@@ -142,7 +144,7 @@ function UrlForm({ url }: { url: string }) {
   const busy = save.isPending || grade.pending;
   return (
     <form onSubmit={submit} className="space-y-3">
-      <Field label="Server URL" hint="The Streamable HTTP endpoint agents connect to, such as https://mcp.example.com/mcp. A URL on another host drops the stored token.">
+      <Field label="Server URL" hint="The Streamable HTTP endpoint agents connect to, such as https://mcp.example.com/mcp. A URL on another host signs out of the server.">
         <input className={cx(inputClass, "font-mono text-[16px] md:text-xs")} value={value} onChange={(e) => setValue(e.target.value)} placeholder="https://mcp.example.com/mcp" type="url" autoCapitalize="none" spellCheck={false} />
       </Field>
       <div className="flex flex-wrap items-center gap-2">
@@ -150,7 +152,7 @@ function UrlForm({ url }: { url: string }) {
           {save.isPending ? "Saving…" : grade.pending ? "Grading…" : canRun ? "Save and grade" : "Save"}
         </Button>
         {url && (
-          <ConfirmButton label="Remove server" confirmLabel="Remove the server and its token?" onConfirm={() => save.mutate("")} disabled={busy} className="ml-auto">
+          <ConfirmButton label="Remove server" confirmLabel="Remove the server and sign out?" onConfirm={() => save.mutate("")} disabled={busy} className="ml-auto">
             <Icon name="trash" className="size-3.5" />
             Remove
           </ConfirmButton>
@@ -161,72 +163,76 @@ function UrlForm({ url }: { url: string }) {
   );
 }
 
-function TokenRow({ s }: { s: Server }) {
+function SignInRow({ s }: { s: Server }) {
   const qc = useQueryClient();
-  const grade = useGrade();
   const admin = useIsAdmin();
-  const [token, setToken] = useState("");
-  // The URL is captured at submit, so a retry after reauth still names the
-  // server the admin saw. A 409 means an editor changed it; refetch to show it.
-  const set = useReauthMutation({
-    mutationFn: (v: { url: string; token: string }) =>
-      api.mcpServer.setToken(v.url, v.token).catch((err: unknown) => {
+  // The URL is captured at the click, so a retry after reauth still names
+  // the server the admin saw. A 409 means an editor changed it; refetch to show it.
+  const start = useReauthMutation({
+    mutationFn: (url: string) =>
+      api.mcpServer.signIn(url).catch((err: unknown) => {
         if (err instanceof ApiError && err.status === 409) void qc.invalidateQueries({ queryKey: keys.mcpServer });
         throw err;
       }),
-    onSuccess: (st, v) => {
-      setToken("");
-      qc.setQueryData(keys.mcpServer, st);
-      if (v.token) grade.run();
-    },
+    onSuccess: ({ url }) => window.location.assign(url),
   });
-  const status = s.token_set ? <Badge tone="success">Token set</Badge> : <Badge tone="outline">No token</Badge>;
+  const signOut = useMutation({ mutationFn: api.mcpServer.signOut, onSuccess: (st) => qc.setQueryData(keys.mcpServer, st) });
+  const status = s.signed_in ? <Badge tone="success">Signed in</Badge> : <Badge tone="outline">Not signed in</Badge>;
   if (!admin) {
     return (
       <p className="flex flex-wrap items-center gap-2 text-sm text-muted">
         {status}
-        <span>Only an admin can set the token for a server behind sign-in.</span>
+        <span>Only an admin can sign in to a server that asks for sign-in.</span>
       </p>
     );
   }
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    if (token.trim()) set.mutate({ url: s.url, token: token.trim() });
-  };
   return (
     <div className="rounded-surface border border-line p-3">
       <div className="mb-2 flex flex-wrap items-center gap-2">
-        <h3 className="text-sm font-semibold">Token</h3>
+        <h3 className="text-sm font-semibold">Sign-in</h3>
         {status}
       </div>
-      <p className="mb-3 text-xs text-muted">For a server behind sign-in. Byname sends it as a bearer token to the server URL and nowhere else, stores it encrypted and never shows it again.</p>
-      <form onSubmit={submit} className="flex flex-col gap-2 sm:flex-row">
-        <input
-          aria-label="Bearer token"
-          className={inputClass}
-          type="password"
-          autoComplete="off"
-          spellCheck={false}
-          value={token}
-          onChange={(e) => setToken(e.target.value)}
-          placeholder={s.token_set ? "Paste a new token to replace it" : "Paste a token"}
-        />
-        <div className="flex shrink-0 gap-2">
-          <Button type="submit" disabled={!token.trim() || set.isPending}>
-            {set.isPending ? "Saving…" : s.token_set ? "Replace" : "Save token"}
-          </Button>
-          {s.token_set && (
-            <ConfirmButton label="Delete token" confirmLabel="Delete?" onConfirm={() => set.mutate({ url: s.url, token: "" })} disabled={set.isPending}>
-              <Icon name="x" className="size-3.5" />
-              Delete
-            </ConfirmButton>
-          )}
-        </div>
-      </form>
+      <p className="mb-3 text-xs text-muted">
+        For a server that asks for sign-in. Byname signs in through the server's own login, as an MCP client does, so grades see the tools you see. It stores the sign-in encrypted and sends its token to the server URL and nowhere else.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <Button onClick={() => start.mutate(s.url)} disabled={start.isPending || signOut.isPending}>
+          <Icon name="login" className="size-3.5" />
+          {start.isPending ? "Opening sign-in…" : s.signed_in ? "Sign in again" : "Sign in"}
+        </Button>
+        {s.signed_in && (
+          <ConfirmButton label="Sign out" confirmLabel="Sign out?" onConfirm={() => signOut.mutate()} disabled={start.isPending || signOut.isPending}>
+            <Icon name="x" className="size-3.5" />
+            Sign out
+          </ConfirmButton>
+        )}
+      </div>
       <div className="mt-2 empty:hidden">
-        <ErrorNote error={set.error} />
+        <ErrorNote error={start.error ?? signOut.error} />
       </div>
     </div>
+  );
+}
+
+/** What the server's sign-in said, from ?signed_in=1 or ?error= on the page it returned to. A sign-in grades once. */
+function SignInReturn() {
+  const [params, setParams] = useSearchParams();
+  const grade = useGrade();
+  const canRun = useCan("runs:write");
+  const signedIn = params.get("signed_in") === "1";
+  const failed = params.get("error");
+  const graded = useRef(false);
+  useEffect(() => {
+    if (!signedIn || graded.current) return;
+    graded.current = true;
+    setParams({}, { replace: true });
+    if (canRun) grade.run();
+  }, [signedIn, canRun, grade, setParams]);
+  if (!failed) return null;
+  return (
+    <Banner tone="danger" onDismiss={() => setParams({}, { replace: true })}>
+      Signing in to the MCP server failed: {failed}
+    </Banner>
   );
 }
 

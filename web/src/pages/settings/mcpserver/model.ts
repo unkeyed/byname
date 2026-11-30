@@ -13,7 +13,7 @@ export const letterColor = (l: McpLetter) => `var(--${letterTones[l]})`;
 
 const partialNotes: Record<McpPartial, string | null> = {
   "": null,
-  needs_token: "Partial grade. Sign-in blocked the tool checks. An admin can add a token to grade the rest.",
+  needs_sign_in: "Partial grade. Sign-in blocked the tool checks. An admin can sign in to the server to grade the rest.",
   no_session: "Partial grade. No MCP session started, so the metadata and tool checks could not run. Connection says why.",
   no_tools: "Partial grade. Some checks could not run.",
 };
