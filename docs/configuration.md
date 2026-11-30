@@ -7,11 +7,11 @@ Environment variables hold only secrets and infrastructure. Everything about you
 | Variable | Required | Default | What it does |
 |---|---|---|---|
 | `DATABASE_URL` | Yes | none | The Postgres connection URL, for example `postgres://user:pass@host:5432/byname`. Byname opens up to 20 connections, and no more than a quarter of what the database allows its role, so the copies running side by side during a deploy and other apps on the database still get connections. A database that allows 25, such as a small PlanetScale cluster, gets 5. Up to 4 only hold locks, and the rest are split between pages, the REST API and MCP on one side and checks and other background work on the other, so a running check never makes a page wait. A connection idle for a minute is closed, and each is named `byname` in `pg_stat_activity`. To set the total yourself, add `pool_max_conns`, as in `...?sslmode=verify-full&pool_max_conns=12`. Below 5 it still opens 5. |
-| `ENCRYPTION_KEY` | Yes | none | 32 random bytes as base64 or hex, from `openssl rand -base64 32`. Encrypts provider keys, the search engine credentials, the GitHub token for site changes, the MCP server token, the secrets of the places notifications go and TOTP seeds in the database. |
+| `ENCRYPTION_KEY` | Yes | none | 32 random bytes as base64 or hex, from `openssl rand -base64 32`. Encrypts provider keys, the search engine credentials, the GitHub token for site changes, the sign-in to your MCP server, the secrets of the places notifications go and TOTP seeds in the database. |
 | `ENCRYPTION_KEY_PREVIOUS` | No | none | The key you are rotating away from. Set it for one restart after changing `ENCRYPTION_KEY`. |
 | `MIGRATION_DATABASE_URL` | No | `DATABASE_URL` | A connection URL for a role that can create tables. Byname applies migrations through it, so `DATABASE_URL` can be a role that only reads and writes data. |
 | `PORT` | No | `8080` | The port the HTTP server listens on. |
-| `PUBLIC_URL` | No | `http://localhost:$PORT` | The URL people open Byname at, such as `https://byname.example.com`. Passkeys, sign-in callbacks, the Search Console callback, links in notifications and MCP sign-in depend on it. |
+| `PUBLIC_URL` | No | `http://localhost:$PORT` | The URL people open Byname at, such as `https://byname.example.com`. Passkeys, sign-in callbacks, the Search Console callback, links in notifications, MCP sign-in and signing in to your own MCP server for its grade depend on it. |
 | `SETUP_TOKEN` | No | random | The token of the setup link, at least 32 characters. See [The setup link](sign-in.md#the-setup-link). |
 | `PASSWORD_LOGIN` | No | `false` | `true` lets people set a password, which always needs a second step. |
 | `ALLOWED_EMAIL_DOMAINS` | No | none | Comma-separated domains, such as `example.com`, whose addresses can join without an invite through Google Workspace or the OIDC issuer, in the role `ALLOWED_EMAIL_DOMAINS_ROLE` names. GitHub accounts always need an invite. |
@@ -81,7 +81,7 @@ Byname hashes the tokens it only compares, such as session cookies, API keys, OA
 - the Treg token under **Settings > Treg** and every key under **Settings > Provider keys**
 - the Google refresh token or service account key, and the Bing API key, under **Settings > Search engines**
 - the GitHub token for site changes
-- the bearer token for grading your MCP server, under **Settings > MCP server**
+- the sign-in to your MCP server, for its grade, under **Settings > MCP server**
 - the secret of each place notifications go: an SMTP password, an email API key, a Slack webhook URL or a webhook signing secret
 - each person's TOTP seed
 
@@ -93,13 +93,13 @@ Generate the key once and store it with your other secrets:
 openssl rand -base64 32
 ```
 
-If you lose the key, Byname cannot read those secrets and exits at start, naming the first one it could not read. To start again without them, delete the encrypted rows, then re-enter the Treg token under **Settings > Treg** and the keys under **Settings > Provider keys**, reconnect each search engine under **Settings > Search engines** and the GitHub repository under **Settings > Site changes**, set the MCP server token under **Settings > MCP server**, add where notifications go again under **Settings > Notifications**, and have each person set up their authenticator app again:
+If you lose the key, Byname cannot read those secrets and exits at start, naming the first one it could not read. To start again without them, delete the encrypted rows, then re-enter the Treg token under **Settings > Treg** and the keys under **Settings > Provider keys**, reconnect each search engine under **Settings > Search engines** and the GitHub repository under **Settings > Site changes**, sign in to your MCP server again under **Settings > MCP server**, add where notifications go again under **Settings > Notifications**, and have each person set up their authenticator app again:
 
 ```sql
 DELETE FROM credential;
 DELETE FROM search_connection;
 UPDATE repo_connection SET ciphertext = NULL, token_expires_at = NULL;
-UPDATE instance_settings SET mcp_server_token = NULL;
+UPDATE instance_settings SET mcp_server_auth = NULL;
 DELETE FROM notification_channel;
 DELETE FROM totp;
 ```
@@ -116,7 +116,7 @@ The Docker image sets `PORT=8080`. Unkey sets `PORT` for you and sends traffic a
 
 ## `PUBLIC_URL`
 
-The origin people type into their browser, with no path. Its host is the WebAuthn relying party ID, so a passkey registered at one `PUBLIC_URL` does not work at another. Sign-in providers call back to `PUBLIC_URL/auth/oauth/<provider>/callback`, and Google calls back to `PUBLIC_URL/auth/gsc/callback` after a Search Console connection. When it starts with `https`, cookies are marked `Secure` and named with the `__Host-` prefix, and every response carries `Strict-Transport-Security`.
+The origin people type into their browser, with no path. Its host is the WebAuthn relying party ID, so a passkey registered at one `PUBLIC_URL` does not work at another. Sign-in providers call back to `PUBLIC_URL/auth/oauth/<provider>/callback`, Google calls back to `PUBLIC_URL/auth/gsc/callback` after a Search Console connection, and your own MCP server's sign-in calls back to `PUBLIC_URL/auth/mcp/callback`. When `PUBLIC_URL` is `https` on a public host, Byname can sign in to an MCP server whose authorization server accepts client ID metadata documents with `PUBLIC_URL/oauth/mcp-client.json` as its client ID; otherwise it registers itself with dynamic client registration. See [MCP server grade](mcp-server.md#servers-behind-sign-in). When it starts with `https`, cookies are marked `Secure` and named with the `__Host-` prefix, and every response carries `Strict-Transport-Security`.
 
 MCP clients sign in with OAuth, and Byname derives every OAuth URL from `PUBLIC_URL`. The authorization server's issuer is `PUBLIC_URL`, and the MCP server's resource identifier is `PUBLIC_URL/mcp`. A client checks that the resource Byname names matches the URL it connects to, so connect agents to `PUBLIC_URL/mcp` exactly. Access tokens are bound to that resource, so changing `PUBLIC_URL` signs every connected app out.
 
