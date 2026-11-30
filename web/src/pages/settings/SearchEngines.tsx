@@ -74,7 +74,7 @@ export function GoogleReturn({ s }: { s: SearchStatus | undefined }) {
   );
 }
 
-function Banner({ tone, children, onDismiss }: { tone: "success" | "danger"; children: ReactNode; onDismiss: () => void }) {
+export function Banner({ tone, children, onDismiss }: { tone: "success" | "danger"; children: ReactNode; onDismiss: () => void }) {
   return (
     <div role={tone === "danger" ? "alert" : "status"} className={cx("mb-6 flex items-start gap-2 rounded-surface px-3 py-2 text-sm", tone === "success" ? "bg-success-soft text-success" : "bg-danger-soft text-danger")}>
       <Icon name={tone === "success" ? "check" : "alert"} className="mt-0.5 size-4" />

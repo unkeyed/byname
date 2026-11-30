@@ -1537,7 +1537,7 @@ export interface McpReview {
   estimate_tools: number;
 }
 
-export type McpPartial = "" | "needs_token" | "no_session" | "no_tools";
+export type McpPartial = "" | "needs_sign_in" | "no_session" | "no_tools";
 
 export interface McpGrade {
   id: number;
@@ -1555,7 +1555,8 @@ export interface McpGrade {
     protocol_version: string;
     transport: "streamable_http" | "sse" | "none";
     negotiate_ms: number | null;
-    token_used: boolean;
+    /** The grade ran as the admin who signed in to the server. */
+    signed_in: boolean;
   };
   categories: McpCategory[];
   tools: McpTool[];
@@ -1572,7 +1573,8 @@ export interface McpGradeSummary {
 
 export interface McpServer {
   url: string;
-  token_set: boolean;
+  /** An admin signed in to the server, so grades run as them. */
+  signed_in: boolean;
   latest: McpGrade | null;
   history: McpGradeSummary[];
   review: McpReview;
@@ -2321,8 +2323,9 @@ export const api = {
   mcpServer: {
     get: () => request<McpServer>("GET", "/v1/mcp-server"),
     set: (url: string) => request<McpServer>("PUT", "/v1/mcp-server", { body: { url } }),
-    /** url is the server URL the admin saw; a token for a URL changed since then fails with 409. */
-    setToken: (url: string, token: string) => request<McpServer>("PUT", "/v1/mcp-server/token", { body: { url, token } }),
+    /** The server's own sign-in page. url is the server URL the admin saw; a URL changed since then fails with 409. */
+    signIn: (url: string) => request<{ url: string }>("POST", "/v1/mcp-server/sign-in", { body: { url } }),
+    signOut: () => request<McpServer>("DELETE", "/v1/mcp-server/sign-in"),
     grade: () => request<McpServer>("POST", "/v1/mcp-server/grade"),
     review: () => request<McpServer>("POST", "/v1/mcp-server/review"),
   },

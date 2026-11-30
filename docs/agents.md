@@ -18,7 +18,7 @@ Every API key and every MCP connection carries one or more of three scopes. Each
 
 A key or connection never carries a scope its creator's role lacks. An Admin or Editor can grant all three. A Viewer can grant only `results:read`. If the creator's role later loses a scope, so do their keys and connections. [Sign-in](sign-in.md#roles-and-what-they-allow) describes the roles.
 
-Some things no key or MCP connection can do, whatever its scopes. The Treg token, provider keys, search engine connections (Google Search Console and Bing Webmaster Tools), the GitHub repo connection for site changes, the MCP server token, where notifications go, API keys, connected apps and teammates are managed only by a signed-in Admin in the UI. A key that tries gets `403`.
+Some things no key or MCP connection can do, whatever its scopes. The Treg token, provider keys, search engine connections (Google Search Console and Bing Webmaster Tools), the GitHub repo connection for site changes, signing in to your MCP server for its grade, where notifications go, API keys, connected apps and teammates are managed only by a signed-in Admin in the UI. A key that tries gets `403`.
 
 ## Connect an MCP client
 
@@ -205,8 +205,8 @@ Byname's MCP server has 94 tools. Every REST route an API key can call has one w
 | `unhide_brand` | `config:write` | `POST /v1/other-brands/{id}/unhide` | Put a brand marked as not a competitor back on the list. |
 | `update_other_brands_settings` | `config:write` | `PUT /v1/other-brands/settings` | Turn reading answers for other brands and logo lookups on or off, and set the monthly limit on new lookups. |
 | `start_brand_backfill` | `runs:write` | `POST /v1/other-brands/backfill` | Read every past answer never read for other brands, as one job in Check history, within the monthly spend cap. |
-| `mcp_server_grade` | `results:read` | `GET /v1/mcp-server` | Your own MCP server's URL, whether a token is stored, its newest grade in full (score, letter, whether it is partial and why, each category and check with its finding and fix, each tool's documentation score and AI review) and the scores of the newest 50, and the AI review's status, score and estimate. See [MCP server grade](mcp-server.md). |
-| `set_mcp_server` | `config:write` | `PUT /v1/mcp-server` | Set the MCP server URL. Another origin deletes the stored token; an empty URL removes the server and its token. |
+| `mcp_server_grade` | `results:read` | `GET /v1/mcp-server` | Your own MCP server's URL, whether an admin signed in to it (never a token), its newest grade in full (score, letter, whether it is partial and why, each category and check with its finding and fix, each tool's documentation score and AI review) and the scores of the newest 50, and the AI review's status, score and estimate. See [MCP server grade](mcp-server.md). |
+| `set_mcp_server` | `config:write` | `PUT /v1/mcp-server` | Set the MCP server URL. Another origin signs out of the server; an empty URL removes the server and signs out. |
 | `grade_mcp_server` | `runs:write` | `POST /v1/mcp-server/grade` | Grade the MCP server now, such as after a deploy, and return the new grade. Never calls a tool; takes up to 30 seconds. |
 | `review_mcp_tools` | `runs:write` | `POST /v1/mcp-server/review` | Queue a paid AI review of the newest grade's tool documentation: one Treg call per tool without a review of its current definition, at most 100, within the monthly spend cap. Never changes the grade's score. See [AI review of tool docs](mcp-server.md#ai-review-of-tool-docs). |
 | `status` | `results:read` | `GET /v1/status` | Byname's version and whether onboarding is done. |

@@ -20,10 +20,8 @@ import (
 )
 
 const (
-	tokenSeal = "mcpgrade:token"
-	keep      = 50
-	maxURL    = 2048
-	maxToken  = 4096
+	keep   = 50
+	maxURL = 2048
 )
 
 var gradeLock = db.EntityLock("byname.mcpgrade.grade")
@@ -34,6 +32,7 @@ type Service struct {
 	secrets  *secretbox.Box
 	client   *http.Client
 	registry string
+	public   *url.URL
 	now      func() time.Time
 }
 
@@ -42,7 +41,11 @@ type Options struct {
 	AllowPrivate bool
 	UserAgent    string
 	RegistryURL  string
-	Now          func() time.Time
+	// PublicURL is this instance's address: the MCP server's sign-in sends
+	// the browser back to /auth/mcp/callback under it, and Byname's client
+	// ID metadata document is /oauth/mcp-client.json under it.
+	PublicURL *url.URL
+	Now       func() time.Time
 }
 
 func New(pool db.Pool, cfg Config, o Options) *Service {
@@ -51,7 +54,10 @@ func New(pool db.Pool, cfg Config, o Options) *Service {
 	if o.Now == nil {
 		o.Now = time.Now
 	}
-	return &Service{db: pool, config: cfg, secrets: o.Secrets, client: c, registry: o.RegistryURL, now: o.Now}
+	if o.PublicURL == nil {
+		o.PublicURL = &url.URL{Scheme: "http", Host: "localhost:8080"}
+	}
+	return &Service{db: pool, config: cfg, secrets: o.Secrets, client: c, registry: o.RegistryURL, public: o.PublicURL, now: o.Now}
 }
 
 type userAgent struct {
@@ -70,7 +76,7 @@ func (u userAgent) RoundTrip(r *http.Request) (*http.Response, error) {
 
 type Server struct {
 	URL      string    `json:"url" jsonschema:"the MCP server's Streamable HTTP endpoint; empty when none is set"`
-	TokenSet bool      `json:"token_set" jsonschema:"whether a bearer token is stored for the server; the token itself is never returned"`
+	SignedIn bool      `json:"signed_in" jsonschema:"whether an admin signed in to the server, so grades run as that admin; the tokens are never returned"`
 	Latest   *Graded   `json:"latest" jsonschema:"the newest grade in full; null before the first"`
 	History  []Summary `json:"history" jsonschema:"the newest 50 grades, newest first"`
 	Review   Review    `json:"review" jsonschema:"the paid review of the newest grade's tool documentation by a model; advisory, never part of the score"`
@@ -93,13 +99,13 @@ type Summary struct {
 }
 
 type URLInput struct {
-	URL string `json:"url" jsonschema:"the MCP server's Streamable HTTP endpoint, such as https://mcp.example.com/mcp; an empty string removes the server and its token"`
+	URL string `json:"url" jsonschema:"the MCP server's Streamable HTTP endpoint, such as https://mcp.example.com/mcp; an empty string removes the server and signs out of it"`
 }
 
 func (s *Service) Server(ctx context.Context) (Server, error) {
 	v := Server{History: []Summary{}}
 	var u *string
-	if err := s.db.QueryRow(ctx, `SELECT mcp_server_url, mcp_server_token IS NOT NULL FROM instance_settings`).Scan(&u, &v.TokenSet); err != nil {
+	if err := s.db.QueryRow(ctx, `SELECT mcp_server_url, mcp_server_auth IS NOT NULL FROM instance_settings`).Scan(&u, &v.SignedIn); err != nil {
 		return v, err
 	}
 	if u != nil {
@@ -133,7 +139,7 @@ func (s *Service) Server(ctx context.Context) (Server, error) {
 func (s *Service) SetURL(ctx context.Context, raw string) (Server, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
-		if _, err := s.db.Exec(ctx, `UPDATE instance_settings SET mcp_server_url = NULL, mcp_server_token = NULL, updated_at = now()`); err != nil {
+		if _, err := s.db.Exec(ctx, `UPDATE instance_settings SET mcp_server_url = NULL, mcp_server_auth = NULL, updated_at = now()`); err != nil {
 			return Server{}, err
 		}
 		return s.Server(ctx)
@@ -147,13 +153,13 @@ func (s *Service) SetURL(ctx context.Context, raw string) (Server, error) {
 		if err := tx.QueryRow(ctx, `SELECT mcp_server_url FROM instance_settings FOR UPDATE`).Scan(&stored); err != nil {
 			return err
 		}
-		keepToken := false
+		keepAuth := false
 		if stored != nil {
 			_, was, err := parseURL(*stored)
-			keepToken = err == nil && was == origin
+			keepAuth = err == nil && was == origin
 		}
 		_, err := tx.Exec(ctx, `UPDATE instance_settings SET mcp_server_url = $1,
-			mcp_server_token = CASE WHEN $2 THEN mcp_server_token END, updated_at = now()`, endpoint, keepToken)
+			mcp_server_auth = CASE WHEN $2 THEN mcp_server_auth END, updated_at = now()`, endpoint, keepAuth)
 		return err
 	})
 	if err != nil {
@@ -174,7 +180,7 @@ func parseURL(raw string) (endpoint, origin string, err error) {
 		return bad("must be an absolute URL, such as https://mcp.example.com/mcp")
 	}
 	if u.User != nil {
-		return bad("must not carry a user name or password; add a token instead")
+		return bad("must not carry a user name or password; sign in to the server instead")
 	}
 	u.Scheme, u.Host, u.Fragment, u.RawFragment = strings.ToLower(u.Scheme), strings.ToLower(u.Host), "", ""
 	switch {
@@ -196,46 +202,6 @@ func loopback(host string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
-// SetToken stores token for the server at serverURL, which must be the URL
-// stored when the write lands, so an editor who changes the URL meanwhile
-// cannot receive a token meant for another server.
-func (s *Service) SetToken(ctx context.Context, serverURL, token string) (Server, error) {
-	token = strings.TrimSpace(token)
-	if token == "" {
-		if _, err := s.db.Exec(ctx, `UPDATE instance_settings SET mcp_server_token = NULL, updated_at = now()`); err != nil {
-			return Server{}, err
-		}
-		return s.Server(ctx)
-	}
-	if len(token) > maxToken || strings.ContainsAny(token, " \t\r\n") {
-		return Server{}, fmt.Errorf("%w: token must be one bearer token of at most 4096 characters, without spaces", core.ErrInvalid)
-	}
-	serverURL = strings.TrimSpace(serverURL)
-	if serverURL == "" {
-		return Server{}, fmt.Errorf("%w: url must be the MCP server URL the token is for", core.ErrInvalid)
-	}
-	endpoint, _, err := parseURL(serverURL)
-	if err != nil {
-		return Server{}, err
-	}
-	tag, err := s.db.Exec(ctx, `UPDATE instance_settings SET mcp_server_token = $1, updated_at = now() WHERE mcp_server_url = $2`,
-		s.secrets.Seal(token, tokenSeal), endpoint)
-	if err != nil {
-		return Server{}, err
-	}
-	if tag.RowsAffected() == 0 {
-		var stored *string
-		if err := s.db.QueryRow(ctx, `SELECT mcp_server_url FROM instance_settings`).Scan(&stored); err != nil {
-			return Server{}, err
-		}
-		if stored == nil {
-			return Server{}, fmt.Errorf("%w: set the MCP server URL before its token", core.ErrInvalid)
-		}
-		return Server{}, fmt.Errorf("%w: the MCP server URL is now %s, not %s; check it and save the token again", core.ErrConflict, *stored, endpoint)
-	}
-	return s.Server(ctx)
-}
-
 func (s *Service) Run(ctx context.Context) (Server, error) {
 	unlock, ok, err := db.TryLock(ctx, s.db, gradeLock)
 	if err != nil {
@@ -247,7 +213,7 @@ func (s *Service) Run(ctx context.Context) (Server, error) {
 	defer unlock()
 
 	var u, sealed *string
-	if err := s.db.QueryRow(ctx, `SELECT mcp_server_url, mcp_server_token FROM instance_settings`).Scan(&u, &sealed); err != nil {
+	if err := s.db.QueryRow(ctx, `SELECT mcp_server_url, mcp_server_auth FROM instance_settings`).Scan(&u, &sealed); err != nil {
 		return Server{}, err
 	}
 	if u == nil {
@@ -255,8 +221,8 @@ func (s *Service) Run(ctx context.Context) (Server, error) {
 	}
 	t := Target{URL: *u, Client: s.client, RegistryURL: s.registry}
 	if sealed != nil {
-		if t.Token, err = s.secrets.Open(*sealed, tokenSeal); err != nil {
-			return Server{}, fmt.Errorf("open the MCP server token: %w; an admin can set it again under Settings > MCP server", err)
+		if t.Token, err = s.accessToken(ctx, *sealed); err != nil {
+			return Server{}, err
 		}
 	}
 	r, err := Grade(ctx, t)
@@ -283,17 +249,17 @@ func (s *Service) Run(ctx context.Context) (Server, error) {
 
 func (s *Service) SealSecrets(ctx context.Context) (int, error) {
 	var sealed *string
-	err := s.db.QueryRow(ctx, `SELECT mcp_server_token FROM instance_settings`).Scan(&sealed)
+	err := s.db.QueryRow(ctx, `SELECT mcp_server_auth FROM instance_settings`).Scan(&sealed)
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && (sealed == nil || s.secrets.Current(*sealed))) {
 		return 0, nil
 	}
 	if err != nil {
 		return 0, err
 	}
-	token, err := s.secrets.Open(*sealed, tokenSeal)
+	g, err := s.secrets.Open(*sealed, grantSeal)
 	if err != nil {
 		return 0, err
 	}
-	_, err = s.db.Exec(ctx, `UPDATE instance_settings SET mcp_server_token = $1 WHERE mcp_server_token = $2`, s.secrets.Seal(token, tokenSeal), *sealed)
+	_, err = s.db.Exec(ctx, `UPDATE instance_settings SET mcp_server_auth = $1 WHERE mcp_server_auth = $2`, s.secrets.Seal(g, grantSeal), *sealed)
 	return 1, err
 }

@@ -14,9 +14,9 @@ test("letters run from success to danger", () => {
   assert.equal(letterColor("F"), "var(--danger)");
 });
 
-test("a partial grade says why, and names the token when sign-in blocked it", () => {
+test("a partial grade says why, and asks for sign-in when sign-in blocked it", () => {
   assert.equal(partialNote(""), null);
-  assert.equal(partialNote("needs_token"), "Partial grade. Sign-in blocked the tool checks. An admin can add a token to grade the rest.");
+  assert.equal(partialNote("needs_sign_in"), "Partial grade. Sign-in blocked the tool checks. An admin can sign in to the server to grade the rest.");
   assert.equal(partialNote("no_session"), "Partial grade. No MCP session started, so the metadata and tool checks could not run. Connection says why.");
   assert.equal(partialNote("no_tools"), "Partial grade. Some checks could not run.");
 });

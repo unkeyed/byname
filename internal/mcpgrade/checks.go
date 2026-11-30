@@ -153,13 +153,13 @@ var checks = []check{
 
 func (o *observation) asksSignIn() bool { return o.bareInit.status == http.StatusUnauthorized }
 
-func needsToken(o *observation) bool {
-	return o.session == nil && o.asksSignIn() && !o.tokenGiven
+func needsSignIn(o *observation) bool {
+	return o.session == nil && o.asksSignIn() && !o.signedIn
 }
 
 func noSession(o *observation) string {
-	if needsToken(o) {
-		return "Needs a token to grade"
+	if needsSignIn(o) {
+		return "Needs sign-in to grade"
 	}
 	return "No session"
 }
@@ -238,8 +238,8 @@ func checkNegotiate(o *observation) mark {
 	switch {
 	case o.session != nil:
 		return pass(fmt.Sprintf("Started in %d ms", o.session.negotiate.Milliseconds()))
-	case needsToken(o):
-		return skip("Needs a token to grade")
+	case needsSignIn(o):
+		return skip("Needs sign-in to grade")
 	case o.sessionErr != nil:
 		return fail(errLine(o.sessionErr))
 	}

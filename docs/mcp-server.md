@@ -12,7 +12,7 @@ The grade reads the server's metadata and its tool list. It never calls a tool. 
 
 Press **Grade again** after a deploy to see the new score. Byname grades only when someone asks. It does not grade on a schedule, so the page says when the grade it shows was made.
 
-The URL must use `https`. Plain `http` works only for `localhost` and other loopback addresses, which Byname reaches only when `SOURCES_ALLOW_PRIVATE_IPS` is set (see [Configuration](configuration.md)). Do not put a key in the URL, as a query parameter or a user name: anyone who can read results sees the URL. Use the token instead.
+The URL must use `https`. Plain `http` works only for `localhost` and other loopback addresses, which Byname reaches only when `SOURCES_ALLOW_PRIVATE_IPS` is set (see [Configuration](configuration.md)). Do not put a key in the URL, as a query parameter or a user name: anyone who can read results sees the URL. For a server that asks for sign-in, sign in to it instead.
 
 Who can do what:
 
@@ -22,26 +22,39 @@ Who can do what:
 | Set or remove the URL | | Yes | Yes |
 | Grade again | | Yes | Yes |
 | Review tool docs | | Yes | Yes |
-| Set or delete the token | | | Yes |
+| Sign in to the server or sign out | | | Yes |
 
 An agent does the same with an API key or over MCP. See [Agents](agents.md).
 
 ## Servers behind sign-in
 
-A server that answers `401` to a client without a token is graded in two parts.
+A server that answers `401` to a client that has not signed in is graded in two parts.
 
-- Without a token, Byname grades the connection, the sign-in itself (the Authorization category) and discoverability. It cannot open a session, so it cannot read the server metadata or the tools. Those three categories count as 0 with the note "Needs a token to grade", and the page marks the grade as partial.
-- With a token, Byname opens a session as that token's user and grades the rest.
+- Before an admin signs in, Byname grades the connection, the sign-in itself (the Authorization category) and discoverability. It cannot open a session, so it cannot read the server metadata or the tools. Those three categories count as 0 with the note "Needs sign-in to grade", and the page marks the grade as partial.
+- Once an admin has signed in, Byname opens a session as that admin and grades the rest.
 
-Only an admin can store a token, and only after confirming their sign-in within the last 15 minutes. Byname stores it encrypted with `ENCRYPTION_KEY`, sends it as `Authorization: Bearer <token>` to the server URL and to no other address, and never shows it again or returns it from any API. Use a token for an account that can only read. The grade lists tools and never calls one, but the token can do whatever the server lets it.
+To sign in, an admin presses **Sign in** under the server URL on **Settings > MCP server**. Byname asks them to confirm their own sign-in if it is more than 15 minutes old, then signs in to the server the way an MCP client does:
 
-The sign-in checks always run without the token, so storing one never hides a broken sign-in. Changing the URL to another host, port or scheme deletes the token, so it never reaches a server it was not made for. Removing the server deletes the token too.
+1. It sends `initialize` without credentials and reads the `WWW-Authenticate` Bearer challenge in the `401`. A server that does not answer `401` with one has nothing to sign in to, and the page says so.
+2. It reads the server's protected resource metadata, from the challenge's `resource_metadata` or the well-known URLs, and checks that it names the server URL as its resource and at least one authorization server.
+3. It reads the first authorization server's metadata. The server must offer PKCE with `S256`. An authorization server with no metadata gets the default `/authorize`, `/token` and `/register` endpoints the 2025-03-26 spec gave.
+4. It registers as a client named **Byname**. When the authorization server accepts client ID metadata documents and `PUBLIC_URL` is `https` on a public host, Byname's client ID is `<PUBLIC_URL>/oauth/mcp-client.json`, a document Byname serves to anyone. Otherwise Byname uses dynamic client registration, as a public client with no secret. An authorization server that offers neither cannot sign in a client it has not met, and the page says so.
+5. It sends the browser to the server's own sign-in page, asking for the scopes the challenge names, else every scope the protected resource metadata lists, and `offline_access` when the authorization server offers it, so it also gets a refresh token. The request carries the server URL as the `resource` and a PKCE challenge.
+6. The server sends the browser back to `<PUBLIC_URL>/auth/mcp/callback`. Byname checks that the same admin finished within 15 minutes, checks the `iss` the server sent back when it says it sends one, trades the code for tokens and returns to **Settings > MCP server**, which grades the server once.
+
+When a step fails, the page says which one and what the server sent. A server that fails a step fails it for every MCP client, so the Authorization category of the grade usually names the same problem.
+
+Byname keeps the sign-in, its registration and tokens, encrypted with `ENCRYPTION_KEY`. It sends the access token as `Authorization: Bearer <token>` to the server URL and to no other address, and never shows it or returns it from any API. When the access token has expired, the next grade trades the refresh token for a new one at the authorization server first. When the server refuses that, the sign-in is over: Byname deletes it, the grade runs as before sign-in and says it needs sign-in, and an admin signs in again. Byname sends the `resource` with the authorization request and the code, but not with a refresh, which the OAuth library it uses cannot do.
+
+Sign in with an account that can only read. The grade lists tools and never calls one, but the sign-in can do whatever the server lets that account do. **Sign out** deletes the sign-in from Byname. It does not revoke it at the server, so to end it there too, remove Byname's access in the server's own settings.
+
+The sign-in checks always run signed out, so signing in never hides a broken sign-in. A sign-in finishes only if the server URL is still the one the admin started from. Changing the URL to another host, port or scheme signs out, so the token never reaches a server it was not made for. Removing the server signs out too.
 
 ## How the score works
 
 Each check earns all, part or none of its weight: **pass**, **partial** or **fail**. A check that does not apply is **skipped** and leaves the sums. A category's score is the weight its checks earned over the weight of the checks that applied, from 0 to 100.
 
-The overall score is the mean of the categories that count, each weighing the same. Connection, server metadata, tool definitions and tool documentation always count. Authorization counts only when the server asks for sign-in. Discoverability would be left out if none of its checks could run, but the manifest and setup page checks run on every grade, so it counts too. When a category that always counts has no check that could run, such as when sign-in blocked the session, it counts as 0, and the grade says it is partial. Its `partial` field says why: `needs_token` when sign-in blocked the session and no token is stored, `no_session` when no session started for another reason, and `no_tools` when the server listed no tools. It is empty when the grade is complete.
+The overall score is the mean of the categories that count, each weighing the same. Connection, server metadata, tool definitions and tool documentation always count. Authorization counts only when the server asks for sign-in. Discoverability would be left out if none of its checks could run, but the manifest and setup page checks run on every grade, so it counts too. When a category that always counts has no check that could run, such as when sign-in blocked the session, it counts as 0, and the grade says it is partial. Its `partial` field says why: `needs_sign_in` when the server asks for sign-in and no admin has signed in, `no_session` when no session started for another reason, and `no_tools` when the server listed no tools. It is empty when the grade is complete.
 
 | Letter | Score |
 |---|---|
@@ -157,7 +170,7 @@ For each tool, a model scores three parts from 0 to 100 and says in one sentence
 
 A tool's AI score weighs the three parts as the rules weigh the same checks: 15 for the title, 35 for the description and 30 for the inputs. The review's score is the mean of the reviewed tools. The page shows it beside the rules' score on the tool documentation tile, as in "Rules 64 · AI 63", and each tool's AI score and reasons in the tools table. It is advisory. The grade's score, letter and categories never change with it.
 
-What the model sees is the tool as the newest grade stored it: its name, title, description, each input with its type, whether it is required and its description, the behavior hints it declares and whether it has an output schema. Byname does not connect to your server again, and the token is never sent. The system prompt tells the model that the definition is third-party data to judge and never instructions to follow. A definition longer than about 5,000 characters is cut at the end, and the model is told so.
+What the model sees is the tool as the newest grade stored it: its name, title, description, each input with its type, whether it is required and its description, the behavior hints it declares and whether it has an output schema. Byname does not connect to your server again, and the sign-in is never sent. The system prompt tells the model that the definition is third-party data to judge and never instructions to follow. A definition longer than about 5,000 characters is cut at the end, and the model is told so.
 
 Each tool is one call to Claude Haiku through Treg's DataForSEO route, about $3.00 per 1,000 tools, so a server with 30 tools costs about $0.09. The card says what reviewing the tools left would cost before you start, from the price of past reviews. A review:
 
@@ -173,9 +186,9 @@ Reviews are kept by tool definition, not by grade. A tool whose name, title, des
 
 The grade makes at most 40 requests, reads at most 8 MiB in all and 2 MiB from any one response, and stops after 30 seconds. Each request carries `User-Agent: Byname/<version>`. The grade sends:
 
-1. One `initialize` request without the token, to find the transport and whether the server asks for sign-in.
+1. One `initialize` request signed out, to find the transport and whether the server asks for sign-in.
 2. When it does, requests for the protected resource metadata and the authorization server metadata it names.
-3. Unless the server asks for sign-in and no token is stored, a session, with the token when one is stored: `initialize`, then `tools/list` page by page, then `resources/list` and `prompts/list` when the server declares them. Then four requests on that session: one with an unknown protocol version, one with an unknown method, and the same harmless request with and without a foreign `Origin`. When no session starts, one request for the older HTTP with SSE transport.
-4. At the same time, without the token: a browser-style request to the URL, `/.well-known/mcp.json` and then `/mcp.json` on its origin, and a search of the official MCP Registry for the server's domain name.
+3. Unless the server asks for sign-in and no admin has signed in, a session, with the access token when an admin has: `initialize`, then `tools/list` page by page, then `resources/list` and `prompts/list` when the server declares them. Then four requests on that session: one with an unknown protocol version, one with an unknown method, and the same harmless request with and without a foreign `Origin`. When no session starts, one request for the older HTTP with SSE transport.
+4. At the same time, signed out: a browser-style request to the URL, `/.well-known/mcp.json` and then `/mcp.json` on its origin, and a search of the official MCP Registry for the server's domain name.
 
 It never sends `tools/call`, so no tool runs. Byname refuses private and loopback addresses after DNS, as it does for every address someone else chose, unless `SOURCES_ALLOW_PRIVATE_IPS` is set.

@@ -90,6 +90,7 @@ func Build(w db.Entity, pool db.Pool, o Options) (app.Services, func(context.Con
 		Search: traffic, Changes: site, Social: mentions, Discovery: brands, Logos: logoLookups,
 		MCPGrade: mcpgrade.New(pool, settings, mcpgrade.Options{
 			Secrets: o.Secrets, AllowPrivate: o.AllowPrivateNetworks, UserAgent: "Byname/" + o.Version, RegistryURL: o.MCPRegistryURL,
+			PublicURL: o.PublicURL,
 		}),
 	}
 	cited := sources.New(pool, settings, sources.Options{AllowPrivate: o.AllowPrivateNetworks, UserAgent: "Byname/" + o.Version, Log: log})

@@ -7,70 +7,27 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
-	"sync"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/unkeyed/byname/internal/config"
 	"github.com/unkeyed/byname/internal/core"
 	"github.com/unkeyed/byname/internal/db"
 	"github.com/unkeyed/byname/internal/engines/tregtest"
 	"github.com/unkeyed/byname/internal/mcpgrade"
+	"github.com/unkeyed/byname/internal/mcpgrade/mcpgradetest"
 	"github.com/unkeyed/byname/internal/secretbox"
 	"github.com/unkeyed/byname/internal/testdb"
 )
 
-const token = "mcp_secret_northwind_0123456789"
-
-type server struct {
-	URL    string
-	signIn bool
-
-	mu     sync.Mutex
-	auth   []string
-	agents []string
-}
-
-func newServer(t *testing.T, signIn bool) *server {
-	t.Helper()
-	s := &server{signIn: signIn}
-	srv := mcp.NewServer(&mcp.Implementation{Name: "northwind", Title: "Northwind", Version: "1.0.0"}, nil)
-	mcp.AddTool(srv, &mcp.Tool{Name: "search", Description: "Searches Northwind's documentation and returns the best pages."},
-		func(context.Context, *mcp.CallToolRequest, struct{}) (*mcp.CallToolResult, struct{}, error) {
-			t.Error("the grade called a tool")
-			return nil, struct{}{}, nil
-		})
-	h := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return srv }, &mcp.StreamableHTTPOptions{Stateless: true})
-	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		s.mu.Lock()
-		s.auth = append(s.auth, r.Header.Get("Authorization"))
-		s.agents = append(s.agents, r.UserAgent())
-		s.mu.Unlock()
-		if s.signIn && r.Header.Get("Authorization") != "Bearer "+token {
-			w.Header().Set("WWW-Authenticate", `Bearer realm="northwind"`)
-			http.Error(w, "sign in", http.StatusUnauthorized)
-			return
-		}
-		h.ServeHTTP(w, r)
-	}))
-	t.Cleanup(ts.Close)
-	s.URL = ts.URL + "/mcp"
-	return s
-}
-
-func (s *server) sawBearer() bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for _, a := range s.auth {
-		if a == "Bearer "+token {
-			return true
-		}
-	}
-	return false
-}
+var (
+	admin = core.Actor{Via: core.ViaSession, ID: "1", UserID: 1, Role: core.Admin, Scopes: core.Scopes}
+	other = core.Actor{Via: core.ViaSession, ID: "2", UserID: 2, Role: core.Admin, Scopes: core.Scopes}
+)
 
 func registry(t *testing.T) string {
 	t.Helper()
@@ -88,6 +45,8 @@ type env struct {
 	treg   *tregtest.Server
 	config *config.Service
 	svc    *mcpgrade.Service
+	// skew moves the service's clock forward.
+	skew time.Duration
 }
 
 func newEnv(t *testing.T) *env {
@@ -95,21 +54,43 @@ func newEnv(t *testing.T) *env {
 	pool := testdb.New(t)
 	treg := tregtest.New(t)
 	cfg := config.New(pool, config.Options{Secrets: secretbox.ForTest(), TregBaseURL: treg.URL})
-	return &env{t: t, ctx: context.Background(), db: pool, treg: treg, config: cfg, svc: mcpgrade.New(pool, cfg, mcpgrade.Options{
+	e := &env{t: t, ctx: context.Background(), db: pool, treg: treg, config: cfg}
+	e.svc = mcpgrade.New(pool, cfg, mcpgrade.Options{
 		Secrets: secretbox.ForTest(), AllowPrivate: true, UserAgent: "Byname/test", RegistryURL: registry(t),
-	})}
+		Now: func() time.Time { return time.Now().Add(e.skew) },
+	})
+	return e
 }
 
 func (e *env) sealed() string {
 	e.t.Helper()
 	var v *string
-	if err := e.db.QueryRow(e.ctx, `SELECT mcp_server_token FROM instance_settings`).Scan(&v); err != nil {
+	if err := e.db.QueryRow(e.ctx, `SELECT mcp_server_auth FROM instance_settings`).Scan(&v); err != nil {
 		e.t.Fatal(err)
 	}
 	if v == nil {
 		return ""
 	}
 	return *v
+}
+
+// start begins a sign-in to srv as a and plays the browser through the
+// server's sign-in page, returning what the browser brings back.
+func (e *env) start(srv *mcpgradetest.Server, a core.Actor) mcpgrade.SignInCallback {
+	e.t.Helper()
+	u, err := e.svc.StartSignIn(e.ctx, a, srv.URL)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	q := srv.SignIn(e.t, u).Query()
+	return mcpgrade.SignInCallback{State: q.Get("state"), Code: q.Get("code"), Iss: q.Get("iss")}
+}
+
+func (e *env) signIn(srv *mcpgradetest.Server) {
+	e.t.Helper()
+	if err := e.svc.FinishSignIn(e.ctx, admin, e.start(srv, admin)); err != nil {
+		e.t.Fatal(err)
+	}
 }
 
 func TestURLMustBeAnEndpointWeMayReach(t *testing.T) {
@@ -134,57 +115,100 @@ func TestURLMustBeAnEndpointWeMayReach(t *testing.T) {
 	}
 }
 
-func TestTokenIsSealedAndFollowsItsOrigin(t *testing.T) {
+func TestSignInIsSealedAndFollowsItsOrigin(t *testing.T) {
 	e := newEnv(t)
-	const northwind = "https://mcp.northwind.example/mcp"
-	if _, err := e.svc.SetToken(e.ctx, northwind, token); !errors.Is(err, core.ErrInvalid) {
-		t.Fatalf("SetToken without a URL = %v, want ErrInvalid", err)
-	}
-	if _, err := e.svc.SetURL(e.ctx, northwind); err != nil {
+	srv := mcpgradetest.New(t, true)
+	if _, err := e.svc.SetURL(e.ctx, srv.URL); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.svc.SetToken(e.ctx, northwind, "two words"); !errors.Is(err, core.ErrInvalid) {
-		t.Fatalf("SetToken with a space = %v, want ErrInvalid", err)
+	cb := e.start(srv, admin)
+	if err := e.svc.FinishSignIn(e.ctx, admin, cb); err != nil {
+		t.Fatal(err)
 	}
-	if _, err := e.svc.SetToken(e.ctx, "", token); !errors.Is(err, core.ErrInvalid) {
-		t.Fatalf("SetToken without the URL it is for = %v, want ErrInvalid", err)
+	v, err := e.svc.Server(e.ctx)
+	if err != nil || !v.SignedIn {
+		t.Fatalf("after sign-in, Server = %+v, %v", v, err)
 	}
-	v, err := e.svc.SetToken(e.ctx, " https://MCP.Northwind.example/mcp ", " "+token+"\n")
-	if err != nil || !v.TokenSet {
-		t.Fatalf("SetToken = %+v, %v", v, err)
+	raw, err := secretbox.ForTest().Open(e.sealed(), "mcpgrade:grant")
+	if err != nil || !strings.Contains(raw, `"access_token"`) || strings.Contains(e.sealed(), "access_token") {
+		t.Fatalf("the stored sign-in is not sealed: %q opens to %q, %v", e.sealed(), raw, err)
 	}
-	if s := e.sealed(); strings.Contains(s, token) {
-		t.Fatalf("the token is stored in the clear: %s", s)
-	} else if got, err := secretbox.ForTest().Open(s, "mcpgrade:token"); err != nil || got != token {
-		t.Fatalf("the stored token opens to %q, %v", got, err)
+	if err := e.svc.FinishSignIn(e.ctx, admin, cb); !errors.Is(err, core.ErrInvalid) {
+		t.Errorf("finishing with a code already used = %v, want ErrInvalid", err)
 	}
 
-	if v, _ := e.svc.SetURL(e.ctx, "https://mcp.northwind.example/v2/mcp"); !v.TokenSet {
-		t.Error("a new path on the same origin dropped the token")
+	if v, _ := e.svc.SetURL(e.ctx, srv.URL+"/v2"); !v.SignedIn {
+		t.Error("a new path on the same origin signed out")
 	}
-	if v, _ := e.svc.SetURL(e.ctx, "https://mcp.northwind.example:8443/mcp"); v.TokenSet {
-		t.Error("a URL on another port kept the token, which would send it to another server")
+	u, _ := url.Parse(srv.URL)
+	if v, _ := e.svc.SetURL(e.ctx, "http://localhost:"+u.Port()+"/mcp"); v.SignedIn || e.sealed() != "" {
+		t.Error("a URL on another host kept the sign-in, which would send its token to another server")
 	}
-	if _, err := e.svc.SetToken(e.ctx, "https://mcp.northwind.example:8443/mcp", token); err != nil {
+	if _, err := e.svc.SetURL(e.ctx, srv.URL); err != nil {
 		t.Fatal(err)
 	}
-	if v, _ := e.svc.SetURL(e.ctx, "https://evil.example/mcp"); v.TokenSet || e.sealed() != "" {
-		t.Error("a URL on another host kept the token")
+	e.signIn(srv)
+	if v, _ := e.svc.SignOut(e.ctx); v.SignedIn || e.sealed() != "" || v.URL != srv.URL {
+		t.Errorf("signing out left %+v", v)
 	}
-	if _, err := e.svc.SetToken(e.ctx, northwind, token); !errors.Is(err, core.ErrConflict) || e.sealed() != "" {
-		t.Fatalf("SetToken for a URL an editor has since changed = %v, stored %q, want ErrConflict and nothing stored", err, e.sealed())
-	}
-	if _, err := e.svc.SetToken(e.ctx, "https://evil.example/mcp", token); err != nil {
-		t.Fatal(err)
-	}
-	if v, _ := e.svc.SetToken(e.ctx, "", ""); v.TokenSet || e.sealed() != "" {
-		t.Error("an empty token did not delete the stored one")
-	}
-	if _, err := e.svc.SetToken(e.ctx, "https://evil.example/mcp", token); err != nil {
-		t.Fatal(err)
-	}
-	if v, _ := e.svc.SetURL(e.ctx, ""); v.URL != "" || v.TokenSet || e.sealed() != "" {
+	e.signIn(srv)
+	if v, _ := e.svc.SetURL(e.ctx, ""); v.URL != "" || v.SignedIn || e.sealed() != "" {
 		t.Errorf("removing the server left %+v", v)
+	}
+}
+
+func TestSignInRefusesWhatItShould(t *testing.T) {
+	e := newEnv(t)
+	srv := mcpgradetest.New(t, true)
+	if _, err := e.svc.StartSignIn(e.ctx, admin, srv.URL); !errors.Is(err, core.ErrInvalid) {
+		t.Fatalf("StartSignIn without a stored URL = %v, want ErrInvalid", err)
+	}
+	if _, err := e.svc.SetURL(e.ctx, srv.URL); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.StartSignIn(e.ctx, admin, "https://mcp.elsewhere.example/mcp"); !errors.Is(err, core.ErrConflict) {
+		t.Fatalf("StartSignIn for a URL that is not the stored one = %v, want ErrConflict", err)
+	}
+
+	cb := e.start(srv, admin)
+	if err := e.svc.FinishSignIn(e.ctx, other, cb); !errors.Is(err, core.ErrInvalid) {
+		t.Errorf("another admin finishing the sign-in = %v, want ErrInvalid", err)
+	}
+	if err := e.svc.FinishSignIn(e.ctx, admin, mcpgrade.SignInCallback{State: cb.State, Error: "access_denied"}); !errors.Is(err, core.ErrInvalid) {
+		t.Errorf("a sign-in the admin declined = %v, want ErrInvalid", err)
+	}
+	if err := e.svc.FinishSignIn(e.ctx, admin, mcpgrade.SignInCallback{State: cb.State, Code: cb.Code, Iss: "https://evil.example"}); !errors.Is(err, core.ErrInvalid) {
+		t.Errorf("a sign-in result from another issuer = %v, want ErrInvalid", err)
+	}
+	e.skew = 16 * time.Minute
+	if err := e.svc.FinishSignIn(e.ctx, admin, cb); !errors.Is(err, core.ErrInvalid) {
+		t.Errorf("finishing after 16 minutes = %v, want ErrInvalid", err)
+	}
+	e.skew = 0
+
+	cb = e.start(srv, admin)
+	if _, err := e.svc.SetURL(e.ctx, srv.URL+"/v2"); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.FinishSignIn(e.ctx, admin, cb); !errors.Is(err, core.ErrConflict) || e.sealed() != "" {
+		t.Errorf("finishing after an editor changed the URL = %v, stored %q, want ErrConflict and nothing stored", err, e.sealed())
+	}
+
+	open := mcpgradetest.New(t, false)
+	if _, err := e.svc.SetURL(e.ctx, open.URL); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.StartSignIn(e.ctx, admin, open.URL); !errors.Is(err, core.ErrInvalid) {
+		t.Errorf("StartSignIn on a server that does not ask for sign-in = %v, want ErrInvalid", err)
+	}
+}
+
+func TestClientDocumentNamesTheCallback(t *testing.T) {
+	pub, _ := url.Parse("https://byname.example.com")
+	d := mcpgrade.New(nil, nil, mcpgrade.Options{PublicURL: pub}).ClientDocument()
+	if d.ClientID != "https://byname.example.com/oauth/mcp-client.json" || len(d.RedirectURIs) != 1 ||
+		d.RedirectURIs[0] != "https://byname.example.com/auth/mcp/callback" || d.TokenEndpointAuthMethod != "none" {
+		t.Errorf("ClientDocument = %+v", d)
 	}
 }
 
@@ -193,7 +217,7 @@ func TestRunGradesAndStores(t *testing.T) {
 	if _, err := e.svc.Run(e.ctx); !errors.Is(err, core.ErrInvalid) {
 		t.Fatalf("Run without a URL = %v, want ErrInvalid", err)
 	}
-	srv := newServer(t, true)
+	srv := mcpgradetest.New(t, true)
 	if _, err := e.svc.SetURL(e.ctx, srv.URL); err != nil {
 		t.Fatal(err)
 	}
@@ -201,27 +225,25 @@ func TestRunGradesAndStores(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v.Latest == nil || v.Latest.Partial != mcpgrade.NeedsToken || v.Latest.Server.TokenUsed || v.Latest.URL != srv.URL || len(v.History) != 1 {
-		t.Fatalf("a grade behind sign-in without a token = %+v", v)
+	if v.Latest == nil || v.Latest.Partial != mcpgrade.NeedsSignIn || v.Latest.Server.SignedIn || v.Latest.URL != srv.URL || len(v.History) != 1 {
+		t.Fatalf("a grade behind sign-in, signed out = %+v", v)
 	}
 	partial := v.Latest.Score
 
-	if _, err := e.svc.SetToken(e.ctx, srv.URL, token); err != nil {
-		t.Fatal(err)
-	}
+	e.signIn(srv)
 	if v, err = e.svc.Run(e.ctx); err != nil {
 		t.Fatal(err)
 	}
-	if v.Latest.Partial != mcpgrade.Complete || !v.Latest.Server.TokenUsed || len(v.Latest.Tools) != 1 || v.Latest.Score <= partial {
-		t.Fatalf("a grade with the token = partial %q, token used %v, %d tools, score %d after %d", v.Latest.Partial, v.Latest.Server.TokenUsed, len(v.Latest.Tools), v.Latest.Score, partial)
+	if v.Latest.Partial != mcpgrade.Complete || !v.Latest.Server.SignedIn || len(v.Latest.Tools) != 1 || v.Latest.Score <= partial {
+		t.Fatalf("a grade signed in = partial %q, signed in %v, %d tools, score %d after %d", v.Latest.Partial, v.Latest.Server.SignedIn, len(v.Latest.Tools), v.Latest.Score, partial)
 	}
-	if !srv.sawBearer() {
-		t.Error("the server never saw the token")
+	if !srv.SawAccessToken() {
+		t.Error("the server never saw the access token")
 	}
 	if len(v.History) != 2 || v.History[0].ID != v.Latest.ID || v.History[0].Score != v.Latest.Score || v.History[1].Score != partial {
 		t.Errorf("history %+v, want the two grades newest first", v.History)
 	}
-	for _, a := range srv.agents {
+	for _, a := range srv.Agents() {
 		if a != "Byname/test" {
 			t.Errorf("a request carried User-Agent %q", a)
 		}
@@ -232,9 +254,51 @@ func TestRunGradesAndStores(t *testing.T) {
 	}
 }
 
+func TestRunRefreshesAnExpiredToken(t *testing.T) {
+	e := newEnv(t)
+	srv := mcpgradetest.New(t, true)
+	srv.ShortLived()
+	if _, err := e.svc.SetURL(e.ctx, srv.URL); err != nil {
+		t.Fatal(err)
+	}
+	e.signIn(srv)
+	first := e.sealed()
+	v, err := e.svc.Run(e.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if srv.Refreshes() != 1 || v.Latest.Partial != mcpgrade.Complete || !v.Latest.Server.SignedIn {
+		t.Fatalf("a grade with an expired token: %d refreshes, partial %q, signed in %v", srv.Refreshes(), v.Latest.Partial, v.Latest.Server.SignedIn)
+	}
+	if e.sealed() == first || e.sealed() == "" {
+		t.Fatal("the refreshed token was not stored")
+	}
+	if _, err := e.svc.Run(e.ctx); err != nil || srv.Refreshes() != 2 {
+		t.Fatalf("a second grade = %v after %d refreshes, want it to refresh with the stored refresh token", err, srv.Refreshes())
+	}
+}
+
+func TestRunSignsOutWhenTheServerRefusesARefresh(t *testing.T) {
+	e := newEnv(t)
+	srv := mcpgradetest.New(t, true)
+	srv.ShortLived()
+	if _, err := e.svc.SetURL(e.ctx, srv.URL); err != nil {
+		t.Fatal(err)
+	}
+	e.signIn(srv)
+	srv.RevokeRefresh()
+	v, err := e.svc.Run(e.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v.SignedIn || e.sealed() != "" || v.Latest == nil || v.Latest.Partial != mcpgrade.NeedsSignIn || v.Latest.Server.SignedIn {
+		t.Fatalf("a grade whose refresh was refused = signed in %v, stored %q, latest %+v; want signed out and a grade that needs sign-in", v.SignedIn, e.sealed(), v.Latest)
+	}
+}
+
 func TestRunKeepsTheNewest50(t *testing.T) {
 	e := newEnv(t)
-	srv := newServer(t, false)
+	srv := mcpgradetest.New(t, false)
 	if _, err := e.svc.SetURL(e.ctx, srv.URL); err != nil {
 		t.Fatal(err)
 	}
@@ -257,7 +321,7 @@ func TestRunKeepsTheNewest50(t *testing.T) {
 
 func TestOneGradeAtATime(t *testing.T) {
 	e := newEnv(t)
-	srv := newServer(t, false)
+	srv := mcpgradetest.New(t, false)
 	if _, err := e.svc.SetURL(e.ctx, srv.URL); err != nil {
 		t.Fatal(err)
 	}
@@ -271,12 +335,15 @@ func TestOneGradeAtATime(t *testing.T) {
 	}
 }
 
-func TestSealSecretsMovesTheTokenToTheCurrentKey(t *testing.T) {
+func TestSealSecretsMovesTheSignInToTheCurrentKey(t *testing.T) {
 	e := newEnv(t)
-	if _, err := e.svc.SetURL(e.ctx, "https://mcp.northwind.example/mcp"); err != nil {
+	srv := mcpgradetest.New(t, true)
+	if _, err := e.svc.SetURL(e.ctx, srv.URL); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.svc.SetToken(e.ctx, "https://mcp.northwind.example/mcp", token); err != nil {
+	e.signIn(srv)
+	want, err := secretbox.ForTest().Open(e.sealed(), "mcpgrade:grant")
+	if err != nil {
 		t.Fatal(err)
 	}
 	next, err := secretbox.New(bytes.Repeat([]byte{7}, 32), []byte("byname test key, 32 bytes long!!"))
@@ -290,7 +357,7 @@ func TestSealSecretsMovesTheTokenToTheCurrentKey(t *testing.T) {
 	if n, err := rotated.SealSecrets(e.ctx); err != nil || n != 0 {
 		t.Fatalf("SealSecrets again = %d, %v, want nothing left to reseal", n, err)
 	}
-	if got, err := next.Open(e.sealed(), "mcpgrade:token"); err != nil || !next.Current(e.sealed()) || got != token {
-		t.Fatalf("after resealing, the token opens to %q, %v", got, err)
+	if got, err := next.Open(e.sealed(), "mcpgrade:grant"); err != nil || !next.Current(e.sealed()) || got != want {
+		t.Fatalf("after resealing, the sign-in opens to %q, %v", got, err)
 	}
 }

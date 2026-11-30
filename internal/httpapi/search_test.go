@@ -76,9 +76,9 @@ func callbackHere(t *testing.T, c client, start string) string {
 	return "/auth/gsc/callback?" + back.RawQuery
 }
 
-// returnFromGoogle is the browser landing on the callback with the
+// browserReturn is the browser landing on a sign-in callback with the
 // person's session cookie, without following the redirect into the UI.
-func returnFromGoogle(t *testing.T, person client, path string) (int, string) {
+func browserReturn(t *testing.T, person client, path string) (int, string) {
 	t.Helper()
 	req, err := http.NewRequest("GET", person.base+path, nil)
 	if err != nil {
@@ -120,14 +120,14 @@ func TestSearchOverHTTP(t *testing.T) {
 
 	var start struct{ URL string }
 	keep(person.call("POST", "/v1/search/google/oauth/start", nil, http.StatusOK, &start))
-	if code, loc := returnFromGoogle(t, person, callbackHere(t, c, start.URL)); code != http.StatusSeeOther || loc != "/e/default/settings/search-engines?connected=google" {
+	if code, loc := browserReturn(t, person, callbackHere(t, c, start.URL)); code != http.StatusSeeOther || loc != "/e/default/settings/search-engines?connected=google" {
 		t.Fatalf("callback = %d to %q", code, loc)
 	}
-	if _, loc := returnFromGoogle(t, person, callbackHere(t, c, start.URL)+"x"); !strings.HasPrefix(loc, "/e/default/settings/search-engines?error=") {
+	if _, loc := browserReturn(t, person, callbackHere(t, c, start.URL)+"x"); !strings.HasPrefix(loc, "/e/default/settings/search-engines?error=") {
 		t.Fatalf("a callback with a bad code redirected to %q, want an error back on the tab", loc)
 	}
 	for _, as := range []client{c, viewer} {
-		if code, loc := returnFromGoogle(t, as, callbackHere(t, c, start.URL)); code != http.StatusSeeOther || !strings.Contains(loc, "sign+in+to+Byname+as+an+admin") {
+		if code, loc := browserReturn(t, as, callbackHere(t, c, start.URL)); code != http.StatusSeeOther || !strings.Contains(loc, "sign+in+to+Byname+as+an+admin") {
 			t.Fatalf("a callback without an admin session = %d to %q, want an error back on the tab", code, loc)
 		}
 	}
@@ -357,18 +357,18 @@ func TestGoogleSignInReturnsWhereItStarted(t *testing.T) {
 	var start struct{ URL string }
 	person.call("POST", "/v1/search/google/oauth/start", map[string]string{"return_to": "onboarding"}, http.StatusOK, &start)
 	callback := callbackHere(t, c, start.URL)
-	if _, loc := returnFromGoogle(t, person, strings.Replace(callback, "code=", "code=x", 1)); !strings.HasPrefix(loc, "/e/default/onboarding/search?error=") {
+	if _, loc := browserReturn(t, person, strings.Replace(callback, "code=", "code=x", 1)); !strings.HasPrefix(loc, "/e/default/onboarding/search?error=") {
 		t.Fatalf("a failed sign-in from onboarding redirected to %q", loc)
 	}
-	if code, loc := returnFromGoogle(t, person, callback); code != http.StatusSeeOther || loc != "/e/default/onboarding/search?connected=google" {
+	if code, loc := browserReturn(t, person, callback); code != http.StatusSeeOther || loc != "/e/default/onboarding/search?connected=google" {
 		t.Fatalf("a sign-in from onboarding = %d to %q", code, loc)
 	}
 	forged := "/auth/gsc/callback?state=" + url.QueryEscape(`{"r":"https://evil.example/"}`) + "&code=x"
-	if _, loc := returnFromGoogle(t, person, forged); !strings.HasPrefix(loc, "/e/default/settings/search-engines?error=") {
+	if _, loc := browserReturn(t, person, forged); !strings.HasPrefix(loc, "/e/default/settings/search-engines?error=") {
 		t.Fatalf("a callback with a state this instance did not seal redirected to %q", loc)
 	}
 	person.call("POST", "/v1/search/google/oauth/start", nil, http.StatusOK, &start)
-	if _, loc := returnFromGoogle(t, person, callbackHere(t, c, start.URL)); loc != "/e/default/settings/search-engines?connected=google" {
+	if _, loc := browserReturn(t, person, callbackHere(t, c, start.URL)); loc != "/e/default/settings/search-engines?connected=google" {
 		t.Fatalf("a sign-in started without return_to redirected to %q", loc)
 	}
 }
@@ -384,7 +384,7 @@ func TestGoogleSignInConnectsTheEntityItStartedIn(t *testing.T) {
 	person.call("POST", "/v1/entities", map[string]string{"name": "Kyring"}, http.StatusCreated, nil)
 	var start struct{ URL string }
 	person.call("POST", "/e/kyring/v1/search/google/oauth/start", map[string]string{"return_to": "onboarding"}, http.StatusOK, &start)
-	if code, loc := returnFromGoogle(t, person, callbackHere(t, c, start.URL)); code != http.StatusSeeOther || loc != "/e/kyring/onboarding/search?connected=google" {
+	if code, loc := browserReturn(t, person, callbackHere(t, c, start.URL)); code != http.StatusSeeOther || loc != "/e/kyring/onboarding/search?connected=google" {
 		t.Fatalf("callback = %d to %q, want Kyring's onboarding", code, loc)
 	}
 	connected := func(path string) bool {

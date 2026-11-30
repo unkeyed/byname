@@ -22,8 +22,8 @@ import (
 )
 
 type observation struct {
-	endpoint   string
-	tokenGiven bool
+	endpoint string
+	signedIn bool
 
 	bareInit  httpSeen
 	legacySSE bool
@@ -101,7 +101,7 @@ const (
 )
 
 func probe(ctx context.Context, t Target) *observation {
-	o := &observation{endpoint: t.URL, tokenGiven: t.Token != ""}
+	o := &observation{endpoint: t.URL, signedIn: t.Token != ""}
 	w := newWire(t)
 	bare, authd := w.client(t.Client, false), w.client(t.Client, true)
 	registry := strings.TrimSuffix(cmp.Or(t.RegistryURL, defaultRegistry), "/")
@@ -117,7 +117,7 @@ func probe(ctx context.Context, t Target) *observation {
 	if o.asksSignIn() {
 		o.auth = discoverAuth(ctx, bare, t.URL, o.bareInit.header)
 	}
-	if !needsToken(o) {
+	if !needsSignIn(o) {
 		o.session, o.sessionErr = connect(ctx, authd, w, t.URL)
 		if o.session == nil && !o.asksSignIn() && !o.bareInit.ok() {
 			o.legacySSE = legacySSE(ctx, authd, t.URL)
