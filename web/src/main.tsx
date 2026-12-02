@@ -15,6 +15,7 @@ import { Search } from "./pages/search/Search";
 import { Changes } from "./pages/changes/Changes";
 import { Social } from "./pages/social/Social";
 import { Settings, settingsRoutes } from "./pages/settings/Settings";
+import { McpChecker } from "./pages/McpChecker";
 import { Onboarding } from "./pages/onboarding/Onboarding";
 import "@fontsource-variable/geist";
 import "@fontsource-variable/geist-mono";
@@ -25,6 +26,7 @@ import "./index.css";
  * still link to the old paths, and bookmarks keep them.
  */
 const moved: Record<string, string> = {
+  "/settings/mcp-server": "/mcp-checker",
   "/google": "/search/traffic?provider=google",
   "/google/traffic": "/search/traffic?provider=google",
   "/google/site-changes": "/search/site-changes",
@@ -70,6 +72,7 @@ const entityRoutes: RouteObject[] = [
         ],
       },
       { path: "social", element: <Social /> },
+      { path: "mcp-checker", element: <McpChecker /> },
       { path: "notifications", element: <Notifications /> },
       { path: "settings", element: <Settings />, children: settingsRoutes },
       { path: "*", element: <NotFound /> },
