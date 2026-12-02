@@ -367,7 +367,8 @@ func (t Top) resolve() (int, int, error) {
 
 // PageRow is one page over a window.
 type PageRow struct {
-	Page string `json:"page"`
+	Page           string `json:"page"`
+	PreviousClicks *int64 `json:"previous_clicks,omitempty" jsonschema:"reported clicks in the preceding equal-length window, when available"`
 	Totals
 }
 
@@ -395,16 +396,25 @@ func (s *Service) TopPages(ctx context.Context, p Provider, t Top) (PageList, er
 	}
 	w := window(sc.anchor, days, sc.spec.StepDays)
 	out.From, out.To = w.from.String(), w.to.String()
-	rows, err := s.db.Query(ctx, `SELECT page, sum(clicks), sum(impressions), `+avgPosition+`
+	prev := window(w.from.add(-1), w.days(), sc.spec.StepDays)
+	rows, err := s.db.Query(ctx, `WITH current AS (
+		SELECT page, sum(clicks) AS clicks, sum(impressions) AS impressions, `+avgPosition+` AS position
 		FROM search_page_stats WHERE provider = $1 AND site = $2 AND first_day >= $3 AND last_day <= $4
-		GROUP BY page ORDER BY 2 DESC, 3 DESC, page LIMIT $5`, p, sc.site, w.from.date(), w.to.date(), limit)
+		GROUP BY page ORDER BY 2 DESC, 3 DESC, page LIMIT $5
+	), previous AS (
+		SELECT page, sum(clicks) AS clicks FROM search_page_stats
+		WHERE provider = $1 AND site = $2 AND $6 AND first_day >= $7 AND last_day < $3 GROUP BY page
+	)
+	SELECT c.page, c.clicks, c.impressions, c.position, p.clicks
+	FROM current c LEFT JOIN previous p USING (page) ORDER BY c.clicks DESC, c.impressions DESC, c.page`,
+		p, sc.site, w.from.date(), w.to.date(), limit, !prev.from.before(sc.first), prev.from.date())
 	if err != nil {
 		return out, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var r PageRow
-		if err := rows.Scan(&r.Page, &r.Clicks, &r.Impressions, &r.Position); err != nil {
+		if err := rows.Scan(&r.Page, &r.Clicks, &r.Impressions, &r.Position, &r.PreviousClicks); err != nil {
 			return out, err
 		}
 		r.CTR = ctr(r.Clicks, r.Impressions)
@@ -415,8 +425,9 @@ func (s *Service) TopPages(ctx context.Context, p Provider, t Top) (PageList, er
 
 // QueryRow is one search query over a window.
 type QueryRow struct {
-	Query   string `json:"query"`
-	Branded bool   `json:"branded"`
+	Query          string `json:"query"`
+	Branded        bool   `json:"branded"`
+	PreviousClicks *int64 `json:"previous_clicks,omitempty" jsonschema:"reported clicks in the preceding equal-length window, when available"`
 	Totals
 }
 
@@ -450,16 +461,25 @@ func (s *Service) TopQueries(ctx context.Context, p Provider, t Top) (QueryList,
 	}
 	w := window(sc.anchor, days, sc.spec.StepDays)
 	out.From, out.To = w.from.String(), w.to.String()
-	rows, err := s.db.Query(ctx, `SELECT query, `+branded("$5")+`, sum(clicks), sum(impressions), `+avgPosition+`
+	prev := window(w.from.add(-1), w.days(), sc.spec.StepDays)
+	rows, err := s.db.Query(ctx, `WITH current AS (
+		SELECT query, `+branded("$5")+` AS branded, sum(clicks) AS clicks, sum(impressions) AS impressions, `+avgPosition+` AS position
 		FROM search_query_stats WHERE provider = $1 AND site = $2 AND first_day >= $3 AND last_day <= $4 AND NOT ($7 AND `+branded("$5")+`)
-		GROUP BY query ORDER BY 3 DESC, 4 DESC, query LIMIT $6`, p, sc.site, w.from.date(), w.to.date(), terms, limit, t.NonBrand)
+		GROUP BY query ORDER BY 3 DESC, 4 DESC, query LIMIT $6
+	), previous AS (
+		SELECT query, sum(clicks) AS clicks FROM search_query_stats
+		WHERE provider = $1 AND site = $2 AND $8 AND first_day >= $9 AND last_day < $3 GROUP BY query
+	)
+	SELECT c.query, c.branded, c.clicks, c.impressions, c.position, p.clicks
+	FROM current c LEFT JOIN previous p USING (query) ORDER BY c.clicks DESC, c.impressions DESC, c.query`,
+		p, sc.site, w.from.date(), w.to.date(), terms, limit, t.NonBrand, !prev.from.before(sc.first), prev.from.date())
 	if err != nil {
 		return out, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var q QueryRow
-		if err := rows.Scan(&q.Query, &q.Branded, &q.Clicks, &q.Impressions, &q.Position); err != nil {
+		if err := rows.Scan(&q.Query, &q.Branded, &q.Clicks, &q.Impressions, &q.Position, &q.PreviousClicks); err != nil {
 			return out, err
 		}
 		q.CTR = ctr(q.Clicks, q.Impressions)

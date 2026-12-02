@@ -701,6 +701,10 @@ export interface Competitors {
   columns: HeatColumn[];
 }
 
+export interface ShareSeries extends Series {
+  points: { run_id: number; answered: number; brands: Pick<BrandStanding, "brand_id" | "name" | "kind" | "mentions">[] }[];
+}
+
 export type AnswerStatus = "ok" | "no_answer" | "failed";
 export type Outcome = "gained" | "lost" | "moved" | "unchanged" | "not_comparable";
 
@@ -930,6 +934,7 @@ export interface Answer extends AnswerSummary {
 export interface GapPair extends Series {
   answer_id: number;
   answer_ids: number[];
+  missed_answer_id: number | null;
   status: AnswerStatus;
   /** Most answers named you. */
   named: boolean;
@@ -1193,10 +1198,12 @@ export interface BrandSeries {
 }
 
 export interface PageRow extends SearchTotals {
+  previous_clicks?: number;
   page: string;
 }
 
 export interface QueryRow extends SearchTotals {
+  previous_clicks?: number;
   query: string;
   branded: boolean;
 }
@@ -1638,6 +1645,8 @@ export interface SocialMentionList {
 }
 
 export interface SocialMentionQuery {
+  offset?: number;
+  sort?: "newest" | "engagement";
   network?: SocialNetwork;
   since?: string;
   include_hidden?: boolean;
@@ -2225,7 +2234,7 @@ export const api = {
   compare: (before: number, after: number) => request<Comparison>("GET", `/v1/compare${qs({ before, after })}`),
   history: (question: number, since?: Timestamp) => request<History>("GET", `/v1/questions/${question}/history${qs({ since })}`),
   brief: (question: number, run?: number, f: ResultsFilter = {}) => request<Brief>("GET", `/v1/questions/${question}/brief${qs({ run, surface: f.surface, model: f.model })}`),
-  gaps: (run?: number, f: ResultsFilter = {}) => request<{ run_id: number; gaps: Gap[] }>("GET", `/v1/gaps${qs({ run, surface: f.surface, model: f.model })}`),
+  gaps: (run?: number, f: ResultsFilter = {}) => request<{ run_id: number; answered: number; gaps: Gap[] }>("GET", `/v1/gaps${qs({ run, surface: f.surface, model: f.model })}`),
   handled: {
     list: () => request<{ pages: HandledPage[] }>("GET", "/v1/handled"),
     /** Marking the same page again keeps the first mark. */
@@ -2240,6 +2249,7 @@ export const api = {
   metrics: {
     rates: (f: ResultsFilter, by: Grouping) => request<RateSeries[]>("GET", `/v1/metrics/rates${qs({ ...f, by })}`),
     summary: (f: ResultsFilter) => request<RunSummary[]>("GET", `/v1/metrics/summary${qs({ ...f })}`),
+    share: (since: Timestamp) => request<ShareSeries[]>("GET", `/v1/metrics/share${qs({ since })}`),
     competitors: (f: ResultsFilter, by: Grouping) => request<Competitors>("GET", `/v1/metrics/competitors${qs({ ...f, by })}`),
   },
 
@@ -2250,9 +2260,9 @@ export const api = {
     /** Defaults to the 90 days up to the latest stored day. */
     daily: (p: string, from?: Day) => request<SearchDaily>("GET", `/v1/search/${p}/daily${qs({ from })}`),
     brand: (p: string, from?: Day) => request<BrandSeries>("GET", `/v1/search/${p}/brand${qs({ from })}`),
-    pages: (p: string, limit: number) => request<TopList & { pages: PageRow[] }>("GET", `/v1/search/${p}/pages${qs({ limit })}`),
-    queries: (p: string, limit: number, nonBrand: boolean) =>
-      request<TopList & { non_brand: boolean; queries: QueryRow[] }>("GET", `/v1/search/${p}/queries${qs({ limit, non_brand: nonBrand ? "true" : undefined })}`),
+    pages: (p: string, limit: number, days?: number) => request<TopList & { pages: PageRow[] }>("GET", `/v1/search/${p}/pages${qs({ limit, days })}`),
+    queries: (p: string, limit: number, nonBrand: boolean, days?: number) =>
+      request<TopList & { non_brand: boolean; queries: QueryRow[] }>("GET", `/v1/search/${p}/queries${qs({ limit, days, non_brand: nonBrand ? "true" : undefined })}`),
     /** Admin only from here on; pasting a key can fail with reauth_required. */
     sites: (p: string) => request<SearchSite[]>("GET", `/v1/search/${p}/sites`),
     setSite: (p: string, site: string, backfill: boolean) => request<SearchStatus>("PUT", `/v1/search/${p}/site`, { body: { site, backfill } }),
@@ -2332,7 +2342,7 @@ export const api = {
 
   social: {
     mentions: (q: SocialMentionQuery = {}) =>
-      request<SocialMentionList>("GET", `/v1/social/mentions${qs({ network: q.network, since: q.since, include_hidden: q.include_hidden ? "true" : undefined, limit: q.limit })}`),
+      request<SocialMentionList>("GET", `/v1/social/mentions${qs({ network: q.network, since: q.since, include_hidden: q.include_hidden ? "true" : undefined, limit: q.limit, offset: q.offset, sort: q.sort })}`),
     /** Without a day, the latest period that has ended. */
     digest: (day?: Day) => request<SocialDigest>("GET", `/v1/social/digest${qs({ day })}`),
     settings: () => request<SocialSettings>("GET", "/v1/social/settings"),

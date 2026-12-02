@@ -1,15 +1,18 @@
-import { useState } from "react";
-import { Link, useSearchParams } from "react-router";
-import type { Costs, LeftOut, SocialDigest, SocialMention, SocialNetwork, SocialSettings } from "../../api";
+import { useEffect, useState } from "react";
+import { Link, useLocation, useSearchParams } from "react-router";
+import type { Costs, LeftOut, SocialDigest, SocialMention, SocialSettings } from "../../api";
 import { money } from "../../money";
 import { useCan, useCosts, useIsAdmin, useLeftOut, useSocialDigest, useSocialMentions, useSocialSettings } from "../../queries";
 import { Badge, Button, buttonClass, Card, CardHeader, cx, EmptyState, ErrorNote, Icon, inputClass, Pending, RelativeTime, scrollArea, selectClass, useLoading } from "../../ui";
+import { AnalyticsActions } from "../results/AnalyticsActions";
+import { useView } from "../../view";
 import { ViewHeader } from "../results/Header";
 import { Note } from "../search/Search";
 import { useAddFilter } from "./Filters";
 import { authorLabel, engagementParts, filtersPath, formatCount, leftOutPath, NetworkMark, networkOrder, networks, periodLabel, postLink, settingsPath, socialCost, tregPath, useSaveSocial } from "./model";
 
-const shown = 100;
+const pageSize = 25;
+const periods = [{ value: "7d", label: "Last 7 days", days: 7 }, { value: "30d", label: "Last 30 days", days: 30 }, { value: "90d", label: "Last 90 days", days: 90 }];
 
 export function Social() {
   const canEdit = useCan("config:write");
@@ -134,6 +137,8 @@ function Notices({ s, leftOut }: { s: SocialSettings; leftOut: LeftOut[] | undef
 function DigestCard() {
   const [params] = useSearchParams();
   const day = params.get("digest") ?? undefined;
+  const [expanded, setExpanded] = useState(false);
+  const showDetails = !!day || expanded;
   const digest = useSocialDigest(day);
   useLoading(digest.isPending);
   if (digest.isPending) return null;
@@ -150,6 +155,7 @@ function DigestCard() {
           </>
         }
       >
+        {!day && <Button size="sm" variant="ghost" onClick={() => setExpanded(!expanded)} aria-expanded={expanded}>{expanded ? "Hide digest" : "View digest"}</Button>}
         {day && (
           <Link to="/social" className={buttonClass({ size: "sm" })}>
             Latest digest
@@ -162,43 +168,45 @@ function DigestCard() {
           <Stat value={d.new_authors.length} label={d.new_authors.length === 1 ? "new person" : "new people"} />
           {d.hidden > 0 && <Stat value={d.hidden} label="from people you left out" muted />}
         </div>
-        {d.networks.length > 0 && (
-          <ul aria-label="Mentions by network" className="flex flex-wrap gap-2">
-            {d.networks.map((n) => (
-              <li key={n.network} className="flex items-center gap-1.5 rounded-control border border-line px-2 py-1 text-xs">
-                <NetworkMark network={n.network} className="size-5" />
-                {n.title}
-                <span className="font-semibold tabular-nums">{n.mentions}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-        {d.networks.length > 0 && (
-          <div>
-            <h3 className="mb-1 text-xs font-medium text-muted">Most engaged</h3>
-            <ul className="divide-y divide-line">
-              {d.networks
-                .map((n) => n.top[0])
-                .filter(Boolean)
-                .slice(0, 3)
-                .map((m) => (
-                  <li key={m.id} className="py-2">
-                    <MentionLine m={m} />
-                  </li>
-                ))}
+        {showDetails && <>
+          {d.networks.length > 0 && (
+            <ul aria-label="Mentions by network" className="flex flex-wrap gap-2">
+              {d.networks.map((n) => (
+                <li key={n.network} className="flex items-center gap-1.5 rounded-control border border-line px-2 py-1 text-xs">
+                  <NetworkMark network={n.network} className="size-5" />
+                  {n.title}
+                  <span className="font-semibold tabular-nums">{n.mentions}</span>
+                </li>
+              ))}
             </ul>
-          </div>
-        )}
-        {d.new_authors.length > 0 && (
-          <p className="text-xs text-muted">
-            <span className="font-medium text-fg">New people: </span>
-            {d.new_authors
-              .slice(0, 8)
-              .map((a) => `${authorLabel(a.network, a.handle, a.name)} on ${networks[a.network].title}`)
-              .join(", ")}
-            {d.new_authors.length > 8 && ` and ${d.new_authors.length - 8} more`}.
-          </p>
-        )}
+          )}
+          {d.networks.length > 0 && (
+            <div>
+              <h3 className="mb-1 text-xs font-medium text-muted">Most engaged</h3>
+              <ul className="divide-y divide-line">
+                {d.networks
+                  .map((n) => n.top[0])
+                  .filter(Boolean)
+                  .slice(0, 3)
+                  .map((m) => (
+                    <li key={m.id} className="py-2">
+                      <MentionLine m={m} />
+                    </li>
+                  ))}
+              </ul>
+            </div>
+          )}
+          {d.new_authors.length > 0 && (
+            <p className="text-xs text-muted">
+              <span className="font-medium text-fg">New people: </span>
+              {d.new_authors
+                .slice(0, 8)
+                .map((a) => `${authorLabel(a.network, a.handle, a.name)} on ${networks[a.network].title}`)
+                .join(", ")}
+              {d.new_authors.length > 8 && ` and ${d.new_authors.length - 8} more`}.
+            </p>
+          )}
+        </>}
       </div>
     </Card>
   );
@@ -220,17 +228,30 @@ function Stat({ value, label, muted }: { value: number; label: string; muted?: b
 
 function MentionsCard({ s }: { s: SocialSettings }) {
   const canEdit = useCan("config:write");
-  const [network, setNetwork] = useState<SocialNetwork | "">("");
-  const [showHidden, setShowHidden] = useState(false);
-  const mentions = useSocialMentions({ network: network || undefined, include_hidden: showHidden, limit: shown });
+  const view = useView();
+  const { hash } = useLocation();
+  const network = networkOrder.find((n) => n === view.get("network")) ?? "";
+  const showHidden = view.get("hidden") === "yes";
+  const sort = view.get("sort") === "engagement" ? "engagement" : "newest";
+  const period = periods.find((p) => p.value === view.get("since"));
+  const since = period && new Date(Date.now() - period.days * 86_400_000).toISOString().slice(0, 10);
+  const n = Number(view.get("page"));
+  const page = Number.isSafeInteger(n) && Number.isSafeInteger(n * pageSize) ? Math.max(1, n) : 1;
+  const offset = (page - 1) * pageSize;
+  const mentions = useSocialMentions({ network: network || undefined, since, include_hidden: showHidden, limit: pageSize, offset, sort });
+  useEffect(() => {
+    if (hash === "#mentions" && !mentions.isPending) document.getElementById("mentions")?.scrollIntoView({ block: "start" });
+  }, [hash, mentions.isPending]);
   const on = s.networks.filter((n) => n.enabled);
   const runnable = on.filter((n) => s.token_set || n.route === "direct");
   const l = mentions.data;
+  const total = l ? l.total + (showHidden ? l.hidden : 0) : 0;
 
   let body;
   if (mentions.isPending) body = <Pending />;
   else if (mentions.isError) body = <div className="px-4 pb-4"><ErrorNote error={mentions.error} /></div>;
   else if (l!.total + l!.hidden === 0) body = <div className="px-4 pb-4"><Empty s={s} filtered={network !== ""} runnable={runnable.length} on={on.length} /></div>;
+  else if (l!.mentions.length === 0 && page > 1) body = <p className="px-4 py-6 text-sm text-muted">There are no more posts in this view.</p>;
   else if (l!.mentions.length === 0)
     body = (
       <div className="px-4 pb-4">
@@ -251,37 +272,42 @@ function MentionsCard({ s }: { s: SocialSettings }) {
     );
 
   return (
-    <Card>
-      <CardHeader
-        title="Mentions"
-        description={
-          l && l.total > 0
-            ? `${l.total > l.mentions.filter((m) => !m.hidden).length ? `The newest ${shown} of ${formatCount(l.total)}` : formatCount(l.total)} ${l.total === 1 ? "post" : "posts"}, newest first. ${nextFetch(s)}`
-            : nextFetch(s)
-        }
-      >
-        <select aria-label="Network" className={cx(selectClass, "text-xs")} value={network} onChange={(e) => setNetwork(e.target.value as SocialNetwork | "")}>
-          <option value="">All networks</option>
-          {networkOrder.map((n) => (
-            <option key={n} value={n}>
-              {networks[n].title}
-            </option>
-          ))}
-        </select>
-        {l && (l.hidden > 0 || showHidden) && (
-          <label className="flex h-11 items-center gap-1.5 text-xs text-muted md:h-8">
-            <input type="checkbox" checked={showHidden} onChange={(e) => setShowHidden(e.target.checked)} className="size-3.5 accent-[var(--fg)]" />
-            {showHidden ? "Showing" : "Show"} {l.hidden} hidden
-          </label>
-        )}
-        {canEdit && (
-          <Link to={filtersPath} className={buttonClass({ size: "sm" })}>
-            Filters
-          </Link>
-        )}
-      </CardHeader>
-      {body}
-    </Card>
+    <section id="mentions">
+      <Card>
+        <CardHeader title="Mentions" description={l ? `${formatCount(total)} matching posts. ${nextFetch(s)}` : nextFetch(s)}>
+          <AnalyticsActions page="social-mentions" exportLabel="Export this page" scope={`${since ? `Since ${since}` : "All time"} · ${network || "All networks"} · ${sort} · Page ${page}`} csv={l ? {
+            headers: ["Date", "Network", "Author", "Post", "URL", "Engagement", "Hidden"],
+            rows: l.mentions.map((m) => [m.posted_at, m.network, m.author_handle, m.text, m.url, m.engagement.total, m.hidden]),
+          } : undefined} />
+        </CardHeader>
+        <div className="flex flex-wrap items-center gap-2 border-t border-line px-4 py-3">
+          <select aria-label="Mention date range" className={selectClass} value={period?.value ?? ""} onChange={(e) => view.set({ since: e.target.value, page: null })}>
+            <option value="">All time</option>
+            {periods.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
+          </select>
+          <select aria-label="Network" className={selectClass} value={network} onChange={(e) => view.set({ network: e.target.value, page: null })}>
+            <option value="">All networks</option>
+            {networkOrder.map((n) => <option key={n} value={n}>{networks[n].title}</option>)}
+          </select>
+          <select aria-label="Sort mentions" className={selectClass} value={sort} onChange={(e) => view.set({ sort: e.target.value === "engagement" ? "engagement" : null, page: null })}>
+            <option value="newest">Newest</option><option value="engagement">Most engaged</option>
+          </select>
+          {l && (l.hidden > 0 || showHidden) && <label className="flex h-11 items-center gap-1.5 text-xs text-muted md:h-8">
+            <input type="checkbox" checked={showHidden} onChange={(e) => view.set({ hidden: e.target.checked ? "yes" : null, page: null })} className="size-3.5 accent-[var(--primary)]" />
+            Show {l.hidden} hidden
+          </label>}
+          {canEdit && <Link to={filtersPath} className={buttonClass({ size: "sm", variant: "ghost" })}>Manage exclusions</Link>}
+        </div>
+        {body}
+        {l && (page > 1 || total > pageSize) && <div className="flex items-center justify-between gap-2 border-t border-line px-4 py-2">
+          <span className="text-xs text-muted">{l.mentions.length ? `${offset + 1}–${offset + l.mentions.length} of ${total}` : "No posts on this page"}</span>
+          <div className="flex gap-1">
+            <Button size="sm" disabled={page === 1} onClick={() => view.set({ page: page === 2 ? null : page - 1 })}>Previous</Button>
+            <Button size="sm" disabled={offset + pageSize >= total} onClick={() => view.set({ page: page + 1 })}>Next</Button>
+          </div>
+        </div>}
+      </Card>
+    </section>
   );
 }
 

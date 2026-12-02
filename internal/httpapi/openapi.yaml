@@ -2651,6 +2651,18 @@ paths:
             type: integer
             minimum: 1
             maximum: 500
+        - name: offset
+          in: query
+          description: Skip this many matching posts.
+          schema:
+            type: integer
+            minimum: 0
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [newest, engagement]
+            default: newest
       responses:
         "200":
           description: The mentions, with how many match and how many are hidden.
@@ -7505,11 +7517,14 @@ components:
           description: Most recently marked first.
     Gaps:
       type: object
-      required: [run_id, gaps]
+      required: [run_id, answered, gaps]
       properties:
         run_id:
           type: integer
           description: The run ranked. 0 when no run has answers yet.
+        answered:
+          type: integer
+          description: Answers in scope that count in scores and did not fail.
         gaps:
           type: array
           items:
@@ -7691,6 +7706,9 @@ components:
                 properties:
                   page:
                     type: string
+                  previous_clicks:
+                    type: integer
+                    description: Reported clicks in the preceding equal-length window, when available.
     SearchQueries:
       type: object
       required: [provider, site, from, to, non_brand, queries]
@@ -7715,6 +7733,9 @@ components:
                 properties:
                   query:
                     type: string
+                  previous_clicks:
+                    type: integer
+                    description: Reported clicks in the preceding equal-length window, when available.
                   branded:
                     type: boolean
     GoalInput:
@@ -7881,7 +7902,7 @@ components:
       allOf:
         - $ref: "#/components/schemas/Series"
         - type: object
-          required: [answer_id, answer_ids, status, named, position, answered, named_answers, fan_out, links]
+          required: [answer_id, answer_ids, missed_answer_id, status, named, position, answered, named_answers, fan_out, links]
           properties:
             answer_id:
               type: integer
@@ -7891,6 +7912,9 @@ components:
               items:
                 type: integer
               description: Every sample's answer, in sample order.
+            missed_answer_id:
+              type: [integer, "null"]
+              description: The first readable answer that did not name you, or null.
             status:
               type: string
               enum: [ok, no_answer, failed]

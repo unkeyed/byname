@@ -47,7 +47,7 @@ var steps = []stepSpec{
 	{StepSurfaces, "AI apps", true},
 	{StepSearch, "Search engines", false},
 	{StepSocial, "Social mentions", false},
-	{StepSchedule, "Schedule and spend caps", true},
+	{StepSchedule, "Schedule and spend caps", false},
 	{StepReview, "Review", true},
 }
 

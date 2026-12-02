@@ -37,7 +37,7 @@ export function AcceptInvite() {
 
   if (invite.isPending) {
     return (
-      <AuthShell title="Join your team on Byname">
+      <AuthShell title="Accept your Byname invite">
         <Pending />
       </AuthShell>
     );
@@ -59,11 +59,11 @@ export function AcceptInvite() {
   const providers = options.data?.providers ?? [];
   return (
     <AuthShell
-      title="Join your team on Byname"
+      title="Accept your Byname invite"
       subtitle={
         <>
           You&apos;re invited as <span className="font-medium text-fg [overflow-wrap:anywhere]">{email}</span>, with the {role} role:{" "}
-          {roleInfo[role].toLowerCase()}. Sign in with a passkey, no password needed.
+          {roleInfo[role].toLowerCase()}. Create your account with a passkey.
         </>
       }
     >
@@ -74,7 +74,7 @@ export function AcceptInvite() {
         <ErrorNote error={join.error} />
         <Button type="submit" variant="primary" className="w-full" disabled={join.isPending}>
           <Icon name="key" className="size-3.5" />
-          {join.isPending ? "Waiting for your passkey…" : "Create account with a passkey"}
+          {join.isPending ? "Waiting for your passkey…" : "Accept invite with a passkey"}
         </Button>
       </form>
       {providers.length > 0 && (

@@ -16,7 +16,7 @@ export function AuthShell({ title, subtitle, children }: { title: string; subtit
         </div>
         <div className="rounded-overlay border border-line bg-surface p-6 shadow-raised">
           <LoadBoundary>
-            <h1 className="text-lg font-semibold">{title}</h1>
+            <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
             {subtitle && <p className="mt-1 text-sm text-muted">{subtitle}</p>}
             <div className="mt-5">{children}</div>
           </LoadBoundary>
@@ -147,7 +147,7 @@ function FirstFactorStep({ expired }: { expired: boolean }) {
 
   const providers = options.data?.providers ?? [];
   return (
-    <AuthShell title="Sign in" subtitle="How your brand shows up in AI answers and Google Search.">
+    <AuthShell title="Sign in" subtitle="See how your brand shows up in AI answers, search, and social.">
       <div className="space-y-3">
         <ErrorNote error={error ?? options.error} />
         <Button variant="primary" className="w-full" onClick={() => passkey.mutate()} disabled={passkey.isPending}>

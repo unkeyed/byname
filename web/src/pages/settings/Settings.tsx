@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Navigate, NavLink, Outlet, useLocation, useNavigate, type RouteObject } from "react-router";
 import { useMe } from "../../queries";
+import { useEntity } from "../../routing";
 import { cx, LoadBoundary, PageHeader, scrollArea, selectClass } from "../../ui";
 import { Account } from "./Account";
 import { Apps } from "./Apps";
@@ -18,12 +19,13 @@ import { Competitors, General, ProviderKeys, Questions, ScheduleAndSpending, Tre
 type Page = { path: string; label: string; element: ReactNode; admin?: boolean };
 
 /**
- * Settings in five groups, by what a person is trying to do. admin marks the
+ * Settings grouped by what changes and who is affected. admin marks the
  * pages only admins can use; the API refuses them to everyone else.
  */
-const sections: { label: string; pages: Page[] }[] = [
+const sections: { label: string; scope: "brand" | "instance" | "account"; pages: Page[] }[] = [
   {
     label: "Your brand",
+    scope: "brand",
     pages: [
       { path: "general", label: "General", element: <General /> },
       { path: "competitors", label: "Competitors", element: <Competitors /> },
@@ -32,13 +34,14 @@ const sections: { label: string; pages: Page[] }[] = [
   },
   {
     label: "Where Byname asks",
+    scope: "brand",
     pages: [
       { path: "ai-apps", label: "AI apps", element: <WherePeopleAsk /> },
-      { path: "treg", label: "Treg", element: <Treg />, admin: true },
     ],
   },
   {
     label: "Schedule and spending",
+    scope: "brand",
     pages: [
       { path: "schedule", label: "Schedule and limits", element: <ScheduleAndSpending /> },
       { path: "checks", label: "Check history", element: <CheckHistory /> },
@@ -46,24 +49,27 @@ const sections: { label: string; pages: Page[] }[] = [
   },
   {
     label: "Connections",
+    scope: "brand",
     pages: [
       { path: "search-engines", label: "Search engines", element: <SearchEngines />, admin: true },
       { path: "site-changes", label: "Site changes", element: <SiteChanges />, admin: true },
-      { path: "mcp-server", label: "MCP server", element: <McpServer /> },
+      { path: "mcp-server", label: "Grade an MCP server", element: <McpServer /> },
       { path: "social", label: "Social", element: <SocialSettings /> },
-      { path: "notifications", label: "Notifications", element: <NotificationSettings />, admin: true },
+      { path: "notifications", label: "Notification delivery", element: <NotificationSettings />, admin: true },
     ],
   },
   {
-    label: "Team and access",
+    label: "Instance access",
+    scope: "instance",
     pages: [
-      { path: "account", label: "Account", element: <Account /> },
       { path: "team", label: "Team", element: <Team />, admin: true },
       { path: "provider-keys", label: "Provider keys", element: <ProviderKeys />, admin: true },
       { path: "keys", label: "API keys", element: <ApiKeys />, admin: true },
-      { path: "apps", label: "Apps", element: <Apps />, admin: true },
+      { path: "apps", label: "AI client access", element: <Apps />, admin: true },
+      { path: "treg", label: "Treg", element: <Treg />, admin: true },
     ],
   },
+  { label: "Personal settings", scope: "account", pages: [{ path: "account", label: "Account", element: <Account /> }] },
 ];
 
 export const settingsRoutes: RouteObject[] = [
@@ -77,14 +83,20 @@ export const settingsRoutes: RouteObject[] = [
  */
 export function Settings() {
   const me = useMe();
+  const { current: brand } = useEntity();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const admin = me.data?.role === "admin";
   const shown = sections.map((s) => ({ ...s, pages: s.pages.filter((p) => !p.admin || admin) })).filter((s) => s.pages.length > 0);
   const current = pathname.split("/")[2] ?? "";
+  const scope = shown.find((s) => s.pages.some((p) => p.path === current))?.scope;
+  const scopeLabel = scope === "instance" ? "Shared by all brands" : scope === "account" ? "Your personal account" : brand?.name;
+  const scopeDescription = scope === "instance" ? "These settings apply to all brands in this Byname instance." :
+    scope === "account" ? "These settings affect your sign-in and devices." :
+    brand ? `These settings apply to ${brand.name}.` : undefined;
   return (
     <>
-      <PageHeader title="Settings" />
+      <PageHeader title="Settings" context={scopeLabel} />
       <div className={cx("relative min-h-0 flex-1 scroll-pb-36", scrollArea)}>
         <div className="mx-auto max-w-3xl lg:grid lg:max-w-5xl lg:grid-cols-[12rem_minmax(0,1fr)] lg:gap-8 lg:px-8">
           <nav aria-label="Settings" className="bg-bg px-4 pt-4 md:px-8 lg:sticky lg:top-0 lg:self-start lg:px-0 lg:py-8">
@@ -109,7 +121,7 @@ export function Settings() {
                         key={p.path}
                         to={p.path}
                         className={({ isActive }) =>
-                          cx("flex h-8 items-center rounded-control px-2.5 text-sm font-medium whitespace-nowrap transition-colors", isActive ? "bg-subtle-strong text-fg" : "text-muted hover:bg-subtle hover:text-fg")
+                          cx("flex h-8 items-center rounded-control px-2.5 text-sm font-medium whitespace-nowrap transition-colors", isActive ? "bg-accent-soft text-accent" : "text-muted hover:bg-subtle hover:text-fg")
                         }
                       >
                         {p.label}
@@ -121,6 +133,7 @@ export function Settings() {
             </div>
           </nav>
           <div className="min-w-0 px-4 py-6 pb-16 md:px-8 md:py-8 lg:px-0">
+            {scopeDescription && <p className="mb-3 text-xs text-muted">{scopeDescription}</p>}
             <ReauthProvider>
               <LoadBoundary key={pathname}>
                 <Outlet />
@@ -134,7 +147,7 @@ export function Settings() {
 }
 
 export function SettingsHeader({ title }: { title: string }) {
-  return <h2 className="mb-6 text-lg font-semibold">{title}</h2>;
+  return <h2 className="mb-6 text-2xl font-semibold tracking-tight">{title}</h2>;
 }
 
 export function SettingsSubhead({ children, className }: { children: ReactNode; className?: string }) {

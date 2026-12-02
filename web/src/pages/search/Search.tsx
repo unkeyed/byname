@@ -1,9 +1,9 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { api, type SearchPeriod, type SearchStatus } from "../../api";
 import { keys, useMe, useSearchProviders } from "../../queries";
-import { buttonClass, Card, CardHeader, cx, EmptyState, ErrorNote, Icon, Pending, RelativeTime, scrollArea, Spinner, useLoading } from "../../ui";
+import { Button, buttonClass, Card, CardHeader, cx, Dialog, DialogBody, EmptyState, ErrorNote, Icon, Pending, RelativeTime, scrollArea, Spinner, useLoading } from "../../ui";
 import { useView } from "../../view";
 import { Segmented, ViewHeader } from "../results/Header";
 import { BrandCard } from "./BrandCard";
@@ -28,7 +28,8 @@ import {
   type HeadlineFigure,
   type SearchState,
 } from "./model";
-import { TopPages, TopQueries } from "./Tops";
+import { SearchBreakdown } from "./Tops";
+import { ChangeDrawer, useOpenChange } from "../changes/ChangeDrawer";
 
 export const settingsPath = "/settings/search-engines";
 
@@ -116,23 +117,16 @@ function Ready({ status, canEdit, admin }: { status: SearchStatus; canEdit: bool
   return (
     <div className="space-y-4">
       <Notices status={status} admin={admin} />
-      <GoalsCard status={status} canEdit={canEdit} />
       <Headline status={status} />
       <div className="flex flex-col gap-2 pt-2 sm:flex-row sm:items-center sm:justify-between">
         <h2 className="text-sm font-semibold">Over time</h2>
         <Segmented label="Chart span" value={span.id} options={spans.map((s) => ({ id: s.id, label: s.label }))} onChange={(v) => view.set({ span: v })} />
       </div>
       <DailyCard status={status} from={from} />
+      <SearchBreakdown status={status} days={span.days} />
+      <GoalsCard status={status} canEdit={canEdit} />
       <BrandCard status={status} from={from} canEdit={canEdit} />
-      <div className="space-y-2 pt-2">
-        <h2 className="text-sm font-semibold">Top pages and searches</h2>
-        <FigureLegend engine={status.title} figures={["impressions", "ctr", "position"]} />
-      </div>
-      <TopPages status={status} />
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <TopQueries status={status} nonBrand={false} />
-        <TopQueries status={status} nonBrand />
-      </div>
+      <ChangeDrawer changes={undefined} canEdit={canEdit} />
     </div>
   );
 }
@@ -260,9 +254,9 @@ function HeadlineTile({ label, hint, value, delta }: { label: string; hint: stri
   return (
     <Card className="flex flex-col gap-1 px-3 py-3 sm:px-4">
       <h3 className="text-xs font-medium text-muted">{label}</h3>
-      <p className="text-xs text-faint">{hint}</p>
-      <span className="mt-auto text-2xl font-semibold">{value}</span>
+      <span className="mt-auto text-3xl font-semibold tabular-nums">{value}</span>
       <div className="min-h-4 text-xs">{delta}</div>
+      <details className="text-xs text-muted"><summary className="cursor-pointer">About this metric</summary><p className="mt-1">{hint}</p></details>
     </Card>
   );
 }
@@ -283,6 +277,8 @@ function Change({ cur, prev, h }: { cur: SearchPeriod; prev: SearchPeriod | null
 /** Site changes are Google's alone, and their markers fall on Google's Pacific days, so only Google's chart shows them. */
 function DailyCard({ status, from }: { status: SearchStatus; from: string }) {
   const daily = useSearchDaily(status, from);
+  const openChange = useOpenChange();
+  const [onDay, setOnDay] = useState<number[]>([]);
   const to = lastDay(status);
   const google = status.provider === "google";
   const markers = useQuery({ queryKey: keys.changeMarkers(from, to), queryFn: () => api.changes.markers(from, to), placeholderData: (p) => p, enabled: google });
@@ -293,13 +289,22 @@ function DailyCard({ status, from }: { status: SearchStatus; from: string }) {
   else
     body = (
       <div className={cx(daily.isPlaceholderData && "opacity-60")}>
-        <DailyChart engine={status.title} days={daily.data.days} from={from} latestFinal={daily.data.latest_final_day} markers={google ? markers.data : undefined} />
+        <DailyChart engine={status.title} days={daily.data.days} from={from} latestFinal={daily.data.latest_final_day} markers={google ? markers.data?.map((m) => ({
+          ...m,
+          onOpen: m.change_ids?.length === 1 ? () => openChange(m.change_ids[0]) :
+            m.change_ids?.length > 1 ? () => setOnDay(m.change_ids) : undefined,
+        })) : undefined} />
       </div>
     );
   return (
     <Card>
       <CardHeader title="Clicks and appearances per day" description="Each on its own scale. Appearances often rise and fall with how many people search, not with where you rank." />
       {body}
+      <Dialog title="Changes that went live" open={onDay.length > 0} onClose={() => setOnDay([])}>
+        <DialogBody>
+          <div className="grid gap-2">{onDay.map((id) => <Button key={id} onClick={() => { setOnDay([]); openChange(id); }}>Open change #{id}</Button>)}</div>
+        </DialogBody>
+      </Dialog>
     </Card>
   );
 }

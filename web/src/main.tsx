@@ -5,10 +5,10 @@ import { Navigate, RouterProvider, useLocation, type RouteObject } from "react-r
 import { Layout, NotFound } from "./Layout";
 import { FirstTab, section, Section } from "./nav";
 import { rootClient, rootRouter, entityApp, EntitySlug, entityOf } from "./routing";
-import { ThisWeek } from "./pages/results/ThisWeek";
+import { ThisWeek, Visibility } from "./pages/results/ThisWeek";
 import { Competitors } from "./pages/results/Competitors";
 import { Questions } from "./pages/results/Questions";
-import { Missed } from "./pages/results/Missed";
+import { Missed, SourcesPage } from "./pages/results/Missed";
 import { Compare } from "./pages/results/Compare";
 import { Notifications } from "./pages/notifications/Notifications";
 import { Search } from "./pages/search/Search";
@@ -52,6 +52,8 @@ const entityRoutes: RouteObject[] = [
         element: <Section item={section("/ai")} />,
         children: [
           { index: true, element: <FirstTab item={section("/ai")} /> },
+          { path: "visibility", element: <Visibility /> },
+          { path: "sources", element: <SourcesPage /> },
           { path: "questions", element: <Questions /> },
           { path: "competitors", element: <Competitors /> },
           { path: "missed", element: <Missed /> },

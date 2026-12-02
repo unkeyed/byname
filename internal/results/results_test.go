@@ -513,7 +513,7 @@ func TestACellOfSeveralAnswersReadsAsMostOfThem(t *testing.T) {
 	}
 
 	gaps, err := e.results.Gaps(ctx, before, results.Scope{})
-	if err != nil || len(gaps.Gaps) != 2 {
+	if err != nil || gaps.Answered != 12 || len(gaps.Gaps) != 2 {
 		t.Fatalf("gaps = %+v %v, want both questions of the earlier check", gaps, err)
 	}
 	for _, g := range gaps.Gaps {
@@ -525,7 +525,17 @@ func TestACellOfSeveralAnswersReadsAsMostOfThem(t *testing.T) {
 		}
 		if p := g.Pairs[0]; p.Pair.ID != claude || p.Named || p.Answered != 3 || p.NamedAnswers != 1 || len(p.AnswerIDs) != 3 {
 			t.Errorf("claude = %+v, want 1 of 3 named, not most", p)
+		} else if p.MissedAnswer == nil || *p.MissedAnswer != p.AnswerIDs[1] {
+			t.Errorf("claude = %+v, want the second sample as evidence because the first named you", p)
 		}
+	}
+	allNamed, err := e.results.Gaps(ctx, after, results.Scope{})
+	if err != nil || allNamed.Answered != 11 || len(allNamed.Gaps) != 0 {
+		t.Errorf("gaps after = %+v %v, want no missed questions in 11 scored answers", allNamed, err)
+	}
+	noAnswers, err := e.results.Gaps(ctx, after, results.Scope{Surface: engines.ClaudeCode, Model: "not-checked"})
+	if err != nil || noAnswers.RunID != after || noAnswers.Answered != 0 || len(noAnswers.Gaps) != 0 {
+		t.Errorf("gaps on unchecked model = %+v %v, want no scored answers", noAnswers, err)
 	}
 
 	prompts, err := e.results.Prompts(ctx, nil, results.Scope{})

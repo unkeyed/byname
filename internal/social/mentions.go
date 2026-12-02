@@ -86,6 +86,8 @@ type MentionQuery struct {
 	Since         string  `json:"since,omitempty" jsonschema:"only posts from then on: a day such as 2026-11-01 (midnight in the instance's time zone) or a time such as 2026-11-01T09:00:00Z"`
 	IncludeHidden bool    `json:"include_hidden,omitempty" jsonschema:"also return mentions by left-out accounts or hidden by a topic or subreddit filter, marked hidden"`
 	Limit         int     `json:"limit,omitempty" jsonschema:"at most this many, 1 to 500, default 100"`
+	Offset        int     `json:"offset,omitempty" jsonschema:"skip this many matching posts"`
+	Sort          string  `json:"sort,omitempty" jsonschema:"newest or engagement; defaults to newest"`
 }
 
 // MentionList is mentions newest first, with how many matched.
@@ -109,6 +111,12 @@ func (s *Service) Mentions(ctx context.Context, q MentionQuery) (MentionList, er
 			return MentionList{}, fmt.Errorf("%w: %v", core.ErrInvalid, err)
 		}
 	}
+	if q.Offset < 0 {
+		return MentionList{}, fmt.Errorf("%w: offset must be nonnegative", core.ErrInvalid)
+	}
+	if q.Sort != "" && q.Sort != "newest" && q.Sort != "engagement" {
+		return MentionList{}, fmt.Errorf("%w: sort must be newest or engagement", core.ErrInvalid)
+	}
 	var since *time.Time
 	if q.Since != "" {
 		st, err := s.settings(ctx)
@@ -128,7 +136,8 @@ func (s *Service) Mentions(ctx context.Context, q MentionQuery) (MentionList, er
 		return out, err
 	}
 	rows, err := s.db.Query(ctx, `SELECT `+mentionColumns+mentionFrom+where+` AND ($3 OR NOT `+mentionHidden+`)
-		ORDER BY m.posted_at DESC, m.id DESC LIMIT $4`, q.Network, since, q.IncludeHidden, q.Limit)
+		ORDER BY (CASE WHEN $5 THEN m.engagement END) DESC NULLS LAST, m.posted_at DESC, m.id DESC LIMIT $4 OFFSET $6`,
+		q.Network, since, q.IncludeHidden, q.Limit, q.Sort == "engagement", q.Offset)
 	if err != nil {
 		return out, err
 	}

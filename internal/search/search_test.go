@@ -456,6 +456,39 @@ func TestBrandAndNonBrand(t *testing.T) {
 	}
 }
 
+func TestTopRowsIncludeThePrecedingWindow(t *testing.T) {
+	e := newEnv(t)
+	for n := 3; n <= 6; n++ {
+		e.fake.SetRows(domainProperty, searchtest.Row{
+			Date: e.day(n), Query: "go api hosting", Page: prefixProperty + "docs",
+			Clicks: n, Impressions: 100, Position: 3,
+		})
+	}
+	e.connectServiceAccount(domainProperty)
+	e.sync()
+	opt := search.Top{Days: 2}
+	pages, err := e.svc.TopPages(e.ctx, search.Google, opt)
+	if err != nil || len(pages.Pages) != 1 {
+		t.Fatalf("pages = %+v, %v", pages, err)
+	}
+	page := pages.Pages[0]
+	if page.Clicks != 7 || page.PreviousClicks == nil || *page.PreviousClicks != 11 {
+		t.Fatalf("page = %+v, want 7 current and 11 previous clicks", page)
+	}
+	queries, err := e.svc.TopQueries(e.ctx, search.Google, opt)
+	if err != nil || len(queries.Queries) != 1 {
+		t.Fatalf("queries = %+v, %v", queries, err)
+	}
+	query := queries.Queries[0]
+	if query.Clicks != 7 || query.PreviousClicks == nil || *query.PreviousClicks != 11 {
+		t.Fatalf("query = %+v, want 7 current and 11 previous clicks", query)
+	}
+	tooEarly, err := e.svc.TopPages(e.ctx, search.Google, search.Top{Days: 3})
+	if err != nil || len(tooEarly.Pages) != 1 || tooEarly.Pages[0].PreviousClicks != nil {
+		t.Fatalf("pages with incomplete previous window = %+v, %v", tooEarly, err)
+	}
+}
+
 func TestGoals(t *testing.T) {
 	e := newEnv(t)
 	goals, err := e.svc.Goals(e.ctx)

@@ -20,17 +20,17 @@ export function Apps() {
 
   return (
     <>
-      <SettingsHeader title="Apps" />
+      <SettingsHeader title="AI client access" />
 
       <section className="space-y-4">
-        <SettingsSubhead className="mb-0">Connect an MCP client</SettingsSubhead>
+        <SettingsSubhead className="mb-0">Connect an AI client</SettingsSubhead>
         <CodeBlock label="Claude Code" code={s.claude} />
         <CodeBlock label="Cursor (.cursor/mcp.json)" code={s.cursor} />
         {current && <p className="text-xs text-muted">This address reads and changes {current.name} only. Each entity has its own, and one sign-in covers all of them.</p>}
       </section>
 
       <section className="mt-8">
-        <SettingsSubhead>Connected apps</SettingsSubhead>
+        <SettingsSubhead>Approved clients</SettingsSubhead>
         <ConnectedApps />
       </section>
 

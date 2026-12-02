@@ -74,7 +74,7 @@ export function MarkHandled({ question, marked }: { question: number; marked: bo
     return (
       <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>
         <Icon name="check" className="size-3.5" />
-        {marked ? "Add another page" : "Mark as handled"}
+        {marked ? "Link another page" : "Link a published page"}
       </Button>
     );
   return (

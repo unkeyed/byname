@@ -1,170 +1,118 @@
-import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { api, type SearchStatus, type SearchTotals, type TopList } from "../../api";
+import { api, type SearchStatus, type SearchTotals } from "../../api";
 import { dataVersion, keys } from "../../queries";
-import { Badge, Button, Card, CardHeader, cx, ErrorNote, Icon, Pending, ScrollX } from "../../ui";
-import { count, ctr, dayRange, figureInfo, position, spanWords } from "./model";
+import { Badge, Button, Card, CardHeader, cx, ErrorNote, Icon, inputClass, Pending, ScrollX, selectClass } from "../../ui";
+import { useView } from "../../view";
+import { AnalyticsActions } from "../results/AnalyticsActions";
+import { Segmented } from "../results/Header";
+import { count, ctr, dayRange, figureInfo, position } from "./model";
 
-const shortLimit = 10;
-const longLimit = 50;
+const sourceLimit = 200;
+const pageSize = 15;
 
-/** A page's address without its scheme and host when it is on the property's own site. */
 function pagePath(url: string): string {
   try {
     const u = new URL(url);
-    return u.pathname + u.search || "/";
+    return u.pathname + u.search;
   } catch {
     return url;
   }
 }
 
-/** The window a list covers, as "Latest 4 weeks, Oct 17 to Nov 13". */
-function windowLabel(list: TopList | undefined, s: SearchStatus): string {
-  if (!list) return "Latest 28 days";
-  const days = Math.round((Date.parse(list.to) - Date.parse(list.from)) / 86_400_000) + 1;
-  return `Latest ${spanWords(days, s.step_days)}, ${dayRange(list.from, list.to)}`;
-}
+type Row = SearchTotals & { value: string; previous_clicks?: number; branded?: boolean };
+const fields = ["clicks", "impressions", "ctr", "position", "change"] as const;
+type Metric = typeof fields[number];
+const delta = (row: Row) => row.previous_clicks == null ? null : row.clicks - row.previous_clicks;
 
-/** Weekly engines list their top rows a week at a time, so their lists are sums of weekly lists. */
-const weeklyNote = (s: SearchStatus) => (s.step_days > 1 ? `Sums of ${s.title}'s weekly top lists.` : undefined);
+export function SearchBreakdown({ status, days }: { status: SearchStatus; days: number }) {
+  const view = useView();
+  const tab = view.get("tab") === "queries" ? "queries" : "pages";
+  const segment = view.get("segment");
+  const ver = dataVersion(status);
+  const pages = useQuery({ queryKey: keys.searchPages(status.provider, sourceLimit, ver, days), queryFn: () => api.search.pages(status.provider, sourceLimit, days), enabled: tab === "pages" });
+  const queries = useQuery({ queryKey: keys.searchQueries(status.provider, sourceLimit, segment === "nonbrand", ver, days), queryFn: () => api.search.queries(status.provider, sourceLimit, segment === "nonbrand", days), enabled: tab === "queries" });
+  const source = tab === "pages" ? pages : queries;
+  const rows: Row[] = tab === "pages" ? (pages.data?.pages ?? []).map((p) => ({ ...p, value: p.page })) :
+    (queries.data?.queries ?? []).map((q) => ({ ...q, value: q.query }));
+  const info = figureInfo(status.title);
+  const search = view.get("search").trim().toLowerCase();
+  const metric = fields.find((m) => m === view.get("sort")) ?? "clicks";
+  const vals = (r: Row) => metric === "change" ? delta(r) : metric === "position" && r.position === 0 ? null : r[metric];
+  const shown = rows
+    .filter((r) => (!search || r.value.toLowerCase().includes(search)) && (tab === "pages" || !segment || !!r.branded === (segment === "brand")))
+    .sort((a, b) => {
+      const x = vals(a);
+      const y = vals(b);
+      if (x == null || y == null) return Number(x == null) - Number(y == null);
+      return metric === "position" ? x - y : y - x;
+    });
+  const requestedPage = Number(view.get("page"));
+  const lastPage = Math.max(1, Math.ceil(shown.length / pageSize));
+  const page = Math.min(lastPage, Number.isInteger(requestedPage) ? Math.max(1, requestedPage) : 1);
+  const from = (page - 1) * pageSize;
+  const scope = source.data?.from ? `${status.title} · ${dayRange(source.data.from, source.data.to)}` : status.title;
+  const exportScope = `${scope}${tab === "queries" && segment ? ` · ${segment === "brand" ? "Branded" : "Non-branded"}` : ""}${search ? ` · Search: ${search}` : ""}`;
+  const labels: Record<Metric, string> = { clicks: "Clicks", impressions: info.impressions.label, ctr: info.ctr.label, position: info.position.label, change: "Click change" };
 
-export function TopPages({ status }: { status: SearchStatus }) {
-  const [limit, setLimit] = useState(shortLimit);
-  const q = useQuery({ queryKey: keys.searchPages(status.provider, limit, dataVersion(status)), queryFn: () => api.search.pages(status.provider, limit) });
   return (
-    <TopCard
-      title="Top pages"
-      what="page"
-      engine={status.title}
-      span={windowLabel(q.data, status)}
-      note={weeklyNote(status)}
-      rows={q.data?.pages.map((p) => ({
-        key: p.page,
-        totals: p,
-        name: (
-          <a href={p.page} target="_blank" rel="noreferrer" className="group inline-flex h-11 max-w-full min-w-11 items-center gap-1 hover:underline md:h-auto md:min-w-0" title={p.page}>
-            <span className="truncate">{pagePath(p.page)}</span>
-            <Icon name="external" className="size-3 text-faint group-hover:text-fg" />
-          </a>
-        ),
-      }))}
-      error={q.error}
-      dim={q.isPlaceholderData}
-      limit={limit}
-      setLimit={setLimit}
-    />
-  );
-}
-
-export function TopQueries({ status, nonBrand }: { status: SearchStatus; nonBrand: boolean }) {
-  const [limit, setLimit] = useState(shortLimit);
-  const q = useQuery({
-    queryKey: keys.searchQueries(status.provider, limit, nonBrand, dataVersion(status)),
-    queryFn: () => api.search.queries(status.provider, limit, nonBrand),
-  });
-  const undercount = status.step_days > 1 ? `${status.title} lists only its top searches each week, so these undercount.` : `${status.title} hides rare searches, so these undercount.`;
-  return (
-    <TopCard
-      title={nonBrand ? "Top searches without your name" : "Top searches"}
-      what="search"
-      engine={status.title}
-      span={windowLabel(q.data, status)}
-      note={nonBrand ? `${figureInfo(status.title).non_brand.hint} ${undercount}` : weeklyNote(status)}
-      rows={q.data?.queries.map((r) => ({
-        key: r.query,
-        totals: r,
-        name: (
-          <span className="flex min-w-0 items-center gap-1.5">
-            <span className="truncate" title={r.query}>
-              {r.query}
-            </span>
-            {!nonBrand && r.branded && <Badge className="shrink-0">Your name</Badge>}
-          </span>
-        ),
-      }))}
-      error={q.error}
-      dim={q.isPlaceholderData}
-      limit={limit}
-      setLimit={setLimit}
-    />
-  );
-}
-
-function TopCard({
-  title,
-  what,
-  engine,
-  span,
-  note,
-  rows,
-  error,
-  dim,
-  limit,
-  setLimit,
-}: {
-  title: string;
-  what: string;
-  engine: string;
-  span: string;
-  note?: string;
-  rows?: { key: string; name: ReactNode; totals: SearchTotals }[];
-  error: unknown;
-  dim: boolean;
-  limit: number;
-  setLimit: (n: number) => void;
-}) {
-  const info = figureInfo(engine);
-  let body;
-  if (error) body = <div className="px-4 pb-4"><ErrorNote error={error} /></div>;
-  else if (!rows) body = <Pending />;
-  else if (rows.length === 0) body = <p className="px-4 pb-6 text-sm text-muted">No {what === "page" ? "pages" : "searches"} had appearances in this window.</p>;
-  else
-    body = (
-      <div className={cx("pb-2", dim && "opacity-60")}>
-        <ScrollX label={title}>
-          <table className="w-full min-w-[32rem] table-fixed text-left text-sm">
-            <colgroup>
-              <col />
-              <col className="w-18" />
-              <col className="w-26" />
-              <col className="w-22" />
-              <col className="w-22" />
-            </colgroup>
-            <thead className="text-xs text-muted">
-              <tr className="border-y border-line">
-                <th className="py-1.5 pr-3 pl-4 font-medium capitalize">{what}</th>
-                <th className="py-1.5 pr-3 text-right font-medium">Clicks</th>
-                <th className="py-1.5 pr-3 text-right font-medium">{info.impressions.label}</th>
-                <th className="py-1.5 pr-3 text-right font-medium">{info.ctr.label}</th>
-                <th className="py-1.5 pr-4 text-right font-medium">{info.position.label}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line tabular-nums">
-              {rows.map((r) => (
-                <tr key={r.key}>
-                  <td className="max-w-0 py-1.5 pr-3 pl-4">{r.name}</td>
-                  <td className="py-1.5 pr-3 text-right font-medium">{count(r.totals.clicks)}</td>
-                  <td className="py-1.5 pr-3 text-right text-muted">{count(r.totals.impressions)}</td>
-                  <td className="py-1.5 pr-3 text-right text-muted">{ctr(r.totals.ctr)}</td>
-                  <td className="py-1.5 pr-4 text-right text-muted">{position(r.totals.position)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </ScrollX>
-      </div>
-    );
-  return (
-    <Card className="min-w-0">
-      <CardHeader title={title} description={[`${span}, by clicks.`, note].filter(Boolean).join(" ")}>
-        {rows && (rows.length >= limit || limit > shortLimit) && (
-          <Button size="sm" variant="ghost" onClick={() => setLimit(limit > shortLimit ? shortLimit : longLimit)}>
-            <Icon name={limit > shortLimit ? "up" : "down"} className="size-3.5" />
-            {limit > shortLimit ? "Show fewer" : `Show up to ${longLimit}`}
-          </Button>
-        )}
+    <Card>
+      <CardHeader title="Pages and queries" description={`${scope}. Up to ${sourceLimit} rows ranked by clicks from the provider.`}>
+        <AnalyticsActions page="search-traffic" scope={exportScope} csv={{
+          headers: [tab === "pages" ? "Page" : "Query", "Clicks", "Impressions", "CTR", "Average position", "Previous clicks", "Click change"],
+          rows: shown.map((r) => [r.value, r.clicks, r.impressions, r.ctr, r.position || null, r.previous_clicks ?? null, delta(r)]),
+        }} />
       </CardHeader>
-      {body}
+      <div className="flex flex-wrap items-center gap-2 border-y border-line px-4 py-3">
+        <Segmented label="Traffic breakdown" value={tab} options={[{ id: "pages", label: "Pages" }, { id: "queries", label: "Queries" }]} onChange={(value) => view.set({ tab: value === "pages" ? null : value, search: null, segment: null, page: null })} />
+        <input type="search" aria-label={`Search ${tab}`} placeholder={`Search ${tab}`} value={view.get("search")} className={cx(inputClass, "w-full sm:max-w-52")} onChange={(e) => view.set({ search: e.target.value, page: null })} />
+        {tab === "queries" && (
+          <select aria-label="Brand filter" className={selectClass} value={segment} onChange={(e) => view.set({ segment: e.target.value, page: null })}>
+            <option value="">All queries</option><option value="brand">Branded</option><option value="nonbrand">Non-branded</option>
+          </select>
+        )}
+        <select aria-label="Sort traffic" className={selectClass} value={metric} onChange={(e) => view.set({ sort: e.target.value, page: null })}>
+          {fields.map((m) => <option key={m} value={m}>Sort by {labels[m].toLowerCase()}</option>)}
+        </select>
+      </div>
+      {source.isPending ? <Pending /> : source.isError ? <div className="px-4 py-3"><ErrorNote error={source.error} /></div> : shown.length === 0 ? (
+        <p className="px-4 py-8 text-center text-sm text-muted">No {tab} match this view.</p>
+      ) : (
+        <>
+          <ScrollX label={tab}>
+            <table className={cx("w-full min-w-[40rem] table-fixed text-sm tabular-nums", source.isPlaceholderData && "opacity-60")}>
+              <thead className="bg-header text-xs text-muted"><tr>
+                <th scope="col" className="px-4 py-2 text-left font-medium">{tab === "pages" ? "Page" : "Query"}</th>
+                {fields.map((m) => <th scope="col" aria-sort={metric === m ? m === "position" ? "ascending" : "descending" : undefined} key={m} className="w-22 px-2 py-2 text-right font-medium last:w-27 last:pr-4">{labels[m]}</th>)}
+              </tr></thead>
+              <tbody className="divide-y divide-line">
+                {shown.slice(from, from + pageSize).map((r) => {
+                  const diff = delta(r);
+                  return (
+                    <tr key={r.value} className="hover:bg-subtle">
+                      <td className="px-4 py-2">
+                        {tab === "pages" ? <a className="flex items-center gap-1 text-accent hover:underline" title={r.value} href={r.value} target="_blank" rel="noreferrer"><span className="truncate">{pagePath(r.value)}</span><Icon name="external" className="size-3" /></a> :
+                          <span className="flex items-center gap-2"><span className="truncate" title={r.value}>{r.value}</span>{r.branded && <Badge>Branded</Badge>}</span>}
+                      </td>
+                      <td className="px-2 py-2 text-right font-medium">{count(r.clicks)}</td>
+                      <td className="px-2 py-2 text-right">{count(r.impressions)}</td>
+                      <td className="px-2 py-2 text-right">{ctr(r.ctr)}</td>
+                      <td className="px-2 py-2 text-right">{position(r.position)}</td>
+                      <td className={cx("px-4 py-2 text-right font-medium", diff != null && diff > 0 && "text-success", diff != null && diff < 0 && "text-danger")} title={diff == null ? "No reported comparison" : "Compared with the preceding equal-length window"}>{diff == null ? "—" : `${diff > 0 ? "+" : ""}${count(diff)}`}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </ScrollX>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-2 text-xs text-muted">
+            <span>{from + 1}–{Math.min(shown.length, from + pageSize)} of {shown.length} {tab}</span>
+            {lastPage > 1 && <div className="flex gap-1">
+              <Button size="sm" disabled={page === 1} onClick={() => view.set({ page: page - 1 })}>Previous</Button>
+              <Button size="sm" disabled={page === lastPage} onClick={() => view.set({ page: page + 1 })}>Next</Button>
+            </div>}
+          </div>
+        </>
+      )}
     </Card>
   );
 }

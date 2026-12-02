@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Navigate, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { api, type Gap, type GapPair, type PageCheck, type ResultsFilter, type SourcePage } from "../../api";
 import { andList, shortUrl, useLabels } from "../../lines";
@@ -7,6 +8,7 @@ import { Badge, Button, Card, CardHeader, cx, EmptyState, ErrorNote, Icon, Pendi
 import { useFilter, useView } from "../../view";
 import { AgentPromptButton } from "./AgentPrompt";
 import { HandledList, MarkedPages, MarkHandled } from "./Handled";
+import { AnalyticsActions } from "./AnalyticsActions";
 import { ViewHeader } from "./Header";
 import { Instead } from "./Questions";
 import { LeftOutBadge } from "./Scoring";
@@ -15,7 +17,6 @@ import { Tabs, useTab } from "./Tabs";
 const tabs = [
   { id: "questions", label: "Missed questions" },
   { id: "handled", label: "Handled" },
-  { id: "sources", label: "Pages AI links to" },
 ] as const;
 
 /** AI answers > Missed questions: where an AI app left you out, what to do about it, and the pages AI reads. */
@@ -24,6 +25,7 @@ export function Missed() {
   const runs = useAnsweredRuns();
   const { filter, ready } = useFilter();
   const tab = useTab(tabs);
+  const [params] = useSearchParams();
   const brand = settings.data?.brand.name || "you";
   useLoading(settings.isPending);
 
@@ -36,15 +38,21 @@ export function Missed() {
         Once a check has run, this lists the questions where an AI app did not name {brand}, and the pages AI links to.
       </EmptyState>
     );
-  else if (tab === "questions") body = <MissedQuestions filter={filter} />;
-  else if (tab === "handled") body = <HandledList />;
-  else body = <LinkedPages filter={filter} />;
+  else if (tab === "questions") body = <MissedQuestions filter={{ surface: filter.surface, model: filter.model }} />;
+  else body = <HandledList />;
+
+  if (params.get("tab") === "sources") {
+    const next = new URLSearchParams(params);
+    next.delete("tab");
+    return <Navigate replace to={`/ai/sources${next.size ? "?" + next.toString() : ""}`} />;
+  }
 
   return (
     <>
       <ViewHeader
         title="Missed questions"
-        range={tab === "sources"}
+        range={false}
+        scope={tab === "questions"}
       />
       <div className={cx("relative min-h-0 flex-1 px-3 py-4 md:px-5 md:py-5", scrollArea)}>
         <div className="mx-auto max-w-6xl space-y-4">
@@ -56,11 +64,23 @@ export function Missed() {
   );
 }
 
+export function SourcesPage() {
+  const { filter, ready } = useFilter();
+  return (
+    <>
+      <ViewHeader title="Sources" />
+      <div className={cx("relative min-h-0 flex-1 px-3 py-4 md:px-6 md:py-5", scrollArea)}>
+        <div className="mx-auto max-w-6xl">{ready ? <LinkedPages filter={filter} /> : <Pending />}</div>
+      </div>
+    </>
+  );
+}
+
 /** How many AI apps left you out. */
 function MissedIn({ gap }: { gap: Gap }) {
   return (
-    <span className="w-24 shrink-0 text-xs leading-tight font-medium">
-      Missed in <span className="tabular-nums">{gap.engines - gap.named}</span> of <span className="tabular-nums">{gap.engines}</span>
+    <span className="shrink-0 self-start rounded-control bg-warn-soft px-2 py-1 text-xs leading-tight font-medium text-warn">
+      Missed in <span className="tabular-nums">{gap.engines - gap.named}</span> of <span className="tabular-nums">{gap.engines}</span> app/model series
     </span>
   );
 }
@@ -76,7 +96,7 @@ function WhoNamedYou({ gap }: { gap: Gap }) {
   const named = gap.pairs.filter((p) => p.named);
   const missed = gap.pairs.filter((p) => !p.named);
   const names = (ps: GapPair[]) => andList(ps.map((p) => labels.line(p.pair) + (p.answered > 1 ? ` (${p.named_answers} of ${p.answered})` : "")));
-  if (named.length === 0) return <p className="text-xs text-danger">No AI app named you.</p>;
+  if (named.length === 0) return <p className="text-xs text-danger">{gap.pairs.some((p) => p.named_answers > 0) ? "No AI app consistently named you." : "No AI app named you."}</p>;
   if (named.length <= missed.length)
     return (
       <p className="text-xs text-muted">
@@ -108,7 +128,7 @@ function pitchByCompetitor(pages: SourcePage[]): Map<string, SourcePage[]> {
  * What to do about one missed question, built from who AI named and the
  * pages this question's missed answers linked to that name them and not you.
  */
-function WhatToDo({ gap, pitch, run, filter }: { gap: Gap; pitch: Map<string, SourcePage[]>; run: number; filter: ResultsFilter }) {
+function WhatToDo({ gap, pitch }: { gap: Gap; pitch: Map<string, SourcePage[]> }) {
   const names = gap.named_on_miss;
   const linked = new Set(gap.pairs.filter((p) => !p.named).flatMap((p) => p.links));
   const pages = [...new Map(names.flatMap((n) => pitch.get(n) ?? []).filter((p) => linked.has(p.url)).map((p) => [p.url, p])).values()].slice(0, 2);
@@ -138,10 +158,6 @@ function WhatToDo({ gap, pitch, run, filter }: { gap: Gap; pitch: Map<string, So
       ) : (
         "Write a page on your site that answers this question directly, so AI has something of yours to read and link to."
       )}
-      <div className="mt-2 flex flex-wrap items-center gap-2">
-        <AgentPromptButton question={gap.question.id} run={run} filter={filter} />
-        <MarkHandled question={gap.question.id} marked={gap.pages.length > 0} />
-      </div>
     </div>
   );
 }
@@ -155,7 +171,7 @@ function MissedQuestions({ filter }: { filter: ResultsFilter }) {
   const all = gaps.data.gaps;
   const pitch = pitchByCompetitor(sources.data?.pages ?? []);
   const hasDemand = all.some((g) => g.demand != null);
-  const open = (g: Gap) => view.set({ q: g.question.id, qa: null, qv: null }, { push: true });
+  const open = (g: Gap) => view.set({ q: g.question.id, qa: g.pairs.find((p) => !p.named && p.missed_answer_id)?.missed_answer_id ?? null, qv: null }, { push: true });
 
   return (
     <div className={cx("space-y-3", gaps.isPlaceholderData && "opacity-60")}>
@@ -164,7 +180,7 @@ function MissedQuestions({ filter }: { filter: ResultsFilter }) {
       </p>
       {all.length === 0 ? (
         <Card className="px-4 py-10 text-center text-sm text-muted">
-          {gaps.data.run_id ? `Every AI app in view named you in every question in check #${gaps.data.run_id}.` : "No answers from the AI apps in view yet."}
+          {gaps.data.answered ? `No missed questions in the scored answers from check #${gaps.data.run_id}.` : "No scored answers from the AI apps in view yet."}
         </Card>
       ) : (
         <Card>
@@ -172,7 +188,7 @@ function MissedQuestions({ filter }: { filter: ResultsFilter }) {
           <ul className="divide-y divide-line border-t border-line">
             {all.map((g) => (
               <li key={g.question.id} className="group relative">
-                <div className="flex gap-3 px-4 py-3 group-hover:bg-subtle sm:gap-4">
+                <div className="flex flex-col gap-2 px-4 py-3 sm:gap-3">
                   <MissedIn gap={g} />
                   <div className="min-w-0 flex-1 space-y-2">
                     <div className="min-w-0">
@@ -182,7 +198,7 @@ function MissedQuestions({ filter }: { filter: ResultsFilter }) {
                           e.currentTarget.focus();
                           open(g);
                         }}
-                        className="-my-3 py-3 text-left font-medium group-hover:underline after:absolute md:my-0 md:py-0 after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring"
+                        className="text-left font-semibold text-fg hover:text-accent hover:underline"
                       >
                         {g.question.text}
                       </button>
@@ -191,7 +207,6 @@ function MissedQuestions({ filter }: { filter: ResultsFilter }) {
                         <LeftOutBadge question={g.question} />
                       </div>
                     </div>
-                    <WhoNamedYou gap={g} />
                     <MarkedPages pages={g.pages} />
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted tabular-nums">
                       {hasDemand && (
@@ -205,10 +220,17 @@ function MissedQuestions({ filter }: { filter: ResultsFilter }) {
                         </span>
                       )}
                     </div>
-                    <div className="relative z-[1]">
-                      <WhatToDo gap={g} pitch={pitch} run={gaps.data.run_id} filter={filter} />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button size="sm" variant="ghost" onClick={() => open(g)}>Read answers</Button>
+                      <AgentPromptButton question={g.question.id} run={gaps.data.run_id} filter={filter} />
+                      <MarkHandled question={g.question.id} marked={g.pages.length > 0} />
                     </div>
-                    <Searches pairs={g.pairs} />
+                    <details className="space-y-2 text-xs">
+                      <summary className="cursor-pointer py-1 font-medium text-accent">Evidence and next steps</summary>
+                      <WhoNamedYou gap={g} />
+                      <WhatToDo gap={g} pitch={pitch} />
+                      <Searches pairs={g.pairs} />
+                    </details>
                   </div>
                 </div>
               </li>
@@ -317,6 +339,10 @@ function LinkedPages({ filter }: { filter: ResultsFilter }) {
       </Card>
       <Card>
         <CardHeader title="Pages AI links to most" description="A page to pitch names a competitor and never you, on a site that is neither yours nor a competitor's. Ask the site to include you.">
+          <AnalyticsActions page="sources" scope={`${filter.since ? `Since ${filter.since}` : "All time"} · ${filter.surface ?? "All apps"} · ${filter.model ?? "All models"}${pitchOnly ? " · Outreach" : ""}`} csv={{
+            headers: ["Page", "Domain", "Links", "Answers", "Your site", "Outreach"],
+            rows: pages.map((p) => [p.url, p.domain, p.citations, p.answers, p.is_self, p.outreach]),
+          }} />
           <label className="inline-flex h-11 items-center gap-2 text-xs text-muted md:h-auto">
             <input type="checkbox" checked={pitchOnly} onChange={(e) => view.set({ only: e.target.checked ? "outreach" : null })} className="size-3.5 accent-[var(--fg)]" />
             Pages to pitch only ({pitchCount})

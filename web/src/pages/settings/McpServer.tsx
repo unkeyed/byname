@@ -36,7 +36,7 @@ export function McpServer() {
   const canEdit = useCan("config:write");
   return (
     <>
-      <SettingsHeader title="MCP server" />
+      <SettingsHeader title="Grade an MCP server" />
       <SignInReturn />
       {!canEdit && <ReadOnlyNote>You can see the grade. An admin or editor can change the server and grade it again.</ReadOnlyNote>}
       {server.isPending ? <Pending /> : server.isError ? <ErrorNote error={server.error} /> : <Page s={server.data} canEdit={canEdit} />}

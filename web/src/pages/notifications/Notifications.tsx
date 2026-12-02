@@ -1,14 +1,24 @@
 import { useState } from "react";
 import { Link } from "react-router";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { api, type Alert, type AlertList } from "../../api";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api, type Alert, type AlertList, type EventKindName } from "../../api";
 import { keys, useIsAdmin, useNotifications, useRuns, useSurfaces } from "../../queries";
-import { Button, buttonClass, cx, EmptyState, ErrorNote, errorMessage, Icon, PageHeader, Pending, scrollArea, useLoading } from "../../ui";
+import { Button, buttonClass, cx, EmptyState, ErrorNote, errorMessage, Icon, PageHeader, Pending, scrollArea, selectClass, useLoading } from "../../ui";
 import { useToast } from "../../components/Toaster";
+import { useEntity } from "../../routing";
 import { Segmented } from "../results/Header";
 import { NotificationCard, type CardContext } from "./cards";
 
 type Show = "all" | "unread";
+
+const eventGroups: { label: string; kinds: EventKindName[] }[] = [
+  { label: "Checks and spending", kinds: ["check_completed", "check_refused", "check_failed", "spend_cap_reached", "pair_paused"] },
+  { label: "Search and site changes", kinds: ["goal_reached", "search_moved", "change_verdict"] },
+  { label: "Social", kinds: ["social_digest"] },
+  { label: "Citations", kinds: ["page_linked"] },
+  { label: "Connections", kinds: ["token_expiring"] },
+];
+const unreadKey = [...keys.notifications, "unread"] as const;
 
 /**
  * Marks notifications read at once, so the bell and the dots change with the
@@ -25,8 +35,12 @@ function useMarkRead() {
       qc.setQueryData<AlertList>(keys.notifications, (l) => {
         if (!l) return l;
         const alerts = l.alerts.map((a) => (read(a) ? { ...a, read: true } : a));
-        return { alerts, unread: Math.max(0, l.unread - l.alerts.filter((a) => !a.read && read(a)).length) };
+        return { alerts, unread: "all" in body ? 0 : Math.max(0, l.unread - body.ids.length) };
       });
+      qc.setQueryData<AlertList>(unreadKey, (l) => l && ({
+        alerts: l.alerts.filter((a) => !read(a)),
+        unread: "all" in body ? 0 : Math.max(0, l.unread - body.ids.length),
+      }));
     },
     onError: (err) => toast(errorMessage(err), "error"),
     onSettled: () => qc.invalidateQueries({ queryKey: keys.notifications }),
@@ -36,20 +50,25 @@ function useMarkRead() {
 /** Every notification this person may see, newest first, grouped by day, as cards built from each one's data. */
 export function Notifications() {
   const admin = useIsAdmin();
-  const list = useNotifications();
+  const { current } = useEntity();
+  const all = useNotifications();
   const runs = useRuns();
   const surfaces = useSurfaces();
   const read = useMarkRead();
-  const [show, setShow] = useState<Show>("all");
+  const [show, setShow] = useState<Show>("unread");
+  const [type, setType] = useState("");
+  const unreadList = useQuery({ queryKey: unreadKey, queryFn: () => api.alerts.list({ limit: 100, unread: true }), enabled: show === "unread", refetchInterval: 60_000 });
+  const list = show === "unread" ? unreadList : all;
+  const kinds = eventGroups.find((g) => g.label === type)?.kinds;
   useLoading(runs.isPending || surfaces.isPending);
   const ctx: CardContext = { runs: runs.data ?? [], surfaces: surfaces.data ?? [] };
-  const unread = list.data?.unread ?? 0;
-  const shown = list.data?.alerts.filter((a) => show === "all" || !a.read) ?? [];
+  const unread = list.data?.unread ?? all.data?.unread ?? 0;
+  const shown = list.data?.alerts.filter((a) => !kinds || kinds.includes(a.kind)) ?? [];
 
   let body;
   if (list.isPending) body = <Pending />;
   else if (list.isError) body = <ErrorNote error={list.error} />;
-  else if (list.data.alerts.length === 0)
+  else if (list.data.alerts.length === 0 && all.data?.alerts.length === 0)
     body = (
       <EmptyState icon="bell" title="No notifications yet">
         The first one arrives when a check finishes.
@@ -57,8 +76,8 @@ export function Notifications() {
     );
   else if (shown.length === 0)
     body = (
-      <EmptyState icon="check" title="You have read them all">
-        New ones show here and on the bell.
+      <EmptyState icon="check" title={type ? "No notifications of this type" : "You’re caught up"} action={type ? <Button onClick={() => setType("")}>Show all event types</Button> : show === "unread" ? <Button onClick={() => setShow("all")}>View all notifications</Button> : undefined}>
+        New notifications show here and on the bell.
       </EmptyState>
     );
   else
@@ -77,27 +96,31 @@ export function Notifications() {
 
   return (
     <>
-      <PageHeader title="Notifications">
+      <PageHeader title="Notifications" context={current?.name}>
         {admin && (
           <Link to="/settings/notifications" className={buttonClass({ size: "sm" })}>
             <Icon name="settings" className="size-3.5" />
-            Where they go
+            Delivery settings
           </Link>
         )}
       </PageHeader>
       <div className={cx("relative min-h-0 flex-1", scrollArea)}>
         <div className="mx-auto max-w-2xl space-y-5 px-4 py-6 pb-16 md:px-8">
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
             <Segmented
               label="Show"
               value={show}
               onChange={setShow}
               options={[
+                { id: "unread", label: unread ? `Unread (${unread})` : "Unread" },
                 { id: "all", label: "All" },
-                { id: "unread", label: "Unread" },
               ]}
             />
-            <Button size="sm" onClick={() => read.mutate({ all: true })} disabled={unread === 0}>
+            <select aria-label="Notification type" className={selectClass} value={type} onChange={(e) => setType(e.target.value)}>
+              <option value="">All event types</option>
+              {eventGroups.map((g) => <option key={g.label} value={g.label}>{g.label}</option>)}
+            </select>
+            <Button className="sm:ml-auto" size="sm" onClick={() => read.mutate({ all: true })} disabled={unread === 0}>
               <Icon name="check" className="size-3.5" />
               Mark all read
             </Button>
