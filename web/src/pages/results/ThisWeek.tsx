@@ -1,13 +1,15 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
-import { api, type Change, type Costs, type Gap, type Grouping, type LeftOut, type OtherBrands, type QuestionSet, type ResultsFilter, type Run, type RunSummary, type SearchStatus, type Series, type SettingsView, type SocialSettings, type Sources } from "../../api";
+import { api, type Change, type Costs, type Gap, type Grouping, type LeftOut, type OtherBrands, type QuestionSet, type ResultsFilter, type Run, type RunSummary, type SearchStatus, type Series, type SettingsView, type SocialMentionList, type SocialSettings, type Sources } from "../../api";
 import { BrandMark } from "../../brandmark";
 import { LineChart, LineKey, Sparkline, type ChartLine } from "../../charts";
 import { nextCheckDay, nextCheckPhrase } from "../../checks";
+import { useToast } from "../../components/Toaster";
 import { money } from "../../money";
 import { fidelityInfo, lineKey, palette, pct, shortDay, useLabels } from "../../lines";
 import { isOpen, keys, useChanges, useCosts, useLeftOut, useMe, useMentionHistory, useOtherBrands, useQuestions, useRuns, useSearchProviders, useSettings, useSocialSettings, useSurfaces } from "../../queries";
+import { useEntity } from "../../routing";
 import { Button, buttonClass, Card, CardHeader, cx, EmptyState, ErrorNote, Icon, Pending, scrollArea, ScrollX, useLoading, type IconName } from "../../ui";
 import { runTime, useFilter, useView, type RangeID } from "../../view";
 import { DailyChart } from "../search/DailyChart";
@@ -107,7 +109,7 @@ type WeekData = {
   others: OtherBrands | undefined;
   changes: Change[];
   social: SocialSettings | undefined;
-  socialNew: number;
+  socialMentions: SocialMentionList | undefined;
   leftOut: LeftOut[] | undefined;
   questions: QuestionSet | null | undefined;
   costs: Costs | undefined;
@@ -119,9 +121,9 @@ type WeekData = {
 
 function Week({ runs }: { runs: Run[] }) {
   const me = useMe();
+  const { slug } = useEntity();
   const settings = useSettings();
   const { filter, by } = useFilter();
-  const [allActions, setAllActions] = useState(false);
   const latestRun = runs[0].id;
   const priorRun = runs[1];
   const latestStart = runTime(runs[0]);
@@ -154,7 +156,7 @@ function Week({ runs }: { runs: Run[] }) {
     others: others.data,
     changes: changes.data ?? [],
     social: social.data,
-    socialNew: socialNew.data?.total ?? 0,
+    socialMentions: socialNew.data,
     leftOut: leftOut.data,
     questions: questions.data,
     costs: costs.data,
@@ -183,6 +185,7 @@ function Week({ runs }: { runs: Run[] }) {
   }
   const todos = todoRules.flatMap((rule) => rule(d));
   const setup = setupRules.flatMap((rule) => rule(d));
+  const storageKey = me.data && `byname:next-actions:v1:${me.data.user_id}:${slug}`;
 
   return (
     <div className="space-y-4">
@@ -190,16 +193,14 @@ function Week({ runs }: { runs: Run[] }) {
       <Headline d={d} latestRun={latestRun} />
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]">
         <RatesCard filter={filter} by={by} through={latestRun} compact />
-        <ItemList title="Next actions" description="From your latest results" items={allActions ? todos : todos.slice(0, 3)}
+        <NextActions key={storageKey} storageKey={storageKey} items={todos} latestRun={latestRun}
           empty={failedActions.length ? "Available results produced no recommendations." : gaps.data?.answered ? "You’re caught up. No opportunities from this check." : "This check has no scored answers to recommend changes from."}
           note={failedActions.length > 0 && (
             <div role="status" className="flex flex-wrap items-center gap-2 border-t border-line px-4 py-2 text-sm text-muted">
               Some recommendations couldn’t load.
               <Button size="sm" onClick={() => void Promise.all(failedActions.map((q) => q.refetch()))}>Retry</Button>
             </div>
-          )} action={todos.length > 3 && (
-          <Button size="sm" variant="ghost" onClick={() => setAllActions(!allActions)} aria-expanded={allActions}>{allActions ? "Show fewer" : `See all ${todos.length}`}</Button>
-        )} />
+          )} />
       </div>
       <Footer d={d} />
       {setup.length > 0 && (
@@ -328,11 +329,14 @@ function RangeBar({ value, band }: { value: number | null; band: Band | null }) 
 /** A to-do. track is a brand you don't track, shown with its logo and a Track button. */
 type Item = { key: string; icon: IconName; text: string; to: string; action: string; track?: { id: number; name: string } };
 
+/** Actions outside a check carry their own revision so a new check doesn't bring them back. */
+type NextAction = Item & { revision?: string };
+
 const quote = (s: string) => `“${s.length > 70 ? `${s.slice(0, 68).trimEnd()}…` : s}”`;
 const names = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 
 /** Each rule turns data into to-dos, or none when there is nothing behind it. Order is the order shown. */
-const todoRules: ((d: WeekData) => Item[])[] = [
+const todoRules: ((d: WeekData) => NextAction[])[] = [
   (d) => {
     const never = d.gaps.filter((g) => g.named === 0 && g.question.counts_in_scores);
     const shown: Item[] = never.slice(0, 3).map((g) => {
@@ -377,19 +381,76 @@ const todoRules: ((d: WeekData) => Item[])[] = [
     const soon = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);
     const weekAgo = new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0, 10);
     const page = (c: Change) => c.url.replace(/^https?:\/\/[^/]+/, "") || "/";
-    return d.changes.flatMap((c): Item[] => {
+    return d.changes.flatMap((c): NextAction[] => {
       const to = `/search/site-changes?chg=${c.id}`;
-      if (c.final && c.final.read_on >= weekAgo) return [{ key: `chg-${c.id}`, icon: "pencil", text: `The final result for your change to ${page(c)} is in.`, to, action: "See the result" }];
-      if (c.interim && c.interim.read_on >= weekAgo) return [{ key: `chg-${c.id}`, icon: "pencil", text: `The first result for your change to ${page(c)} is in.`, to, action: "See the result" }];
-      if (!c.verdict && c.verdict_on && c.verdict_on >= today && c.verdict_on <= soon) return [{ key: `chg-${c.id}`, icon: "pencil", text: `The final result for your change to ${page(c)} is due ${shortDay(c.verdict_on)}.`, to, action: "See the change" }];
+      if (c.final && c.final.read_on >= weekAgo) return [{ key: `chg-${c.id}`, revision: `final-${c.final.read_on}`, icon: "pencil", text: `The final result for your change to ${page(c)} is in.`, to, action: "See the result" }];
+      if (c.interim && c.interim.read_on >= weekAgo) return [{ key: `chg-${c.id}`, revision: `interim-${c.interim.read_on}`, icon: "pencil", text: `The first result for your change to ${page(c)} is in.`, to, action: "See the result" }];
+      if (!c.verdict && c.verdict_on && c.verdict_on >= today && c.verdict_on <= soon) return [{ key: `chg-${c.id}`, revision: `due-${c.verdict_on}`, icon: "pencil", text: `The final result for your change to ${page(c)} is due ${shortDay(c.verdict_on)}.`, to, action: "See the change" }];
       return [];
     });
   },
-  (d) =>
-    d.social?.enabled && d.socialNew > 0
-      ? [{ key: "social", icon: "message", text: `${d.socialNew} new ${d.socialNew === 1 ? "post" : "posts"} named you on social networks in the last 7 days.`, to: "/social?since=7d#mentions", action: "Read them" }]
-      : [],
+  (d) => {
+    const latest = d.socialMentions?.mentions[0];
+    const count = d.socialMentions?.total ?? 0;
+    if (!d.social?.enabled || !latest || count === 0) return [];
+    return [{ key: "social", revision: String(latest.id), icon: "message", text: `${count} new ${count === 1 ? "post" : "posts"} named you on social networks in the last 7 days.`, to: "/social?since=7d#mentions", action: "Read them" }];
+  },
 ];
+
+function readSeenActions(storageKey?: string): Record<string, string> {
+  if (!storageKey) return {};
+  try {
+    const stored = JSON.parse(localStorage.getItem(storageKey) ?? "{}");
+    return stored && typeof stored === "object" && !Array.isArray(stored) ? stored : {};
+  } catch {
+    return {};
+  }
+}
+
+function NextActions({ items, latestRun, storageKey, empty, note }: { items: NextAction[]; latestRun: number; storageKey?: string; empty: string; note?: ReactNode }) {
+  const toast = useToast();
+  const [allActions, setAllActions] = useState(false);
+  const [seen, setSeen] = useState(() => readSeenActions(storageKey));
+  useEffect(() => {
+    if (!storageKey) return;
+    const sync = (event: StorageEvent) => {
+      if (event.key === storageKey || event.key === null) setSeen(readSeenActions(storageKey));
+    };
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, [storageKey]);
+
+  const revision = (item: NextAction) => item.revision ?? String(latestRun);
+  const unseen = items.filter((item) => seen[item.key] !== revision(item));
+  const markSeen = (actions: NextAction[]) => {
+    if (!storageKey) return;
+    const next = { ...readSeenActions(storageKey), ...Object.fromEntries(actions.map((item) => [item.key, revision(item)])) };
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(next));
+      setSeen(next);
+    } catch {
+      toast("This browser couldn’t save which actions you’ve seen.", "error");
+    }
+  };
+
+  const canMarkAll = Boolean(storageKey) && unseen.length > 1;
+  return (
+    <ItemList
+      title="Next actions"
+      description="From your latest results"
+      items={allActions ? unseen : unseen.slice(0, 3)}
+      empty={items.length > 0 ? "You’re caught up. You’ve seen all available actions." : empty}
+      note={note}
+      onSeen={storageKey ? (item) => markSeen([item]) : undefined}
+      action={(unseen.length > 3 || canMarkAll) && (
+        <>
+          {unseen.length > 3 && <Button size="sm" variant="ghost" onClick={() => setAllActions(!allActions)} aria-expanded={allActions}>{allActions ? "Show fewer" : `See all ${unseen.length}`}</Button>}
+          {canMarkAll && <Button size="sm" variant="ghost" onClick={() => markSeen(unseen)}>Mark all as seen</Button>}
+        </>
+      )}
+    />
+  );
+}
 
 /** Setup that makes the numbers better, shown until each is done. */
 const setupRules: ((d: WeekData) => Item[])[] = [
@@ -438,7 +499,7 @@ const setupRules: ((d: WeekData) => Item[])[] = [
   },
 ];
 
-function ItemList({ title, description, items, empty, note, action }: { title: string; description?: string; items: Item[]; empty?: string; note?: ReactNode; action?: ReactNode }) {
+function ItemList({ title, description, items, empty, note, action, onSeen }: { title: string; description?: string; items: Item[]; empty?: string; note?: ReactNode; action?: ReactNode; onSeen?: (item: Item) => void }) {
   const actions = useBrandActions();
   const canEdit = useMe().data?.scopes.includes("config:write") ?? false;
   return (
@@ -468,6 +529,12 @@ function ItemList({ title, description, items, empty, note, action }: { title: s
                     >
                       <Icon name="plus" className="size-3" />
                       Track
+                    </button>
+                  )}
+                  {onSeen && (
+                    <button type="button" onClick={() => onSeen(it)} aria-label={`Mark as seen: ${it.text}`} className="inline-flex h-11 items-center gap-1 text-xs font-medium text-muted hover:text-fg hover:underline md:h-auto md:pt-1">
+                      <Icon name="check" className="size-3" />
+                      Mark as seen
                     </button>
                   )}
                 </div>
