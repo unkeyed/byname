@@ -8,7 +8,7 @@ export type SectionTab = { path: string; label: string; short?: string; filters?
 export type NavItem = { to: string; label: string; icon: IconName; tabs?: SectionTab[]; filters?: boolean };
 
 /**
- * The app's five places, by what a person tracks rather than how it is
+ * The app's main places, by what a person tracks rather than how it is
  * measured. Notifications are not a place: the bell beside the account
  * opens them. A section with tabs is a layout route, and its first tab is
  * where the bare path lands. filters marks the sections whose pages share
@@ -40,6 +40,7 @@ export const nav: NavItem[] = [
     ],
   },
   { to: "/social", label: "Social", icon: "message" },
+  { to: "/mcp-checker", label: "MCP checker", icon: "plug" },
   { to: "/settings", label: "Settings", icon: "settings" },
 ];
 

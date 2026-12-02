@@ -39,7 +39,7 @@ export function Layout() {
   const theme = useTheme();
   const { slug, current, list } = useEntity();
   const canSetUp = useCan("config:write");
-  const notSetUp = current?.onboarded === false && !location.pathname.startsWith("/settings");
+  const notSetUp = current?.onboarded === false && !location.pathname.startsWith("/settings") && location.pathname !== "/mcp-checker";
   const missing = list.isSuccess && !current;
   const phoneBar = useMemo(() => (wide ? null : { open: () => setMenuOpen(true), end: <Bell /> }), [wide]);
 

@@ -27,7 +27,7 @@ import {
 } from "./mcpserver/model";
 import { useReauthMutation } from "./Reauth";
 import { Banner } from "./SearchEngines";
-import { SettingsHeader, SettingsSubhead } from "./Settings";
+import { SettingsSubhead } from "./Settings";
 
 const gradingHint = "Grading reads the server's metadata and tool list, never calls a tool, and takes up to 30 seconds.";
 
@@ -36,10 +36,9 @@ export function McpServer() {
   const canEdit = useCan("config:write");
   return (
     <>
-      <SettingsHeader title="Grade an MCP server" />
       <SignInReturn />
       {!canEdit && <ReadOnlyNote>You can see the grade. An admin or editor can change the server and grade it again.</ReadOnlyNote>}
-      {server.isPending ? <Pending /> : server.isError ? <ErrorNote error={server.error} /> : <Page s={server.data} canEdit={canEdit} />}
+      {server.isPending ? <Pending /> : server.isError ? <div className="space-y-3"><ErrorNote error={server.error} /><Button onClick={() => void server.refetch()}>Try again</Button></div> : <Page s={server.data} canEdit={canEdit} />}
     </>
   );
 }
@@ -82,6 +81,7 @@ function Page({ s, canEdit }: { s: Server; canEdit: boolean }) {
       {g ? (
         <>
           <ScoreCard g={g} current={s.url} />
+          <NeedsAttention categories={g.categories} />
           <CategoryTiles categories={g.categories} review={s.review} />
           {g.categories.map((c) => (
             <CategoryCard key={c.id} c={c} />
@@ -288,6 +288,31 @@ function ScoreCard({ g, current }: { g: McpGrade; current: string }) {
         </div>
         <ErrorNote error={grade.error} />
       </div>
+    </Card>
+  );
+}
+
+function NeedsAttention({ categories }: { categories: McpCategory[] }) {
+  const issues = categories.map((category) => ({
+    category,
+    count: category.checks.filter((check) => check.status === "fail" || check.status === "partial").length,
+  })).filter(({ count }) => count > 0);
+  if (!issues.length) return null;
+  return (
+    <Card>
+      <CardHeader title="Needs attention" description="Start with these checks to improve your server's grade." />
+      <ul className="divide-y divide-line border-t border-line">
+        {issues.map(({ category, count }) => (
+          <li key={category.id}>
+            <a href={`#${category.id}`} className="flex items-center gap-3 px-4 py-3 text-sm hover:bg-subtle">
+              <Icon name="alert" className="size-4 shrink-0 text-warn" />
+              <span className="flex-1 font-medium">{category.title}</span>
+              <span className="text-muted">{count} {count === 1 ? "check" : "checks"} to improve</span>
+              <Icon name="right" className="size-4 shrink-0 text-faint" />
+            </a>
+          </li>
+        ))}
+      </ul>
     </Card>
   );
 }
@@ -532,7 +557,8 @@ function ReviewCard({ r }: { r: McpReview }) {
 }
 
 function History({ s }: { s: Server }) {
-  const shown = s.history.slice(0, 10);
+  const [expanded, setExpanded] = useState(false);
+  const shown = expanded ? s.history : s.history.slice(0, 10);
   return (
     <section>
       <div className="mb-3 flex items-center justify-between gap-3">
@@ -553,7 +579,7 @@ function History({ s }: { s: Server }) {
           ))}
         </ul>
       </Card>
-      {s.history.length > shown.length && <p className="mt-2 text-xs text-muted">Byname keeps the newest {s.history.length} grades. The list shows the newest {shown.length}.</p>}
+      {s.history.length > 10 && <Button className="mt-3" size="sm" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? "Show latest 10" : `Show all ${s.history.length} grades`}</Button>}
     </section>
   );
 }
