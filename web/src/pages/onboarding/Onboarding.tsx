@@ -77,7 +77,7 @@ const views: Record<StepKey, { intro: string; render: (nav: StepNav) => ReactNod
   },
   surfaces: {
     intro:
-      "Pick where your buyers ask AI. Byname asks each one your questions and records exactly what a person would see. A label on each app says how close Byname gets to the real thing.",
+      "Choose the AI apps to check. Each app shows its answer type, connection status, and estimated cost.",
     render: (nav) => <WherePeopleAsk prefillDefaults={!nav.step.saved} onContinue={nav.done} footer={(primary) => <StepFooter nav={nav}>{primary}</StepFooter>} />,
   },
   search: {
@@ -193,35 +193,44 @@ function Wizard({ steps, finished }: { steps: OnboardingStep[]; finished: boolea
   const here = useEntity().current;
   const wide = useWide();
   const [menu, setMenu] = useState(false);
-  const index = steps.findIndex((s) => s.key === param);
+  const required = steps.filter((s) => s.required);
+  const optional = steps.filter((s) => !s.required);
+  const resume = required.find((s) => !s.saved) ?? required[required.length - 1];
+  const current = steps.find((s) => s.key === param);
+  const index = required.findIndex((s) => s.key === param);
   const mark = useMutation({
     mutationFn: (key: StepKey) => api.onboarding.markSaved(key),
     onSuccess: async (o, key) => {
       qc.setQueryData(keys.onboarding, o);
-      const i = steps.findIndex((s) => s.key === key);
-      const to = `/onboarding/${(steps[i + 1] ?? steps[i]).key}`;
+      const i = required.findIndex((s) => s.key === key);
+      const next = i >= 0 ? required[i + 1] : resume;
+      const to = `/onboarding/${(next ?? resume).key}`;
       if (key === "brand") {
         const now = (await qc.fetchQuery({ queryKey: keys.entities, queryFn: api.entities.list, staleTime: 0 })).find((w) => w.id === here?.id);
         if (now && now.slug !== here?.slug) return go(`/e/${now.slug}${to}`, { replace: true });
       }
-      if (steps[i + 1]) void navigate(to);
+      if (next) void navigate(to);
     },
   });
 
-  if (index < 0) {
-    const resume = steps.find((s) => !s.saved) ?? steps[steps.length - 1];
-    return <Navigate to={`/onboarding/${resume.key}`} replace />;
-  }
-  const step = steps[index];
+  if (!current) return <Navigate to={`/onboarding/${resume.key}`} replace />;
+  const step = current;
   const view = views[step.key];
   const nav: StepNav = {
     step,
-    back: index > 0 ? `/onboarding/${steps[index - 1].key}` : undefined,
+    back: index > 0 ? `/onboarding/${required[index - 1].key}` : index < 0 ? `/onboarding/${resume.key}` : undefined,
     done: () => mark.mutate(step.key),
     pending: mark.isPending,
     error: mark.error,
   };
-  const list = <StepList steps={steps} current={step.key} onPick={() => setMenu(false)} />;
+  const closeSteps = () => setMenu(false);
+  const list = <>
+    <StepList steps={required} current={step.key} onPick={closeSteps} />
+    <details className="mt-5 border-t border-line pt-4" open={!step.required || undefined}>
+      <summary className="cursor-pointer px-2 text-sm font-medium text-muted">Optional setup</summary>
+      <div className="mt-2"><StepList steps={optional} current={step.key} onPick={closeSteps} /></div>
+    </details>
+  </>;
 
   return (
     <Shell
@@ -230,7 +239,7 @@ function Wizard({ steps, finished }: { steps: OnboardingStep[]; finished: boolea
           {!wide && (
             <Button size="sm" variant="ghost" onClick={() => setMenu(true)} aria-label="All steps" className="min-w-0">
               <span className="truncate">
-                Step {index + 1} of {steps.length}
+                {index < 0 ? "Optional setup" : `Step ${index + 1} of ${required.length}`}
               </span>
               <Icon name="down" className="size-3.5" />
             </Button>
@@ -246,10 +255,9 @@ function Wizard({ steps, finished }: { steps: OnboardingStep[]; finished: boolea
     >
       <div className="mx-auto max-w-3xl px-4 py-6 pb-16 md:px-8 md:py-8">
         <p className="text-xs font-medium text-muted">
-          Step {index + 1} of {steps.length}
-          {!step.required && " · optional"}
+          {index < 0 ? "Optional setup" : `Step ${index + 1} of ${required.length}`}
         </p>
-        <h1 className="mt-1 text-lg font-semibold">{step.title}</h1>
+        <h1 className="mt-1 text-3xl font-semibold tracking-tight">{step.title}</h1>
         <p className="mt-1 mb-6 text-sm text-muted">{view.intro}</p>
         <LoadBoundary key={step.key}>{view.render(nav)}</LoadBoundary>
       </div>
@@ -274,7 +282,7 @@ function StepList({ steps, current, onPick }: { steps: OnboardingStep[]; current
                 to={`/onboarding/${s.key}`}
                 onClick={onPick}
                 aria-current={active ? "step" : undefined}
-                className={cx("flex items-center gap-2.5 rounded-surface px-2 py-3 text-sm transition-colors md:py-1.5", active ? "bg-subtle text-fg" : "text-muted hover:bg-subtle hover:text-fg")}
+                className={cx("flex items-center gap-2.5 rounded-surface px-2 py-3 text-sm transition-colors md:py-1.5", active ? "bg-accent-soft text-accent" : "text-muted hover:bg-subtle hover:text-fg")}
               >
                 <span
                   className={cx(

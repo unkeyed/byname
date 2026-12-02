@@ -3,24 +3,29 @@ import { useQuery } from "@tanstack/react-query";
 import { api, type BrandStanding, type Competitors as Data } from "../../api";
 import { BrandMark } from "../../brandmark";
 import { Donut, type Segment } from "../../charts";
-import { lineKey, pct, useLabels } from "../../lines";
+import { lineKey, pct, shortDay, useLabels } from "../../lines";
 import { keys, useAnsweredRuns, useBrands, useSettings, useSurfaces } from "../../queries";
 import { Badge, Card, CardHeader, cx, EmptyState, ErrorNote, Pending, scrollArea, ScrollX, useLoading } from "../../ui";
 import { useFilter, useView } from "../../view";
 import { useOpenEngine } from "./EngineDrawer";
 import { AlsoNamed } from "./AlsoNamed";
+import { AnalyticsActions } from "./AnalyticsActions";
+import { CompetitorChange } from "./CompetitorChange";
 import { ViewHeader } from "./Header";
 
 export function Competitors() {
+  const view = useView();
   const settings = useSettings();
   const runs = useAnsweredRuns();
   const { filter, by, ready } = useFilter();
   const comp = useQuery({ queryKey: keys.competitors(filter, by), queryFn: () => api.metrics.competitors(filter, by), enabled: ready });
   const brand = settings.data?.brand.name || "you";
+  const comparison = Number(view.get("competitor"));
   useLoading(settings.isPending);
 
   let body;
   if (!ready || comp.isPending || runs.isPending) body = <Pending />;
+  else if (runs.isError) body = <ErrorNote error={runs.error} />;
   else if (comp.isError) body = <ErrorNote error={comp.error} />;
   else if (!runs.data?.length)
     body = (
@@ -31,15 +36,16 @@ export function Competitors() {
   else
     body = (
       <div className={cx("space-y-4", comp.isPlaceholderData && "opacity-60")}>
-        <ShareOfMentions data={comp.data} />
-        <AlsoNamed filter={filter} />
+        {comparison > 0 && <CompetitorChange id={comparison} before={runs.data.find((r) => r.id === Number(view.get("before")))} after={runs.data.find((r) => r.id === Number(view.get("after")))} />}
+        <ShareOfMentions data={comp.data} scope={`${filter.since ? `Since ${filter.since}` : "All time"} · ${filter.surface ?? "All apps"} · ${filter.model ?? "All models"}`} updating={comp.isPlaceholderData} />
         <Heatmap data={comp.data} />
-        <WhereYouLose run={runs.data[0].id} />
+        <WhereYouLose run={runs.data[0].id} date={runs.data[0].started_at ?? runs.data[0].queued_at} surface={filter.surface} model={filter.model} />
+        <AlsoNamed filter={filter} />
       </div>
     );
   return (
     <>
-      <ViewHeader title="Competitors" />
+      <ViewHeader title="Competitors" grouping />
       <div className={cx("relative min-h-0 flex-1 px-3 py-4 md:px-5 md:py-5", scrollArea)}>
         <div className="mx-auto max-w-6xl">{body}</div>
       </div>
@@ -59,7 +65,7 @@ function useBrandColor() {
   };
 }
 
-function ShareOfMentions({ data }: { data: Data }) {
+function ShareOfMentions({ data, scope, updating }: { data: Data; scope: string; updating: boolean }) {
   const color = useBrandColor();
   const self = data.brands.find((b) => b.kind === "self");
   const named = data.brands.filter((b) => b.mentions > 0);
@@ -72,7 +78,12 @@ function ShareOfMentions({ data }: { data: Data }) {
       <CardHeader
         title="Share of mentions"
         description={`Of all the times AI named you or a competitor, how often it was each brand: ${data.mentions} mentions over ${data.runs} ${data.runs === 1 ? "check" : "checks"}. Technologies are left out.`}
-      />
+      >
+        <AnalyticsActions page="competitors" scope={scope} csv={!updating ? {
+          headers: ["Brand", "Type", "Rank", "Mentions", "Share", "Checks"],
+          rows: data.brands.map((b) => [b.name, b.kind, b.rank || null, b.mentions, b.share, data.runs]),
+        } : undefined} />
+      </CardHeader>
       <div className="flex flex-col items-center gap-6 px-4 pb-4 sm:flex-row sm:items-start">
         <Donut segments={segments} label={`Share of mentions: ${segments.map((s) => s.label).join(", ")}`}>
           <div>
@@ -83,7 +94,7 @@ function ShareOfMentions({ data }: { data: Data }) {
                 <div className="text-xs text-muted">of {data.brands_named}</div>
               </>
             ) : (
-              <div className="max-w-24 text-xs text-muted">You were not named</div>
+              <div className="max-w-24 text-xs text-muted">{data.answered ? "You were not named" : "No scored answers"}</div>
             )}
           </div>
         </Donut>
@@ -97,7 +108,7 @@ function ShareOfMentions({ data }: { data: Data }) {
             </tr>
           </thead>
           <tbody className="divide-y divide-line">
-            {steady(data.brands).map((b) => (
+            {[...data.brands].sort((a, b) => (a.rank || Infinity) - (b.rank || Infinity) || a.name.localeCompare(b.name)).map((b) => (
               <tr key={b.brand_id} className={b.kind === "self" ? "font-semibold" : undefined}>
                 <td className="py-1.5 text-muted tabular-nums">{b.rank ? `#${b.rank}` : "–"}</td>
                 <td className="py-1.5">
@@ -123,8 +134,6 @@ function ShareOfMentions({ data }: { data: Data }) {
  * You first, then by name, so changing the date range never reorders the
  * rows under the reader; the rank is its own column.
  */
-const steady = (brands: BrandStanding[]) => [...brands].sort((a, b) => Number(b.kind === "self") - Number(a.kind === "self") || a.name.localeCompare(b.name));
-
 /** A rate's step on the sequential ramp in index.css; 0 stays off the ramp so "never named" reads as empty. */
 const heatStep = (rate: number) => Math.min(12, Math.max(0, Math.round(rate * 12)));
 
@@ -236,28 +245,31 @@ function HeatKey() {
   );
 }
 
-function WhereYouLose({ run }: { run: number }) {
+function WhereYouLose({ run, date, surface, model }: { run: number; date: string; surface?: string; model?: string }) {
   const view = useView();
-  const gaps = useQuery({ queryKey: keys.gaps(run), queryFn: () => api.gaps(run) });
+  const labels = useLabels(useSurfaces().data);
+  const scope = { surface, model };
+  const gaps = useQuery({ queryKey: keys.gaps(run, scope), queryFn: () => api.gaps(run, scope) });
   if (gaps.isPending) return <Pending />;
   if (gaps.isError) return <ErrorNote error={gaps.error} />;
   const losses = gaps.data.gaps.filter((g) => g.named_on_miss.length > 0);
+  const scopeLabel = [surface ? labels.surfaceTitle(surface) : "All AI apps", model].filter(Boolean).join(" · ");
   return (
     <Card>
-      <CardHeader title="Where you lose" description={`Questions in check #${gaps.data.run_id} where an AI app named a competitor but not you, with who was named instead. Covers every AI app.`} />
+      <CardHeader title="Where you lose · Latest check" description={`Check #${gaps.data.run_id} · ${shortDay(date)} · ${scopeLabel}. Questions where a competitor appeared instead of you.`} />
       {losses.length === 0 ? (
-        <p className="px-4 pb-6 text-sm text-muted">No answer in the latest check named a competitor without naming you.</p>
+        <p className="px-4 pb-6 text-sm text-muted">{gaps.data.answered ? "No answer in the latest check named a competitor without naming you." : "The latest check has no scored answers for this selection."}</p>
       ) : (
         <ul className="divide-y divide-line border-t border-line">
           {losses.map((g) => (
             <li key={g.question.id}>
-              <button type="button" onClick={() => view.set({ q: g.question.id, qa: null }, { push: true })} className="flex w-full flex-col gap-1.5 px-4 py-3 text-left hover:bg-subtle sm:flex-row sm:items-center sm:gap-4">
+              <button type="button" onClick={() => view.set({ q: g.question.id, qa: g.pairs.find((p) => !p.named && p.missed_answer_id)?.missed_answer_id ?? null, qv: null }, { push: true })} className="flex w-full flex-col gap-1.5 px-4 py-3 text-left hover:bg-subtle sm:flex-row sm:items-center sm:gap-4">
                 <span className="min-w-0 flex-1">
                   <span className="block font-medium">{g.question.text}</span>
                   <span className="block text-xs text-faint">{g.question.group}</span>
                 </span>
                 <span className="shrink-0 text-xs text-muted tabular-nums">
-                  Not named in {g.engines - g.named} of {g.engines} AI apps
+                  Not named in {g.engines - g.named} of {g.engines} app/model combinations
                 </span>
                 <span className="flex shrink-0 flex-wrap gap-1">
                   {g.named_on_miss.map((n) => (

@@ -2,28 +2,26 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-/*
-  Neutral grays carry the whole interface. The primary action is the
-  foreground colour itself: near-black on light, near-white on dark.
-  Colour appears only for status (success, warn, danger, info).
-*/
 :root {
-  --bg: oklch(0.992 0 0);
-  --surface: oklch(1 0 0);
-  --header: oklch(0.975 0 0);
+  /* Match the paper, ink, and cobalt used on the Byname website. */
+  --bg: #f4f1ea;
+  --surface: #fffdf8;
+  --header: #f8f5ee;
   --subtle: oklch(0 0 0 / 0.05);
   --subtle-strong: oklch(0 0 0 / 0.085);
   --line: oklch(0 0 0 / 0.09);
   --line-strong: oklch(0 0 0 / 0.14);
   --line-hover: oklch(0 0 0 / 0.22);
-  --fg: oklch(0.24 0 0);
-  --muted: oklch(0.5 0 0);
-  --faint: oklch(0.55 0 0);
-  --primary: oklch(0.24 0 0);
-  --primary-hover: oklch(0.33 0 0);
+  --fg: #15130f;
+  --muted: #4a453c;
+  --faint: #6e675b;
+  --primary: #2340d1;
+  --accent: var(--primary);
+  --accent-soft: color-mix(in srgb, var(--accent) 8%, var(--surface));
+  --primary-hover: #1c34ab;
   --primary-fg: oklch(1 0 0);
   --halo: oklch(0 0 0 / 0.08);
-  --ring: oklch(0.55 0 0);
+  --ring: var(--accent);
   --success: oklch(0.55 0.1 179);
   --success-soft: oklch(0.74 0.14 172 / 0.14);
   --warn: oklch(0.57 0.13 64);
@@ -79,22 +77,22 @@
 }
 
 .dark {
-  --bg: oklch(0.178 0 0);
-  --surface: oklch(0.205 0 0);
-  --header: oklch(0.213 0 0);
+  --bg: #1a1814;
+  --surface: #23201b;
+  --header: #1f1c18;
   --subtle: oklch(1 0 0 / 0.07);
   --subtle-strong: oklch(1 0 0 / 0.11);
   --line: oklch(1 0 0 / 0.1);
   --line-strong: oklch(1 0 0 / 0.16);
   --line-hover: oklch(1 0 0 / 0.26);
-  --fg: oklch(0.95 0 0);
-  --muted: oklch(0.77 0 0);
-  --faint: oklch(0.62 0 0);
-  --primary: oklch(0.96 0 0);
-  --primary-hover: oklch(0.87 0 0);
-  --primary-fg: oklch(0.18 0 0);
+  --fg: #ede7da;
+  --muted: #c9c1b1;
+  --faint: #a79f90;
+  --primary: #8c9dff;
+  --accent-soft: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  --primary-hover: #a6b3ff;
+  --primary-fg: #1a1814;
   --halo: oklch(1 0 0 / 0.1);
-  --ring: oklch(0.65 0 0);
   --success: oklch(0.79 0.15 176);
   --success-soft: oklch(0.89 0.17 175 / 0.12);
   --warn: oklch(0.86 0.17 88);
@@ -178,6 +176,9 @@
   --text-2xl: 1.5rem;
   --text-2xl--line-height: 2rem;
   --text-2xl--letter-spacing: -0.012em;
+  --text-3xl: 1.875rem;
+  --text-3xl--line-height: 2.25rem;
+  --text-3xl--letter-spacing: -0.035em;
 
   --radius-inner: 0.25rem;
   --radius-control: 0.375rem;
@@ -198,6 +199,8 @@
   --color-muted: var(--muted);
   --color-faint: var(--faint);
   --color-primary: var(--primary);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
   --color-primary-hover: var(--primary-hover);
   --color-primary-fg: var(--primary-fg);
   --color-halo: var(--halo);

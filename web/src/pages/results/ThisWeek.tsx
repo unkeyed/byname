@@ -1,23 +1,25 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
-import { api, type Change, type Competitors, type Costs, type Gap, type Grouping, type LeftOut, type OtherBrands, type QuestionSet, type ResultsFilter, type RunSummary, type SearchStatus, type Series, type SettingsView, type SocialSettings, type Sources } from "../../api";
+import { api, type Change, type Costs, type Gap, type Grouping, type LeftOut, type OtherBrands, type QuestionSet, type ResultsFilter, type Run, type RunSummary, type SearchStatus, type Series, type SettingsView, type SocialSettings, type Sources } from "../../api";
 import { BrandMark } from "../../brandmark";
 import { LineChart, LineKey, Sparkline, type ChartLine } from "../../charts";
 import { nextCheckDay, nextCheckPhrase } from "../../checks";
 import { money } from "../../money";
 import { fidelityInfo, lineKey, palette, pct, shortDay, useLabels } from "../../lines";
-import { keys, useAnsweredRuns, useChanges, useCosts, useLeftOut, useMe, useOtherBrands, useQuestions, useRuns, useSearchProviders, useSettings, useSocialSettings, useSurfaces } from "../../queries";
-import { Card, CardHeader, cx, EmptyState, ErrorNote, Icon, Pending, scrollArea, ScrollX, useLoading, type IconName } from "../../ui";
+import { isOpen, keys, useChanges, useCosts, useLeftOut, useMe, useMentionHistory, useOtherBrands, useQuestions, useRuns, useSearchProviders, useSettings, useSocialSettings, useSurfaces } from "../../queries";
+import { Button, buttonClass, Card, CardHeader, cx, EmptyState, ErrorNote, Icon, Pending, scrollArea, ScrollX, useLoading, type IconName } from "../../ui";
 import { runTime, useFilter, useView, type RangeID } from "../../view";
 import { DailyChart } from "../search/DailyChart";
 import { day, figureInfo, readyEngines, spanFrom, useSearchDaily } from "../search/model";
 import { settingsPath as searchEnginesSettings } from "../search/Search";
+import { AnalyticsActions } from "./AnalyticsActions";
 import { useBrandActions } from "./AlsoNamed";
+import { mentionsInCheck } from "./CompetitorChange";
 import { useOpenEngine } from "./EngineDrawer";
 import { Segmented, ViewHeader } from "./Header";
 import { QuestionsTable } from "./QuestionsTable";
-import { RunNowButton, useCanRun } from "./RunNow";
+import { RunNowButton, runStatus, useCanRun } from "./RunNow";
 
 /**
  * This week: what the latest check found, whether it is normal, and what to
@@ -27,25 +29,42 @@ import { RunNowButton, useCanRun } from "./RunNow";
 export function ThisWeek() {
   const settings = useSettings();
   const runs = useRuns();
-  const answered = useAnsweredRuns();
   const canRun = useCanRun();
   const brand = settings.data?.brand.name || "your brand";
+  const latest = runs.data?.[0];
+  const answered = runs.data?.filter((r) => r.succeeded > 0 && (r.status === "completed" || r.status === "capped")) ?? [];
+  const active = runs.data?.some(isOpen) ?? false;
+  const interrupted = latest && !isOpen(latest) && latest.status !== "completed" ? latest : undefined;
   useLoading(settings.isPending);
 
+  const checkIssue = interrupted && (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-surface border border-line bg-warn-soft px-4 py-3">
+      <div className="min-w-0">
+        <p className="text-sm font-semibold">Check #{interrupted.id} · {runStatus[interrupted.status].label}</p>
+        <p className="mt-1 text-sm text-muted [overflow-wrap:anywhere]">{interrupted.error || "Some or all answers could not be collected."}</p>
+      </div>
+      <Link className={buttonClass({ size: "sm" })} to="/settings/checks">Check history</Link>
+    </div>
+  );
   let body;
   if (runs.isPending) body = <Pending />;
   else if (runs.isError) body = <ErrorNote error={runs.error} />;
-  else if (!answered.data?.length)
+  else if (!answered.length)
     body = (
-      <EmptyState icon="calendar" title="No checks yet" action={canRun && runs.data.length === 0 ? <RunNowButton /> : undefined}>
-        {runs.data.length > 0
-          ? "A check is under way. Results appear here a few minutes after it starts."
-          : canRun
-            ? `Check now to ask every question in every AI app you chose and see how often ${brand} is named.`
-            : "Nothing to show until someone with the Editor or Admin role starts a check."}
-      </EmptyState>
+      <div className="space-y-4">
+        {checkIssue}
+        <EmptyState
+          icon={interrupted ? "alert" : "calendar"}
+          title={active ? "First check in progress" : interrupted ? "No results from the first check" : latest ? "No answers recorded yet" : "No checks yet"}
+          action={canRun ? <RunNowButton label={interrupted && !active ? "Retry check" : undefined} /> : undefined}
+        >
+          {active ? "Results appear here as soon as the check collects answers." : interrupted
+            ? canRun ? "Review the check details, resolve the issue, then retry." : "Ask an editor or admin to review the check and retry."
+            : canRun ? `Run a check to see how often AI apps name ${brand}.` : "An editor or admin can start the first check."}
+        </EmptyState>
+      </div>
     );
-  else body = <Week />;
+  else body = <div className="space-y-4">{checkIssue}<Week runs={answered} /></div>;
 
   return (
     <>
@@ -53,7 +72,7 @@ export function ThisWeek() {
         title="This week"
         range={false}
         scope={false}
-        action={canRun && answered.data?.length ? <RunNowButton variant="secondary" /> : undefined}
+        action={canRun && answered.length > 0 ? <RunNowButton /> : undefined}
       />
       <div className={cx("relative min-h-0 flex-1 px-3 py-4 md:px-5 md:py-5", scrollArea)}>
         <div className="mx-auto max-w-6xl">{body}</div>
@@ -83,8 +102,7 @@ type WeekData = {
   summary: RunSummary[];
   gaps: Gap[];
   sources: Sources | undefined;
-  latest: Competitors | undefined;
-  lastTwo: Competitors | undefined;
+  competitorGains: Item[];
   /** The brands the latest check named that you don't track. */
   others: OtherBrands | undefined;
   changes: Change[];
@@ -99,20 +117,19 @@ type WeekData = {
   canEdit: boolean;
 };
 
-function Week() {
+function Week({ runs }: { runs: Run[] }) {
   const me = useMe();
   const settings = useSettings();
-  const answered = useAnsweredRuns();
   const { filter, by } = useFilter();
-  const runs = answered.data!;
+  const [allActions, setAllActions] = useState(false);
+  const latestRun = runs[0].id;
+  const priorRun = runs[1];
   const latestStart = runTime(runs[0]);
-  const prevStart = runs[1] ? runTime(runs[1]) : undefined;
   const weekAgo = new Date(Date.now() - 7 * 86_400_000).toISOString();
   const summary = useQuery({ queryKey: keys.summary({}), queryFn: () => api.metrics.summary({}) });
-  const gaps = useQuery({ queryKey: keys.gaps(0), queryFn: () => api.gaps() });
+  const gaps = useQuery({ queryKey: keys.gaps(latestRun), queryFn: () => api.gaps(latestRun) });
   const sources = useQuery({ queryKey: keys.sources(filter), queryFn: () => api.sources(filter) });
-  const latest = useQuery({ queryKey: keys.competitors({ since: latestStart }, "surface"), queryFn: () => api.metrics.competitors({ since: latestStart }, "surface") });
-  const lastTwo = useQuery({ queryKey: keys.competitors({ since: prevStart }, "surface"), queryFn: () => api.metrics.competitors({ since: prevStart }, "surface"), enabled: !!prevStart });
+  const mentionHistory = useMentionHistory(priorRun && runTime(priorRun));
   const others = useOtherBrands({ since: latestStart });
   const changes = useChanges();
   const social = useSocialSettings();
@@ -121,18 +138,19 @@ function Week() {
   const questions = useQuestions();
   const costs = useCosts();
   const engines = useSearchProviders();
-  const pending = [summary, gaps, sources, latest, others, changes, social, leftOut, questions, costs, engines].some((q) => q.isPending) || (!!prevStart && lastTwo.isPending) || (!!social.data?.enabled && socialNew.isPending);
+  const actionQueries = [gaps, sources, others, changes, social, ...(priorRun ? [mentionHistory] : []), ...(social.data?.enabled ? [socialNew] : [])];
+  const pending = [...actionQueries, summary, leftOut, questions, costs, engines].some((q) => q.isPending);
   useLoading(pending);
   if (pending || !settings.data) return null;
   if (summary.isError) return <ErrorNote error={summary.error} />;
+  const failedActions = actionQueries.filter((q) => q.isError);
 
   const d: WeekData = {
     settings: settings.data,
-    summary: summary.data ?? [],
+    summary: summary.data?.filter((r) => r.run_id <= latestRun) ?? [],
     gaps: gaps.data?.gaps ?? [],
     sources: sources.data,
-    latest: latest.data,
-    lastTwo: lastTwo.data,
+    competitorGains: [],
     others: others.data,
     changes: changes.data ?? [],
     social: social.data,
@@ -144,19 +162,52 @@ function Week() {
     admin: me.data?.role === "admin",
     canEdit: me.data?.scopes.includes("config:write") ?? false,
   };
+  if (!mentionHistory.isError && mentionHistory.data && priorRun) {
+    const before = mentionsInCheck(mentionHistory.data, priorRun.id);
+    const after = mentionsInCheck(mentionHistory.data, latestRun);
+    if (before.answered && after.answered) {
+      d.competitorGains = [...after.brands.values()]
+        .filter((b) => b.kind === "competitor")
+        .map((b) => ({ ...b, gain: b.mentions - (before.brands.get(b.brand_id)?.mentions ?? 0) }))
+        .filter((b) => b.gain >= 2)
+        .sort((a, b) => b.gain - a.gain)
+        .slice(0, 2)
+        .map((b) => ({
+          key: `gain-${b.brand_id}`,
+          icon: "users",
+          text: `${b.name} was named in ${b.gain} more answers than in the check before.`,
+          to: `/ai/competitors?competitor=${b.brand_id}&before=${priorRun.id}&after=${latestRun}`,
+          action: "Compare mentions",
+        }));
+    }
+  }
   const todos = todoRules.flatMap((rule) => rule(d));
   const setup = setupRules.flatMap((rule) => rule(d));
 
   return (
     <div className="space-y-4">
       {runs.length === 1 && <FirstResults settings={d.settings} />}
-      <Headline d={d} />
-      <div className={cx("grid grid-cols-1 items-start gap-4", setup.length > 0 && "lg:grid-cols-2")}>
-        <ItemList title="To do this week" description="Built from your latest check. Each item links to where you act on it." items={todos} empty="Nothing needs you this week. AI apps named you in every question, and nothing moved against you." />
-        {setup.length > 0 && <ItemList title="Finish setting up" description="These go away once each is done." items={setup} />}
+      <Headline d={d} latestRun={latestRun} />
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]">
+        <RatesCard filter={filter} by={by} through={latestRun} compact />
+        <ItemList title="Next actions" description="From your latest results" items={allActions ? todos : todos.slice(0, 3)}
+          empty={failedActions.length ? "Available results produced no recommendations." : gaps.data?.answered ? "You’re caught up. No opportunities from this check." : "This check has no scored answers to recommend changes from."}
+          note={failedActions.length > 0 && (
+            <div role="status" className="flex flex-wrap items-center gap-2 border-t border-line px-4 py-2 text-sm text-muted">
+              Some recommendations couldn’t load.
+              <Button size="sm" onClick={() => void Promise.all(failedActions.map((q) => q.refetch()))}>Retry</Button>
+            </div>
+          )} action={todos.length > 3 && (
+          <Button size="sm" variant="ghost" onClick={() => setAllActions(!allActions)} aria-expanded={allActions}>{allActions ? "Show fewer" : `See all ${todos.length}`}</Button>
+        )} />
       </div>
       <Footer d={d} />
-      <RatesCard filter={filter} by={by} />
+      {setup.length > 0 && (
+        <details className="rounded-surface border border-line bg-surface">
+          <summary className="cursor-pointer px-4 py-3 text-sm font-semibold">Finish setting up <span className="ml-1 font-normal text-muted">· {setup.length} remaining</span></summary>
+          <ItemList title="Setup checklist" items={setup} />
+        </details>
+      )}
       <div className={cx("grid grid-cols-1 gap-4", d.searchEngines.length > 0 && "lg:grid-cols-2")}>
         <ShareCard filter={filter} />
         {d.searchEngines.map((s) => (
@@ -184,40 +235,31 @@ function FirstResults({ settings: s }: { settings: SettingsView }) {
   );
 }
 
-/** One sentence for the latest check, then the three numbers with their normal ranges. */
-function Headline({ d }: { d: WeekData }) {
+/** The latest check and its three headline metrics. */
+function Headline({ d, latestRun }: { d: WeekData; latestRun: number }) {
   const all = d.summary;
   const cur = all[all.length - 1];
   if (!cur) return <Card className="px-4 py-3 text-sm text-muted">The latest check has no answers that count in scores yet.</Card>;
-  const earlier = all.slice(0, -1);
-  const brand = d.settings.brand.name || "you";
-  const band = normalRange(earlier.map((r) => r.mention_rate));
-  const lostTo = d.gaps.filter((g) => g.question.counts_in_scores && g.named_on_miss.length > 0).length;
   const domain = d.settings.brand.domains[0];
   return (
-    <Card className="space-y-4 px-4 py-4">
-      <p className="text-base text-balance">
-        AI apps named {brand} in{" "}
-        <span className="font-semibold tabular-nums">
-          {cur.mentioned} of {cur.answered}
-        </span>{" "}
-        answers in the latest check ({pct(cur.mention_rate)}
-        {cur.mention_band && `, likely ${pct(cur.mention_band.low)} to ${pct(cur.mention_band.high)}`}).
-        {band && ` Your normal range over the ${band.checks} checks before it is ${range(band)}.`}
-        {lostTo > 0 && ` A competitor was named instead of you on ${lostTo} ${lostTo === 1 ? "question" : "questions"}.`}
-      </p>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <Score label="Named you" hint="How often an answer said your name." value={cur.mention_rate} detail={`${cur.mentioned} of ${cur.answered} answers`} history={all.map((r) => r.mention_rate)} />
+    <section aria-label="Latest check" className="space-y-2">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-sm font-semibold">{cur.run_id === latestRun ? "Latest check" : "Latest scored check"}</h2>
+        <p className="text-xs text-muted">Check #{cur.run_id} · {shortDay(cur.run_started_at)} · {cur.answered} scored answers</p>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Score label="Named you" hint="How often an answer said your name." value={cur.mention_rate} detail={`${cur.mentioned} of ${cur.answered} answers`} history={all.map((r) => r.mention_rate)} confidence={cur.mention_band} />
         <Score
           label="Linked to your site"
           hint={`How often an answer linked to ${domain || "your site"}.`}
           value={cur.citation_rate}
           detail={`${cur.cited} of ${cur.answered} answers`}
           history={all.map((r) => r.citation_rate)}
+          confidence={cur.citation_band}
         />
         <Score label="Share of mentions" hint="Of all the times AI named you or a competitor, how often it was you." value={cur.share} detail={`Of ${cur.mentions} mentions`} history={all.map((r) => r.share)} />
       </div>
-    </Card>
+    </section>
   );
 }
 
@@ -226,7 +268,7 @@ function Headline({ d }: { d: WeekData }) {
  * before is called normal, because answers drift from check to check with
  * nothing changed; only a move outside it reads as up or down.
  */
-function Score({ label, hint, value, detail, history }: { label: string; hint: string; value: number | null; detail: string; history: (number | null)[] }) {
+function Score({ label, hint, value, detail, history, confidence }: { label: string; hint: string; value: number | null; detail: string; history: (number | null)[]; confidence?: RunSummary["mention_band"] }) {
   const earlier = history.slice(0, -1);
   const prev = [...earlier].reverse().find((v) => v != null);
   const band = normalRange(earlier);
@@ -256,16 +298,19 @@ function Score({ label, hint, value, detail, history }: { label: string; hint: s
     );
   else verdict = <span className="text-muted">Normal: inside your range of {range(band)}</span>;
   return (
-    <div className="flex flex-col gap-1 rounded-surface border border-line px-3 py-3">
+    <div className="flex flex-col gap-1 rounded-surface border border-line bg-surface px-4 py-3 shadow-raised">
       <div className="flex items-start justify-between gap-2">
         <h3 className="text-xs font-medium text-muted">{label}</h3>
         {history.filter((v) => v != null).length > 1 && <Sparkline values={history.slice(-12)} />}
       </div>
-      <span className="text-2xl font-semibold tabular-nums">{pct(value)}</span>
+      <span className="text-3xl font-semibold tracking-tight tabular-nums">{pct(value)}</span>
       <span className="text-xs text-muted">{detail}</span>
       <RangeBar value={value} band={band} />
-      <span className="min-h-8 text-xs">{verdict}</span>
-      <span className="text-xs text-faint">{hint}</span>
+      <span className="text-xs">{verdict}</span>
+      <details className="text-xs text-muted">
+        <summary className="cursor-pointer">About this metric</summary>
+        <p className="mt-1">{hint}{confidence && ` The 95% confidence interval for this check is ${pct(confidence.low)} to ${pct(confidence.high)}.`}</p>
+      </details>
     </div>
   );
 }
@@ -290,32 +335,26 @@ const names = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -
 const todoRules: ((d: WeekData) => Item[])[] = [
   (d) => {
     const never = d.gaps.filter((g) => g.named === 0 && g.question.counts_in_scores);
-    const shown = never.slice(0, 3).map((g) => ({
-      key: `never-${g.question.id}`,
-      icon: "alert" as const,
-      text: `No AI app named you for ${quote(g.question.text)}.${g.named_on_miss.length ? ` They named ${names(g.named_on_miss.slice(0, 3))}.` : ""}`,
-      to: `/?q=${g.question.id}`,
-      action: "Read the answers",
-    }));
-    if (never.length > 3) shown.push({ key: "never-more", icon: "alert", text: `${never.length - 3} more ${never.length === 4 ? "question" : "questions"} where no AI app named you.`, to: "/ai/missed", action: "See all missed questions" });
+    const shown: Item[] = never.slice(0, 3).map((g) => {
+      const answer = g.pairs.find((p) => p.missed_answer_id)?.missed_answer_id;
+      const samplesNamedYou = g.pairs.some((p) => p.named_answers > 0);
+      return {
+        key: `never-${g.question.id}`,
+        icon: "alert",
+        text: `No AI app ${samplesNamedYou ? "consistently " : ""}named you for ${quote(g.question.text)}.${g.named_on_miss.length ? ` They named ${names(g.named_on_miss.slice(0, 3))}.` : ""}`,
+        to: `/?q=${g.question.id}${answer ? `&qa=${answer}&qv=raw` : ""}`,
+        action: answer ? "Read a missed answer" : "View question",
+      };
+    });
+    if (never.length > 3) shown.push({ key: "never-more", icon: "alert", text: `${never.length - 3} more ${never.length === 4 ? "question" : "questions"} where no AI app consistently named you.`, to: "/ai/missed", action: "See all missed questions" });
     return shown;
   },
   (d) => {
     const n = d.sources?.pages.filter((p) => p.outreach).length ?? 0;
     if (!n) return [];
-    return [{ key: "pitch", icon: "mail", text: `${n} ${n === 1 ? "page AI links to names" : "pages AI links to name"} a competitor and never you. Ask them to include you.`, to: "/ai/missed?tab=sources&only=outreach", action: "See pages to pitch" }];
+    return [{ key: "pitch", icon: "mail", text: `${n} ${n === 1 ? "page AI links to names" : "pages AI links to name"} a competitor and never you. Ask them to include you.`, to: "/ai/sources?only=outreach", action: "See pages to pitch" }];
   },
-  (d) => {
-    if (!d.latest || !d.lastTwo) return [];
-    const before = new Map(d.lastTwo.brands.map((b) => [b.brand_id, b.mentions]));
-    const gains = d.latest.brands
-      .filter((b) => b.kind === "competitor")
-      .map((b) => ({ name: b.name, gain: b.mentions - ((before.get(b.brand_id) ?? 0) - b.mentions) }))
-      .filter((b) => b.gain >= 2)
-      .sort((a, b) => b.gain - a.gain)
-      .slice(0, 2);
-    return gains.map((g) => ({ key: `gain-${g.name}`, icon: "users" as const, text: `${g.name} was named in ${g.gain} more answers than in the check before.`, to: "/ai/competitors", action: "See competitors" }));
-  },
+  (d) => d.competitorGains,
   (d) => {
     // Named in at least 3 answers and a fifth of the check: often enough that you likely compete with it.
     const o = d.others;
@@ -348,7 +387,7 @@ const todoRules: ((d: WeekData) => Item[])[] = [
   },
   (d) =>
     d.social?.enabled && d.socialNew > 0
-      ? [{ key: "social", icon: "message", text: `${d.socialNew} new ${d.socialNew === 1 ? "post" : "posts"} named you on social networks in the last 7 days.`, to: "/social", action: "Read them" }]
+      ? [{ key: "social", icon: "message", text: `${d.socialNew} new ${d.socialNew === 1 ? "post" : "posts"} named you on social networks in the last 7 days.`, to: "/social?since=7d#mentions", action: "Read them" }]
       : [],
 ];
 
@@ -399,12 +438,12 @@ const setupRules: ((d: WeekData) => Item[])[] = [
   },
 ];
 
-function ItemList({ title, description, items, empty }: { title: string; description: string; items: Item[]; empty?: string }) {
+function ItemList({ title, description, items, empty, note, action }: { title: string; description?: string; items: Item[]; empty?: string; note?: ReactNode; action?: ReactNode }) {
   const actions = useBrandActions();
   const canEdit = useMe().data?.scopes.includes("config:write") ?? false;
   return (
     <Card>
-      <CardHeader title={title} description={description} />
+      <CardHeader title={title} description={description}>{action}</CardHeader>
       {items.length === 0 ? (
         <p className="border-t border-line px-4 py-4 text-sm text-muted">{empty}</p>
       ) : (
@@ -437,6 +476,7 @@ function ItemList({ title, description, items, empty }: { title: string; descrip
           ))}
         </ul>
       )}
+      {note}
       {items.some((it) => it.track) && (
         <div className="min-h-5 px-4 pb-2">
           <ErrorNote error={actions.track.error} />
@@ -501,7 +541,7 @@ function SearchClicksCard({ s }: { s: SearchStatus }) {
   );
 }
 
-function RatesCard({ filter, by }: { filter: ResultsFilter; by: Grouping }) {
+function RatesCard({ filter, by, compact = false, through }: { filter: ResultsFilter; by: Grouping; compact?: boolean; through?: number }) {
   const view = useView();
   const settings = useSettings();
   const next = settings.data?.next_check;
@@ -511,14 +551,16 @@ function RatesCard({ filter, by }: { filter: ResultsFilter; by: Grouping }) {
   const color = palette(surfaces.data);
   const metric = view.get("metric") === "citation" ? "citation" : "mention";
   const rates = useQuery({ queryKey: keys.rates(filter, by), queryFn: () => api.metrics.rates(filter, by) });
+  const rangeLabel = filter.since ? `Since ${shortDay(filter.since)}` : "All time";
+  const scope = [rangeLabel, filter.surface ? labels.surfaceTitle(filter.surface) : "All AI apps", filter.model || (by === "pair" ? "By model" : "By AI app")].join(" · ");
 
   let body;
   if (rates.isPending) body = <Pending />;
   else if (rates.isError) body = <ErrorNote error={rates.error} />;
   else {
-    const runIDs = [...new Set(rates.data.flatMap((s) => s.points.map((p) => p.run_id)))].sort((a, b) => a - b);
+    const runIDs = [...new Set(rates.data.flatMap((s) => s.points.map((p) => p.run_id)))].filter((id) => through == null || id <= through).sort((a, b) => a - b);
     const at = new Map(rates.data.flatMap((s) => s.points.map((p) => [p.run_id, p.run_started_at] as const)));
-    const xs = runIDs.map((id) => ({ key: String(id), label: `#${id}`, title: `Check #${id}, ${shortDay(at.get(id)!)}` }));
+    const xs = runIDs.map((id) => ({ key: String(id), label: shortDay(at.get(id)!), title: `Check #${id}, ${shortDay(at.get(id)!)}` }));
     const lines: (ChartLine & { fidelity: keyof typeof fidelityInfo; latest: number | null; models: string[]; series: Series })[] = rates.data.map((s) => {
       const byRun = new Map(s.points.map((p) => [p.run_id, metric === "mention" ? p.mention_rate : p.citation_rate]));
       const values = runIDs.map((id) => byRun.get(id) ?? null);
@@ -535,17 +577,17 @@ function RatesCard({ filter, by }: { filter: ResultsFilter; by: Grouping }) {
       };
     });
     body =
-      lines.length === 0 ? (
+      runIDs.length === 0 ? (
         <p className="px-4 py-10 text-center text-sm text-muted">No answers in this range.</p>
       ) : (
-        <div className={cx("grid grid-cols-[minmax(0,1fr)] gap-4 px-4 pb-4 lg:grid-cols-[minmax(0,1fr)_16rem]", rates.isPlaceholderData && "opacity-60")}>
+        <div className={cx("grid grid-cols-[minmax(0,1fr)] gap-4 px-4 pb-4", !compact && "lg:grid-cols-[minmax(0,1fr)_16rem]", rates.isPlaceholderData && "opacity-60")}>
           {xs.length === 1 && (
-            <p className="order-last text-xs text-muted lg:col-span-2">
+            <p className={cx("order-last text-xs text-muted", !compact && "lg:col-span-2")}>
               One check so far, so each AI app is a single dot. Lines start after your second check{next ? `, ${nextCheckDay(next)}` : ""}.
             </p>
           )}
-          <LineChart xs={xs} lines={lines} format={(v) => pct(v)} label={`${metric === "mention" ? "Named you" : "Linked to your site"} per check, one line per ${by === "surface" ? "AI app" : "AI app and model"}`} />
-          <ul aria-label="AI apps, with each one's latest value. Open one for its detail." className={cx("-mx-1.5 space-y-0.5 self-start text-xs lg:max-h-60", scrollArea)}>
+          <LineChart height={compact ? 185 : 300} xs={xs} lines={lines} format={(v) => pct(v)} label={`${metric === "mention" ? "Named you" : "Linked to your site"} per check, one line per ${by === "surface" ? "AI app" : "AI app and model"}`} />
+          <ul aria-label="AI apps, with each one's latest value. Open one for its detail." className={cx("-mx-1.5 self-start text-xs", compact ? "grid gap-x-2 sm:grid-cols-2" : "space-y-0.5 lg:max-h-72", scrollArea)}>
             {lines.map((l) => (
               <li key={l.key}>
                 <button type="button" onClick={() => openEngine(l.series)} title={`${l.models.length ? `${l.models.join(", ")}. ` : ""}Open ${l.label}`} className="flex w-full items-start gap-2 rounded-control px-1.5 py-1.5 text-left hover:bg-subtle md:py-1">
@@ -560,7 +602,7 @@ function RatesCard({ filter, by }: { filter: ResultsFilter; by: Grouping }) {
               </li>
             ))}
           </ul>
-          <details className="text-xs lg:col-span-2">
+          <details className={cx("text-xs", !compact && "lg:col-span-2")}>
             <summary className="cursor-pointer py-3.5 text-muted hover:text-fg md:py-0">Show as a table</summary>
             <div className="mt-2">
               <ScrollX label="rates table">
@@ -600,14 +642,32 @@ function RatesCard({ filter, by }: { filter: ResultsFilter; by: Grouping }) {
   return (
     <Card>
       <CardHeader
-        title={`${metric === "mention" ? "Named you" : "Linked to your site"}, by check`}
-        description="One line per AI app. Stand-ins for an app are dashed. Open an AI app for its detail."
+        title="AI visibility over time"
+        description={compact ? rangeLabel : "Dashed lines indicate stand-in answers. Select an app for details."}
       >
-        <Segmented size="sm" label="Lines" value={by === "surface" ? "surface" : "model"} options={[{ id: "surface", label: "By AI app" }, { id: "model", label: "By model" }]} onChange={(v) => view.set(v === "model" ? { by: "model" } : { by: null, model: null })} />
+        {compact && <Link to={`/ai/visibility${view.filterSearch()}`} className={buttonClass({ variant: "ghost", size: "sm" })}>Explore trends <Icon name="right" className="size-3" /></Link>}
+        {!compact && <AnalyticsActions page="visibility" scope={scope} csv={rates.data && !rates.isPlaceholderData ? {
+          headers: ["Check", "Date", "AI app", "Model", "Answer type", "Answers", "Mentions", "Citations", "Mention rate", "Citation rate"],
+          rows: rates.data.flatMap((s) => s.points.map((p) => [p.run_id, p.run_started_at, labels.surfaceTitle(s.pair.surface), s.pair.model || s.models.join(", "), s.fidelity, p.answered, p.mentioned, p.cited, p.mention_rate, p.citation_rate])),
+        } : undefined} />}
         <Segmented size="sm" label="Measure" value={metric} options={[{ id: "mention", label: "Named you" }, { id: "citation", label: "Linked" }]} onChange={(v) => view.set({ metric: v })} />
       </CardHeader>
       {body}
     </Card>
+  );
+}
+
+export function Visibility() {
+  const { filter, by, ready } = useFilter();
+  return (
+    <>
+      <ViewHeader title="Visibility" grouping />
+      <div className={cx("relative min-h-0 flex-1 px-3 py-4 md:px-6 md:py-5", scrollArea)}>
+        <div className="mx-auto max-w-6xl space-y-4">
+          {ready ? <><RatesCard filter={filter} by={by} /><ShareCard filter={filter} /></> : <Pending />}
+        </div>
+      </div>
+    </>
   );
 }
 

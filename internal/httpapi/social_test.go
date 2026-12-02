@@ -60,6 +60,30 @@ func seedMentions(t *testing.T, c client) {
 	}
 }
 
+func TestMentionSortingAndPagingOverHTTP(t *testing.T) {
+	c := newServer(t)
+	person, _ := login(t, c)
+	reader := c.withKey(t, person, core.ResultsRead)
+	seedMentions(t, c)
+
+	var sorted, page social.MentionList
+	reader.call("GET", "/v1/social/mentions?sort=engagement", nil, http.StatusOK, &sorted)
+	if len(sorted.Mentions) != 14 || sorted.Total != 14 {
+		t.Fatalf("sorted mentions = %d of %d, want 14", len(sorted.Mentions), sorted.Total)
+	}
+	for i := 1; i < len(sorted.Mentions); i++ {
+		if sorted.Mentions[i].Engagement.Total > sorted.Mentions[i-1].Engagement.Total {
+			t.Fatalf("mentions are not in descending engagement order at index %d", i)
+		}
+	}
+	reader.call("GET", "/v1/social/mentions?sort=engagement&limit=2&offset=2", nil, http.StatusOK, &page)
+	if len(page.Mentions) != 2 || page.Total != sorted.Total || page.Mentions[0].ID != sorted.Mentions[2].ID || page.Mentions[1].ID != sorted.Mentions[3].ID {
+		t.Fatalf("second page = %+v, want items 3 and 4 from the full sorted list", page)
+	}
+	reader.call("GET", "/v1/social/mentions?offset=-1", nil, http.StatusBadRequest, nil)
+	reader.call("GET", "/v1/social/mentions?sort=unknown", nil, http.StatusBadRequest, nil)
+}
+
 func TestSocialOverHTTP(t *testing.T) {
 	c := newServer(t)
 	person, agent := login(t, c)

@@ -76,7 +76,7 @@ function Body({ id, listed, canEdit, onClose }: { id: number; listed: Change | u
           </h2>
           <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted">
             <Badge tone={status.tone}>{status.label}</Badge>
-            {!c.verdict && <span>{status.detail}</span>}
+            <span>{status.detail}</span>
           </div>
         </div>
         <Button variant="ghost" size="sm" onClick={onClose} aria-label="Close" icon>
@@ -84,8 +84,6 @@ function Body({ id, listed, canEdit, onClose }: { id: number; listed: Change | u
         </Button>
       </div>
       <div className={cx("min-h-0 flex-1 space-y-6 px-4 py-4", scrollArea)}>
-        <Facts c={c} zone={zone} />
-        <Before c={c} />
         <section className="space-y-3">
           <h3 className="text-sm font-semibold">Result</h3>
           {c.final && <ReadCard read={c.final} />}
@@ -98,6 +96,8 @@ function Body({ id, listed, canEdit, onClose }: { id: number; listed: Change | u
             </p>
           )}
         </section>
+        <Before c={c} />
+        <Facts c={c} zone={zone} />
         {detail.isError ? (
           <ErrorNote error={detail.error} />
         ) : !detail.data ? (

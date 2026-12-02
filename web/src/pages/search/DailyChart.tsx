@@ -10,6 +10,7 @@ const colors: Record<Measure, string> = { clicks: "var(--series-1)", impressions
 export interface DayMarker {
   date: Day;
   label: string;
+  onOpen?: () => void;
 }
 
 /**
@@ -40,7 +41,7 @@ export function DailyChart({
   const xs = days.map((d) => ({ key: d.date, label: day(d.date), title: longDay(d.date) }));
   const firstPartial = days.findIndex((d) => !d.final);
   const at = new Map(days.map((d, i) => [d.date, i]));
-  const chartMarkers: ChartMarker[] = markers.flatMap((m) => (at.has(m.date) ? [{ at: at.get(m.date)!, label: m.label }] : []));
+  const chartMarkers: ChartMarker[] = markers.flatMap((m) => (at.has(m.date) ? [{ at: at.get(m.date)!, label: m.label, onOpen: m.onOpen }] : []));
   return (
     <div className="space-y-4 px-4 pb-4">
       {show.map((m) => {
@@ -82,7 +83,7 @@ export function DailyChart({
               <svg viewBox="0 0 8 8" className="size-2 shrink-0" aria-hidden="true">
                 <circle cx="4" cy="4" r="3.5" fill="var(--muted)" />
               </svg>
-              Line with a dot: a site change went live
+              Select a site-change marker to see details
             </li>
           )}
         </ul>

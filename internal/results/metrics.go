@@ -243,6 +243,7 @@ type GapPair struct {
 	Series
 	AnswerID     int64          `json:"answer_id" jsonschema:"the first sample's answer"`
 	AnswerIDs    []int64        `json:"answer_ids" jsonschema:"every sample's answer, in sample order"`
+	MissedAnswer *int64         `json:"missed_answer_id" jsonschema:"the first readable answer that did not name you, or null"`
 	Status       engines.Status `json:"status" jsonschema:"failed only when every answer failed"`
 	Named        bool           `json:"named" jsonschema:"most answers named you"`
 	Position     *int           `json:"position" jsonschema:"your best position among the answers that named you; null unless most did"`
@@ -257,8 +258,9 @@ type GapPair struct {
 }
 
 type Gaps struct {
-	RunID int64 `json:"run_id" jsonschema:"the run ranked; 0 when no run has answers on the pairs in scope"`
-	Gaps  []Gap `json:"gaps"`
+	RunID    int64 `json:"run_id" jsonschema:"the run ranked; 0 when no run has answers on the pairs in scope"`
+	Answered int   `json:"answered" jsonschema:"answers in scope that count in scores and did not fail"`
+	Gaps     []Gap `json:"gaps"`
 }
 
 // Gaps ranks the questions some pair in scope did not name you on, highest
@@ -289,7 +291,11 @@ func (s *Service) Gaps(ctx context.Context, runID int64, sc Scope) (Gaps, error)
 	answers = slices.DeleteFunc(answers, func(a scoredAnswer) bool { return !a.counted || !sc.holds(a.series.Pair) })
 	byQuestion := map[panel.QuestionID][]scoredAnswer{}
 	var order []panel.QuestionID
+	answered := 0
 	for _, a := range answers {
+		if a.scored.Status != engines.StatusFailed {
+			answered++
+		}
 		if _, ok := byQuestion[a.question]; !ok {
 			order = append(order, a.question)
 		}
@@ -315,7 +321,7 @@ func (s *Service) Gaps(ctx context.Context, runID int64, sc Scope) (Gaps, error)
 	if err != nil {
 		return Gaps{}, err
 	}
-	out := Gaps{RunID: runID, Gaps: []Gap{}}
+	out := Gaps{RunID: runID, Answered: answered, Gaps: []Gap{}}
 	for _, g := range panel.RankGaps(gaps) {
 		row := Gap{Question: questions[g.Question], Engines: g.Engines, Named: g.Named, Competitors: g.Competitors,
 			Opportunity: g.Opportunity(), Demand: g.Demand, NamedOnMiss: namedInstead(byQuestion[g.Question], brands), Pairs: []GapPair{},
@@ -325,6 +331,9 @@ func (s *Service) Gaps(ctx context.Context, runID int64, sc Scope) (Gaps, error)
 			p := GapPair{Series: cell[0].series, AnswerID: cell[0].id, AnswerIDs: idsOf(cell), Status: t.Status, Named: t.Mentioned(),
 				Position: nullPosition(t.Position), Answered: t.Answered, NamedAnswers: t.Named, FanOut: []string{}, Links: []string{}}
 			for _, a := range cell {
+				if p.MissedAnswer == nil && a.scored.Status == engines.StatusOK && !a.scored.Mentioned {
+					p.MissedAnswer = new(a.id)
+				}
 				p.FanOut = appendNew(p.FanOut, a.fanOut...)
 				p.Links = appendNew(p.Links, links[a.id]...)
 			}

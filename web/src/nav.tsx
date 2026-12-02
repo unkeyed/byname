@@ -1,10 +1,10 @@
-import { createContext, useContext } from "react";
+import { createContext, useContext, useLayoutEffect, useRef } from "react";
 import { Navigate, NavLink, Outlet, useLocation } from "react-router";
-import { cx, type IconName } from "./ui";
+import { cx, scrollArea, type IconName } from "./ui";
 import { useView } from "./view";
 
 /** short is the label on a phone, where the full labels would not fit in one row. */
-export type SectionTab = { path: string; label: string; short?: string };
+export type SectionTab = { path: string; label: string; short?: string; filters?: boolean };
 export type NavItem = { to: string; label: string; icon: IconName; tabs?: SectionTab[]; filters?: boolean };
 
 /**
@@ -22,10 +22,12 @@ export const nav: NavItem[] = [
     icon: "sparkles",
     filters: true,
     tabs: [
+      { path: "visibility", label: "Visibility" },
       { path: "questions", label: "Questions" },
       { path: "competitors", label: "Competitors" },
       { path: "missed", label: "Missed questions", short: "Missed" },
-      { path: "what-changed", label: "What changed", short: "Changes" },
+      { path: "sources", label: "Sources" },
+      { path: "what-changed", label: "What changed", short: "Changes", filters: false },
     ],
   },
   {
@@ -65,17 +67,28 @@ export function Section({ item }: { item: NavItem }) {
 /** A section's tabs as links, so each tab has its own URL. On a phone the tabs take their short labels, so the row fits. */
 export function SectionTabs({ item }: { item: NavItem }) {
   const view = useView();
+  const { pathname } = useLocation();
+  const ref = useRef<HTMLElement>(null);
   const query = item.filters ? view.filterSearch() : "";
+  useLayoutEffect(() => {
+    const nav = ref.current;
+    const active = nav?.querySelector('[aria-current="page"]');
+    if (!nav || !active) return;
+    const bounds = nav.getBoundingClientRect();
+    const tab = active.getBoundingClientRect();
+    if (tab.right > bounds.right) nav.scrollLeft += tab.right - bounds.right + 12;
+    else if (tab.left < bounds.left) nav.scrollLeft -= bounds.left - tab.left + 12;
+  }, [pathname]);
   return (
-    <nav aria-label={item.label} data-load-visible className="flex shrink-0 gap-4 bg-bg px-3 shadow-[inset_0_-1px_0_var(--line)] md:gap-5 md:px-5">
+    <nav ref={ref} aria-label={item.label} data-load-visible className={cx("flex shrink-0 gap-4 bg-surface px-3 shadow-[inset_0_-1px_0_var(--line)] [scrollbar-gutter:auto] [scrollbar-width:none] md:gap-5 md:px-6", scrollArea)}>
       {item.tabs!.map((t) => (
         <NavLink
           key={t.path}
-          to={`${item.to}/${t.path}${query}`}
+          to={`${item.to}/${t.path}${t.filters === false ? "" : query}`}
           className={({ isActive }) =>
             cx(
               "inline-flex h-11 min-w-11 shrink-0 items-center justify-center border-b-2 text-sm font-medium whitespace-nowrap transition-colors md:h-9 md:min-w-0",
-              isActive ? "border-fg text-fg" : "border-transparent text-muted hover:text-fg",
+              isActive ? "border-accent text-accent" : "border-transparent text-muted hover:text-fg",
             )
           }
         >

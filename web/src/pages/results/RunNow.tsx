@@ -33,7 +33,7 @@ export const useCanRun = () => useMe().data?.scopes.includes("runs:write") ?? fa
  * one runs, then queues it and polls until it ends and refreshes every result.
  * A check already queued or running is followed instead of starting another.
  */
-export function RunNowButton({ variant = "primary" }: { variant?: "primary" | "secondary" }) {
+export function RunNowButton({ variant = "primary", label = "Check now" }: { variant?: "primary" | "secondary"; label?: string }) {
   const qc = useQueryClient();
   const toast = useToast();
   const runs = useRuns();
@@ -79,7 +79,7 @@ export function RunNowButton({ variant = "primary" }: { variant?: "primary" | "s
       )}
       <Button variant={variant} size="sm" disabled={busy} onClick={() => setAsking(true)}>
         {busy ? <Spinner className="size-3.5 border" /> : <Icon name="refresh" className="size-3.5" />}
-        Check now
+        {busy ? "Checking…" : label}
       </Button>
       <Dialog open={asking} onClose={() => setAsking(false)} title="Check now?">
         <ConfirmCheck onConfirm={() => start.mutate()} onCancel={() => setAsking(false)} pending={start.isPending} error={start.error} />

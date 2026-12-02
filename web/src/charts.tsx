@@ -45,6 +45,7 @@ export interface ChartMarker {
   /** The index into xs. */
   at: number;
   label: string;
+  onOpen?: () => void;
 }
 
 const M = { top: 10, right: 14, bottom: 24, left: 40 };
@@ -204,6 +205,19 @@ export function LineChart({
           );
         })}
       </svg>
+      {markers.filter((m) => m.onOpen).map((m) => (
+        <button
+          key={`${m.at}-${m.label}`}
+          type="button"
+          aria-label={`Open site change: ${m.label}`}
+          title={m.label}
+          className="absolute top-0 size-6 -translate-x-1/2 cursor-pointer rounded-full border border-accent bg-surface text-accent hover:bg-accent-soft"
+          style={{ left: x(m.at) }}
+          onClick={m.onOpen}
+        >
+          <span aria-hidden="true" className="mx-auto block size-2 rounded-full bg-accent" />
+        </button>
+      ))}
       {hover != null && (rows.length > 0 || here.length > 0) && (
         <div
           role="status"

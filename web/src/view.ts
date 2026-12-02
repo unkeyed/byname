@@ -28,6 +28,8 @@ const params = {
   /** The question drawer, the answer it shows, and "raw" for the answer's text over the analysis. */
   q: "",
   qa: "",
+  qbefore: "",
+  qafter: "",
   qv: "",
   /** The engine drawer's line, as engineParam writes it. */
   eng: "",
@@ -41,7 +43,14 @@ const params = {
   dir: "",
   before: "",
   after: "",
+  competitor: "",
   show: "",
+  run: "",
+  network: "",
+  since: "",
+  hidden: "",
+  page: "",
+  segment: "",
   /** The change drawer's change id. */
   chg: "",
   /** The Search page's chart span, in days or "all". */

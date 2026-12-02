@@ -21,7 +21,8 @@ export function QuestionDrawer() {
   const view = useView();
   const q = Number(view.get("q")) || 0;
   const ref = useModal(q > 0);
-  const close = () => view.set({ q: null, qa: null, qv: null });
+  const close = () => view.set({ q: null, qa: null, qv: null, qbefore: null, qafter: null });
+  const compare = view.get("qv") === "compare";
   return (
     <dialog
       ref={ref}
@@ -29,14 +30,43 @@ export function QuestionDrawer() {
       onClick={(e) => e.target === ref.current && close()}
       aria-label="Question"
       data-drawer
-      className="m-0 ml-auto h-dvh max-h-none w-full max-w-3xl border-0 border-l border-line bg-bg p-0 text-fg shadow-floating"
+      className={cx("m-0 ml-auto h-dvh max-h-none w-full border-0 border-l border-line bg-bg p-0 text-fg shadow-floating", compare ? "max-w-5xl" : "max-w-3xl")}
     >
       {q > 0 && (
         <LoadBoundary key={q} className="h-full">
-          <Body question={q} onClose={close} />
+          {compare ? <AnswerComparison onClose={close} /> : <Body question={q} onClose={close} />}
         </LoadBoundary>
       )}
     </dialog>
+  );
+}
+
+function AnswerComparison({ onClose }: { onClose: () => void }) {
+  const view = useView();
+  const labels = useLabels(useSurfaces().data);
+  const before = Number(view.get("qbefore"));
+  const after = Number(view.get("qafter"));
+  const first = useQuery({ queryKey: keys.answer(before), queryFn: () => api.answer(before), enabled: before > 0 });
+  const last = useQuery({ queryKey: keys.answer(after), queryFn: () => api.answer(after), enabled: after > 0 });
+  const answer = last.data ?? first.data;
+  return (
+    <div className="flex h-full flex-col">
+      <div className="flex items-start justify-between gap-3 border-b border-line bg-surface px-5 py-4">
+        <div>
+          <p className="text-xs font-medium text-muted">{answer ? labels.line(answer.pair) : "Check comparison"}</p>
+          <h2 className="mt-1 text-lg font-semibold">{answer?.question.text ?? "Compare answers"}</h2>
+        </div>
+        <Button variant="ghost" size="sm" onClick={onClose} aria-label="Close" icon><Icon name="x" /></Button>
+      </div>
+      <div className={cx("grid min-h-0 flex-1 content-start gap-4 p-4 md:grid-cols-2 md:p-5", scrollArea)}>
+        {[{ label: "Before", id: before, check: view.get("before"), data: first.data }, { label: "After", id: after, check: view.get("after"), data: last.data }].map(({ label, id, check, data }) => (
+          <section key={label} className="min-w-0 rounded-surface border border-line bg-surface p-4">
+            <h3 className="mb-3 border-b border-line pb-2 text-sm font-semibold">{label}{data ? ` · Check #${data.run_id}` : check ? ` · Check #${check}` : ""}{data && <span className="ml-2 font-normal text-muted">{shortDay(data.answered_at)}</span>}</h3>
+            {id > 0 ? <AnswerView id={id} /> : <p className="text-sm text-muted">No answer for this check.</p>}
+          </section>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -73,7 +103,10 @@ function Body({ question, onClose }: { question: number; onClose: () => void }) 
   const { filter } = useFilter();
   const surfaces = useSurfaces();
   const labels = useLabels(surfaces.data);
-  const history = useQuery({ queryKey: keys.history(question, filter.since), queryFn: () => api.history(question, filter.since) });
+  const qa = Number(view.get("qa")) || 0;
+  // A linked answer may come from a check or an app outside the current view.
+  const since = qa ? undefined : filter.since;
+  const history = useQuery({ queryKey: keys.history(question, since), queryFn: () => api.history(question, since) });
   const marked = useMarkedPages(question);
 
   if (history.isPending) return <Pending />;
@@ -84,11 +117,11 @@ function Body({ question, onClose }: { question: number; onClose: () => void }) 
         <Button onClick={onClose}>Close</Button>
       </div>
     );
-  const series = history.data.series.filter((s) => (!filter.surface || s.pair.surface === filter.surface) && (!filter.model || s.pair.model === filter.model));
+  const exact = qa ? history.data.series.find((s) => s.points.some((p) => p.answer_ids.includes(qa))) : undefined;
+  const series = history.data.series.filter((s) => s === exact || ((!filter.surface || s.pair.surface === filter.surface) && (!filter.model || s.pair.model === filter.model)));
   const runs = [...new Map(series.flatMap((s) => s.points.map((p) => [p.run_id, p.run_started_at] as const))).entries()].sort((a, b) => a[0] - b[0]);
-  const qa = Number(view.get("qa")) || 0;
   const raw = view.get("qv") === "raw";
-  const selSeries = series.find((s) => s.points.some((p) => p.answer_ids.includes(qa))) ?? series[0];
+  const selSeries = qa ? exact : series[0];
   const selPoint = selSeries?.points.find((p) => p.answer_ids.includes(qa)) ?? selSeries?.points[selSeries.points.length - 1];
   const selAnswer = selPoint?.answer_ids.includes(qa) ? qa : selPoint?.answer_id;
   const pick = (answer: number, patch: { qv?: string | null } = {}) => view.set({ qa: answer, ...patch });
@@ -139,6 +172,9 @@ function Body({ question, onClose }: { question: number; onClose: () => void }) 
               </option>
             ))}
           </select>
+          <select aria-label="Check" className={cx(selectClass, "max-w-full text-xs")} value={selPoint.answer_id} onChange={(e) => pick(Number(e.target.value))}>
+            {[...selSeries.points].reverse().map((p) => <option key={p.answer_id} value={p.answer_id}>Check #{p.run_id} · {shortDay(p.run_started_at)}</option>)}
+          </select>
           {selPoint.answer_ids.length > 1 && (
             <Segmented
               className="self-start sm:self-auto"
@@ -152,24 +188,10 @@ function Body({ question, onClose }: { question: number; onClose: () => void }) 
         </div>
       )}
       <div className={cx("min-h-0 flex-1 space-y-6 px-4 py-4", scrollArea)}>
-        {!selSeries || !selPoint ? (
+        {qa && !exact ? <AnswerView id={qa} /> : !selSeries || !selPoint ? (
           <p className="text-sm text-muted">No answers to this question in this range.</p>
         ) : raw ? (
-          <section>
-            <div className="mb-2 flex flex-wrap items-center gap-2">
-              <h3 className="flex-1 text-sm font-semibold">
-                {labels.line(selSeries.pair)}, check #{selPoint.run_id}
-              </h3>
-              <select aria-label="Check" className={cx(selectClass, "text-xs")} value={selPoint.answer_id} onChange={(e) => pick(Number(e.target.value))}>
-                {[...selSeries.points].reverse().map((p) => (
-                  <option key={p.answer_id} value={p.answer_id}>
-                    Check #{p.run_id}, {shortDay(p.run_started_at)}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <AnswerView id={selAnswer!} />
-          </section>
+          <AnswerView id={selAnswer!} />
         ) : (
           <>
             <Analysis series={selSeries} point={selPoint} answerID={selAnswer!} label={labels.line(selSeries.pair)} onRaw={() => view.set({ qv: "raw" })} />
@@ -400,7 +422,7 @@ const markClass = {
 };
 
 function AnswerView({ id }: { id: number }) {
-  const answer = useQuery({ queryKey: keys.answer(id), queryFn: () => api.answer(id), placeholderData: (prev) => prev });
+  const answer = useQuery({ queryKey: keys.answer(id), queryFn: () => api.answer(id) });
   const brands = useBrands();
   const settings = useSettings();
   if (answer.isPending) return <Pending />;

@@ -36,6 +36,7 @@ export const keys = {
   jobs: ["results", "jobs"] as const,
   rates: (f: ResultsFilter, by: Grouping) => ["results", "rates", f, by] as const,
   summary: (f: ResultsFilter) => ["results", "summary", f] as const,
+  share: (since?: string) => ["results", "share", since] as const,
   competitors: (f: ResultsFilter, by: Grouping) => ["results", "competitors", f, by] as const,
   questions: (run: number, f: ResultsFilter) => ["results", "questions", run, f.surface, f.model] as const,
   history: (question: number, since?: string) => ["results", "history", question, since] as const,
@@ -64,8 +65,8 @@ export const keys = {
   searchSummary: (p: string, v: string) => ["search", p, "summary", v] as const,
   searchDaily: (p: string, from: string | undefined, v: string) => ["search", p, "daily", from, v] as const,
   searchBrand: (p: string, from: string | undefined, v: string) => ["search", p, "brand", from, v] as const,
-  searchPages: (p: string, limit: number, v: string) => ["search", p, "pages", limit, v] as const,
-  searchQueries: (p: string, limit: number, nonBrand: boolean, v: string) => ["search", p, "queries", limit, nonBrand, v] as const,
+  searchPages: (p: string, limit: number, v: string, days?: number) => ["search", p, "pages", limit, v, days] as const,
+  searchQueries: (p: string, limit: number, nonBrand: boolean, v: string, days?: number) => ["search", p, "queries", limit, nonBrand, v, days] as const,
   goals: (v: string) => ["search", "goals", v] as const,
   /** Site changes, control pages, the repo and the read settings sit under this prefix. */
   changes: ["changes"] as const,
@@ -200,3 +201,10 @@ export const useAnsweredRuns = () => {
   const runs = useRuns();
   return { ...runs, data: runs.data?.filter((r) => r.calls > 0) };
 };
+
+export const useMentionHistory = (since?: string, enabled = true) =>
+  useQuery({
+    queryKey: keys.share(since),
+    queryFn: () => api.metrics.share(since!),
+    enabled: !!since && enabled,
+  });

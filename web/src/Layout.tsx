@@ -72,7 +72,7 @@ export function Layout() {
       <Toaster>
       <div className="flex h-full">
         {wide ? (
-          <aside className="flex w-14 shrink-0 flex-col border-r border-line bg-bg lg:w-52">
+          <aside className="flex w-14 shrink-0 flex-col border-r border-line bg-surface lg:w-52">
             <NavBody label={me.data.name} theme={theme} rail />
           </aside>
         ) : (
@@ -173,7 +173,7 @@ function NavBody({ label, theme: [theme, setTheme], rail, onNavigate, close }: {
               cx(
                 "flex h-11 items-center gap-2.5 rounded-surface px-2.5 md:h-8 text-sm font-medium transition-colors",
                 rail && "justify-center lg:justify-start",
-                isActive ? "bg-subtle text-fg" : "text-muted hover:bg-subtle hover:text-fg",
+                isActive ? "bg-accent-soft text-accent" : "text-muted hover:bg-subtle hover:text-fg",
               )
             }
           >

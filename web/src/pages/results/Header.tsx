@@ -1,16 +1,12 @@
-import type { ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { useSurfaces } from "../../queries";
-import { cx, PageHeader, selectClass, useLoading } from "../../ui";
+import { useEntity } from "../../routing";
+import { Button, cx, Dialog, DialogBody, Icon, PageHeader, selectClass } from "../../ui";
 import { ranges, useView } from "../../view";
 import { SectionTabs, useSection } from "../../nav";
 
 export function Segmented<T extends string>({
-  label,
-  value,
-  options,
-  onChange,
-  size = "md",
-  className,
+  label, value, options, onChange, size = "md", className,
 }: {
   label: string;
   value: T;
@@ -19,151 +15,122 @@ export function Segmented<T extends string>({
   size?: "sm" | "md";
   className?: string;
 }) {
+  const id = useId();
   return (
-    <div
-      role="radiogroup"
-      aria-label={label}
-      className={cx(
-        "flex shrink-0 rounded-control border border-line-strong bg-surface p-0.5",
-        className,
-      )}
-    >
+    <div role="radiogroup" aria-label={label} className={cx("inline-flex max-w-full flex-wrap rounded-control border border-line bg-surface p-0.5", className)}>
       {options.map((o) => (
-        <button
-          key={o.id}
-          type="button"
-          role="radio"
-          aria-checked={value === o.id}
-          onClick={() => onChange(o.id)}
-          className={cx(
-            "rounded-inner font-medium whitespace-nowrap transition-colors",
-            size === "sm"
-              ? "h-11 min-w-11 px-2 text-xs md:h-6 md:min-w-0"
-              : "h-11 min-w-11 px-2.5 text-xs md:h-7 md:min-w-0",
-            value === o.id
-              ? "bg-subtle-strong text-fg"
-              : "text-muted hover:text-fg",
-          )}
-        >
+        <label key={o.id} className={cx(
+          "relative inline-flex cursor-pointer items-center justify-center rounded-inner text-center text-xs font-medium transition-colors has-focus-visible:outline-2 has-focus-visible:outline-ring",
+          size === "sm" ? "min-h-11 min-w-11 px-2 md:min-h-7 md:min-w-0" : "min-h-11 min-w-11 px-2.5 md:min-h-8 md:min-w-0",
+          value === o.id ? "bg-accent-soft text-accent" : "text-muted hover:text-fg",
+        )}>
+          <input className="sr-only" type="radio" name={id} value={o.id} checked={value === o.id} onChange={() => onChange(o.id)} />
           {o.label}
-        </button>
+        </label>
       ))}
     </div>
   );
 }
 
-const filterSelect = cx(selectClass, "w-full text-xs md:w-48");
-
-/**
- * The header every results page shares: the title in the top bar with the
- * page's primary action, the section's tabs when the page is one, then the
- * subtitle and, on a row of their own, the filters that scope everything
- * below. Inside a section the top bar shows the section's name, and the tab
- * row says which page this is. On a phone the filters are selects in a grid,
- * so every one stays on screen. scope false hides the AI app and model
- * filters on pages they do not apply to.
- */
 export function ViewHeader({
-  title,
-  action,
-  range = true,
-  scope = true,
+  title, action, range = true, scope = true, grouping = false, context,
 }: {
   title: string;
   action?: ReactNode;
   range?: boolean;
   scope?: boolean;
+  grouping?: boolean;
+  context?: string;
 }) {
-  const view = useView();
   const section = useSection();
-  const surfaces = useSurfaces();
-  useLoading(scope && surfaces.isPending);
-  const used = surfaces.data?.filter((s) => s.pairs.length > 0) ?? [];
-  const models = [
-    ...new Set(
-      used.flatMap((s) => s.pairs.map((p) => p.model)).filter(Boolean),
-    ),
-  ].sort();
-  const modelValue =
-    view.get("model") || (view.get("by") === "model" ? "_by" : "");
-  const rangeOptions = ranges.map((r) => ({ id: r.id, label: r.label }));
+  const { current } = useEntity();
+  const label = [current?.name, section?.label, context].filter(Boolean).join(" / ");
   return (
     <>
-      <PageHeader title={section?.label ?? title}>{action}</PageHeader>
+      <PageHeader title={title} context={label}>{action}</PageHeader>
       {section?.tabs && <SectionTabs item={section} />}
-      {(range || scope) && (
-        <div className="shrink-0 border-b border-line bg-bg px-3 py-3 md:px-5">
-          <div className="grid grid-cols-2 gap-2 md:flex md:flex-wrap md:items-center">
-            {range && (
-              <>
-                <Segmented
-                  className="hidden md:flex"
-                  label="Date range"
-                  value={view.get("range")}
-                  options={rangeOptions}
-                  onChange={(v) => view.set({ range: v })}
-                />
-                <select
-                  aria-label="Date range"
-                  className={cx(filterSelect, "md:hidden")}
-                  value={view.get("range")}
-                  onChange={(e) => view.set({ range: e.target.value })}
-                >
-                  {rangeOptions.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.label}
-                    </option>
-                  ))}
-                </select>
-              </>
-            )}
-            {scope && (
-              <>
-                <select
-                  aria-label="AI app"
-                  className={filterSelect}
-                  value={view.get("surface")}
-                  onChange={(e) => view.set({ surface: e.target.value })}
-                >
-                  <option value="">All AI apps</option>
-                  {used.map((s) => (
-                    <option key={s.key} value={s.key}>
-                      {s.title}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  aria-label="Model"
-                  className={cx(filterSelect, "col-span-2")}
-                  value={modelValue}
-                  onChange={(e) => {
-                    const v = e.target.value;
-                    view.set(
-                      v === "_by"
-                        ? { by: "model", model: null }
-                        : v
-                          ? { by: "model", model: v }
-                          : { by: null, model: null },
-                    );
-                  }}
-                >
-                  <option value="">All models, by AI app</option>
-                  <option value="_by">By model</option>
-                  {models.length > 0 && (
-                    <optgroup label="One model">
-                      {models.map((m) => (
-                        <option key={m} value={m}>
-                          {m}
-                        </option>
-                      ))}
-                    </optgroup>
-                  )}
-                </select>
-              </>
-            )}
-          </div>
-        </div>
+      {(range || scope) && <Filters range={range} scope={scope} grouping={grouping} />}
+    </>
+  );
+}
+
+function Filters({ range, scope, grouping }: { range: boolean; scope: boolean; grouping: boolean }) {
+  const view = useView();
+  const surfaces = useSurfaces();
+  const [open, setOpen] = useState(false);
+  const used = surfaces.data?.filter((s) => s.pairs.length > 0) ?? [];
+  const surface = view.get("surface");
+  const model = view.get("model");
+  const selected = used.find((s) => s.key === surface);
+  const models = [...new Set((selected ? [selected] : used).flatMap((s) => s.pairs.map((p) => p.model)).filter(Boolean))].sort();
+  const rangeLabel = ranges.find((r) => r.id === view.get("range"))?.label ?? "30 days";
+  const summary = [range ? rangeLabel : undefined, scope ? selected?.title ?? (surface || "All AI apps") : undefined, scope && model ? model : undefined].filter(Boolean).join(" · ");
+  const filtered = (range && view.get("range") !== "30d") || (scope && (surface || model || (grouping && view.get("by"))));
+  const reset = () => view.set({ ...(range ? { range: null } : {}), ...(scope ? { surface: null, model: null, by: null } : {}) });
+  const fields = (
+    <>
+      {range && (
+        <label className="flex items-center justify-between gap-2 text-xs font-medium text-muted">
+          Range
+          <select aria-label="Date range" className={selectClass} value={view.get("range")} onChange={(e) => view.set({ range: e.target.value })}>
+            {ranges.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
+          </select>
+        </label>
+      )}
+      {scope && (
+        <>
+          <label className="flex items-center justify-between gap-2 text-xs font-medium text-muted">
+            AI app
+            <select aria-label="AI app" className={selectClass} value={surface} onChange={(e) => {
+              const next = used.find((s) => s.key === e.target.value);
+              view.set({ surface: e.target.value, model: model && next && !next.pairs.some((p) => p.model === model) ? null : model });
+            }}>
+              <option value="">All AI apps</option>
+              {surface && !selected && <option value={surface}>{surface}</option>}
+              {used.map((s) => <option key={s.key} value={s.key}>{s.title}</option>)}
+            </select>
+          </label>
+          {(models.length > 0 || model) && (
+            <label className="flex items-center justify-between gap-2 text-xs font-medium text-muted">
+              Model
+              <select aria-label="Model" className={cx(selectClass, "max-w-52")} value={model} onChange={(e) => view.set({ model: e.target.value })}>
+                <option value="">All models</option>
+                {model && !models.includes(model) && <option value={model}>{model}</option>}
+                {models.map((m) => <option key={m} value={m}>{m}</option>)}
+              </select>
+            </label>
+          )}
+          {grouping && !model && models.length > 0 && (
+            <label className="flex items-center justify-between gap-2 text-xs font-medium text-muted">
+              Group by
+              <select aria-label="Group by" className={selectClass} value={view.get("by")} onChange={(e) => view.set({ by: e.target.value })}>
+                <option value="">AI app</option><option value="model">Model</option>
+              </select>
+            </label>
+          )}
+        </>
       )}
     </>
+  );
+  return (
+    <div data-load-visible className="shrink-0 border-b border-line bg-surface px-3 py-2 md:px-6">
+      <div className="hidden flex-wrap items-center gap-x-4 gap-y-2 md:flex">
+        {fields}
+        {filtered && <Button size="sm" variant="ghost" onClick={reset}>Reset filters</Button>}
+      </div>
+      <div className="flex min-w-0 items-center justify-between gap-2 md:hidden">
+        <span className="truncate text-xs font-medium text-muted">{summary}</span>
+        <Button size="sm" onClick={() => setOpen(true)}><Icon name="filter" className="size-3.5" />Filters</Button>
+      </div>
+      <Dialog open={open} onClose={() => setOpen(false)} title="Filters">
+        <DialogBody>
+          <div className="space-y-3">{fields}</div>
+          <div className="mt-4 flex justify-between">
+            <Button variant="ghost" onClick={reset} disabled={!filtered}>Reset filters</Button>
+            <Button variant="primary" onClick={() => setOpen(false)}>Done</Button>
+          </div>
+        </DialogBody>
+      </Dialog>
+    </div>
   );
 }

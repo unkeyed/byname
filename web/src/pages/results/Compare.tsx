@@ -6,6 +6,7 @@ import { nextCheckDay } from "../../checks";
 import { Link } from "react-router";
 import { buttonClass, Card, CardHeader, cx, EmptyState, ErrorNote, Icon, Pending, scrollArea, selectClass, useLoading } from "../../ui";
 import { runTime, useView } from "../../view";
+import { AnalyticsActions } from "./AnalyticsActions";
 import { Segmented, ViewHeader } from "./Header";
 import { NamedOf, outcomeMark } from "./QuestionsTable";
 
@@ -74,8 +75,9 @@ export function Compare() {
   const surfaces = useSurfaces();
   const labels = useLabels(surfaces.data);
   const list = runs.data ?? [];
-  const after = Number(view.get("after")) || list[0]?.id || 0;
-  const before = Number(view.get("before")) || list.find((r) => r.id < after)?.id || 0;
+  const after = list.find((r, i) => i < list.length - 1 && r.id === Number(view.get("after")))?.id ?? list[0]?.id ?? 0;
+  const previous = list.filter((r) => r.id < after);
+  const before = previous.find((r) => r.id === Number(view.get("before")))?.id ?? previous[0]?.id ?? 0;
   const cmp = useQuery({ queryKey: keys.compare(before, after), queryFn: () => api.compare(before, after), enabled: before > 0 && after > 0 && before < after });
   const show = view.get("show") || "changed";
 
@@ -111,11 +113,12 @@ export function Compare() {
     const moves = (cmp.data?.pairs ?? []).map(climbed);
     const flipped = cmp.data != null && cmp.data.counts.gained + cmp.data.counts.lost > 0;
     const sampled = cmp.data?.pairs.some((p) => (p.before?.answer_ids.length ?? 0) > 1 || (p.after?.answer_ids.length ?? 0) > 1) ?? false;
-    const openPair = (p: PairChange) => view.set({ q: p.question_id, qa: p.after?.answer_id ?? p.before?.answer_id ?? null }, { push: true });
+    const openPair = (p: PairChange) => view.set({ q: p.question_id, qa: null, qv: "compare", qbefore: p.before?.answer_id ?? null, qafter: p.after?.answer_id ?? null, before, after }, { push: true });
     body = (
       <div className="space-y-4">
         <div className="flex flex-wrap items-center gap-2">
-          <select aria-label="Before" className={selectClass} value={before} onChange={(e) => view.set({ before: e.target.value })}>
+          <label className="flex items-center gap-2 text-sm text-muted">Before
+          <select className={selectClass} value={before} onChange={(e) => view.set({ before: e.target.value })}>
             {list
               .filter((r) => r.id < after)
               .map((r) => (
@@ -124,8 +127,10 @@ export function Compare() {
                 </option>
               ))}
           </select>
+          </label>
           <Icon name="right" className="size-4 text-faint" />
-          <select aria-label="After" className={selectClass} value={after} onChange={(e) => view.set({ after: e.target.value, before: Number(e.target.value) <= before ? null : before })}>
+          <label className="flex items-center gap-2 text-sm text-muted">After
+          <select className={selectClass} value={after} onChange={(e) => view.set({ after: e.target.value, before: Number(e.target.value) <= before ? null : before })}>
             {list
               .filter((r) => r.id > list[list.length - 1].id)
               .map((r) => (
@@ -134,14 +139,17 @@ export function Compare() {
                 </option>
               ))}
           </select>
+          </label>
+          <span className="text-xs text-muted">All AI apps and models</span>
         </div>
         {cmp.isError && <ErrorNote error={cmp.error} />}
         {cmp.isPending && <Pending />}
         {cmp.data && (
           <>
             <div className={cx("grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6", cmp.isPlaceholderData && "opacity-60")} aria-label="Counts">
-              {order.map((o) => (
-                <Card key={o} className="px-4 py-3">
+              {order.map((o) => {
+                const selectable = o === "gained" || o === "lost" || o === "moved";
+                const content = <>
                   <div className={cx("flex items-center gap-1 text-xs font-medium", outcomeMark[o].className)}>
                     {outcomeMark[o].icon && <Icon name={outcomeMark[o].icon!} className="size-3" />}
                     <span className={o === "unchanged" || o === "not_comparable" ? "text-muted" : undefined}>{o === "not_comparable" ? "Not comparable" : outcomeMark[o].label}</span>
@@ -154,8 +162,11 @@ export function Compare() {
                       {moves.filter((m) => m > 0).length} up, {moves.filter((m) => m < 0).length} down
                     </div>
                   )}
-                </Card>
-              ))}
+                </>;
+                return selectable ? (
+                  <button key={o} type="button" aria-pressed={show === o} onClick={() => view.set({ show: show === o ? null : o })} className={cx("rounded-surface border border-line bg-surface px-4 py-3 text-left hover:border-line-hover", show === o && "ring-2 ring-ring")}>{content}</button>
+                ) : <Card key={o} className="px-4 py-3">{content}</Card>;
+              })}
               <Card className="px-4 py-3">
                 <div className="text-xs font-medium text-muted">Net change</div>
                 <div className={cx("text-2xl font-semibold tabular-nums", cmp.data.net > 0 ? "text-success" : cmp.data.net < 0 ? "text-danger" : undefined)} data-count="net">
@@ -168,11 +179,14 @@ export function Compare() {
                 )}
               </Card>
             </div>
-            <p className="text-xs text-muted">
+            <details className="text-xs text-muted">
+              <summary className="cursor-pointer font-medium">How movement is calculated</summary>
+              <p className="mt-2">
               Gained: an AI app named you and did not before. Lost: the reverse. Moved: it named you both times, in a different position. Net change is gained minus lost.
               {sampled && " An AI app asked a question more than once counts as naming you when most of its answers did."}
               {flipped && ` Chance alone gives a move this large ${chance(cmp.data.move.p_value)}. A move is real when that is less than 5 times in 100.`}
-            </p>
+              </p>
+            </details>
             <Card>
               <CardHeader
                 title={
@@ -185,6 +199,10 @@ export function Compare() {
                 }
               >
                 <Segmented size="sm" label="Show" value={show} options={shows.map((s) => ({ id: s.id, label: s.label }))} onChange={(v) => view.set({ show: v })} />
+                <AnalyticsActions page="comparison" scope={`${label(before)} → ${label(after)} · All AI apps and models · ${shows.find((s) => s.id === show)?.label ?? show}`} csv={!cmp.isPlaceholderData ? {
+                  headers: ["Question", "Group", "AI app", "Model", "Outcome", "Before named", "After named", "Before position", "After position"],
+                  rows: pairs.map((p) => [p.question.text, p.question.group, labels.surfaceTitle(p.pair.surface), p.pair.model, p.outcome, p.before?.mentioned ?? null, p.after?.mentioned ?? null, p.before?.position ?? null, p.after?.position ?? null]),
+                } : undefined} />
               </CardHeader>
               {pairs.length > 0 && (
                 <p className="border-t border-line px-4 py-2 text-xs text-muted md:hidden">
