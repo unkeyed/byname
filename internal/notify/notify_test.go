@@ -16,6 +16,7 @@ import (
 	"github.com/unkeyed/byname/internal/db"
 	"github.com/unkeyed/byname/internal/notify"
 	"github.com/unkeyed/byname/internal/notify/notifytest"
+	"github.com/unkeyed/byname/internal/panel"
 	"github.com/unkeyed/byname/internal/results"
 	"github.com/unkeyed/byname/internal/secretbox"
 	"github.com/unkeyed/byname/internal/testdb"
@@ -283,34 +284,92 @@ func TestSlackGetsBlockKit(t *testing.T) {
 	ctx := context.Background()
 	e := setup(t, notify.Options{})
 	rec, srv := notifytest.NewReceiver(t)
-	e.channel(t, notify.ChannelInput{Name: "Slack", Kind: notify.SlackWebhook, Events: []notify.Kind{notify.PairPaused},
+	e.channel(t, notify.ChannelInput{Name: "Slack", Kind: notify.SlackWebhook, Events: []notify.Kind{notify.PairPaused, notify.CheckCompleted, notify.PageLinked},
 		Secrets: obj(map[string]string{"webhook_url": srv.URL + "/services/T0/B0/x"})})
-	if err := e.notify.PairPaused(ctx, 4, "claude_code", "claude-sonnet-5-5", "claude-sonnet-5-5 left Claude Code's model list on 2026-11-21 <today>"); err != nil {
-		t.Fatal(err)
+	const page = "https://www.unkey.com/blog/predictable-pricing-api-hosting?source=ai&ref=check_6"
+	const root = "https://byname.example/e/default"
+	type element struct {
+		Type  string          `json:"type"`
+		Text  string          `json:"text"`
+		URL   string          `json:"url"`
+		Style map[string]bool `json:"style"`
 	}
-	if _, err := e.notify.DeliverDue(ctx); err != nil {
-		t.Fatal(err)
-	}
-	reqs := rec.Requests()
-	if len(reqs) != 1 {
-		t.Fatalf("Slack got %d requests", len(reqs))
-	}
-	var msg struct {
-		Text   string `json:"text"`
-		Blocks []struct {
-			Type string `json:"type"`
-			Text struct {
-				Text string `json:"text"`
-			} `json:"text"`
-			Elements []struct {
-				Text string `json:"text"`
-			} `json:"elements"`
-		} `json:"blocks"`
-	}
-	if err := json.Unmarshal(reqs[0].Body, &msg); err != nil || msg.Text != "Paused claude-sonnet-5-5 on Claude Code" || len(msg.Blocks) != 2 ||
-		msg.Blocks[0].Type != "section" || !strings.Contains(msg.Blocks[0].Text.Text, "&lt;today&gt;") ||
-		len(msg.Blocks[1].Elements) != 1 || msg.Blocks[1].Elements[0].Text != "<https://byname.example/e/default/settings/ai-apps|Open AI apps settings> · <https://byname.example/e/default/notifications|Every notification>" {
-		t.Fatalf("Slack body = %s, %v", reqs[0].Body, err)
+	for i, tc := range []struct {
+		payload                      notify.Payload
+		title, content, action, path string
+		page                         string
+	}{
+		{
+			payload: notify.PairPausedPayload{Surface: "claude_code", Model: "claude_sonnet", Reason: "The model `claude_sonnet` was removed <today> & is unavailable."},
+			title:   "Paused claude_sonnet on Claude Code",
+			content: "The model `claude_sonnet` was removed <today> & is unavailable.",
+			action:  "Open AI apps settings", path: "/settings/ai-apps",
+		},
+		{
+			payload: notify.CheckCompletedPayload{RunID: 6, PreviousRunID: 5, Named: 32, Answered: 204, Gained: 7, Lost: 3, Moved: 13, Move: &panel.Move{Cells: 204, PValue: .34},
+				Band: &panel.Band{Low: .11, High: .21}, Top: []notify.QuestionChange{{Question: "Long question moved behind the details link?", Gained: 2}}},
+			title:   "No clear change in AI mentions overall (check #6)",
+			content: "AI apps mentioned you in 32 of 204 answers (16%).\nCompared with check #5 (by question, AI app, and model)\n7 new mentions · 3 lost mentions · 13 ranking changes",
+			action:  "Compare checks #5 and #6", path: "/ai/what-changed?before=5&after=6",
+		},
+		{
+			payload: notify.PageLinkedPayload{URL: page, Apps: []string{"Perplexity app"}, Answers: 1, QuestionText: "Which hosting platform handles `API_KEY` & traffic?"},
+			title:   "Perplexity app linked to your page",
+			content: page + "\nWe found the link in 1 AI answer, for the first time since you marked this page as answering “Which hosting platform handles `API_KEY` & traffic?”.",
+			action:  "View handled questions", path: "/ai/missed?tab=handled", page: page,
+		},
+	} {
+		if err := e.notify.Emit(ctx, notify.Event{Subject: "slack-example", Payload: tc.payload}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.notify.DeliverDue(ctx); err != nil {
+			t.Fatal(err)
+		}
+		reqs := rec.Requests()
+		if len(reqs) != i+1 {
+			t.Fatalf("Slack got %d requests, want %d", len(reqs), i+1)
+		}
+		var msg struct {
+			Text   string `json:"text"`
+			Mrkdwn *bool  `json:"mrkdwn"`
+			Blocks []struct {
+				Type     string `json:"type"`
+				Elements []struct {
+					Type     string    `json:"type"`
+					Elements []element `json:"elements"`
+				} `json:"elements"`
+			} `json:"blocks"`
+		}
+		body := reqs[i].Body
+		if err := json.Unmarshal(body, &msg); err != nil || msg.Mrkdwn == nil || *msg.Mrkdwn || len(msg.Blocks) != 2 {
+			t.Fatalf("Slack body = %s, %v", body, err)
+		}
+		for _, block := range msg.Blocks {
+			if block.Type != "rich_text" || len(block.Elements) != 1 || block.Elements[0].Type != "rich_text_section" {
+				t.Fatalf("want rich text blocks, got %s", body)
+			}
+		}
+		summary := msg.Blocks[0].Elements[0].Elements
+		if len(summary) < 2 || summary[0].Type != "text" || summary[0].Text != tc.title || !summary[0].Style["bold"] {
+			t.Fatalf("want a bold title, got %s", body)
+		}
+		var content strings.Builder
+		var linkedPage string
+		for _, el := range summary[1:] {
+			content.WriteString(el.Text)
+			if el.Type == "link" {
+				linkedPage = el.URL
+				content.WriteString(el.URL)
+			}
+		}
+		if content.String() != "\n"+tc.content || linkedPage != tc.page || !strings.HasPrefix(msg.Text, tc.title+"\n"+tc.content+"\n\n") {
+			t.Fatalf("Slack summary = %q, want %q; linked page = %q, want %q; fallback = %q", content.String(), "\n"+tc.content, linkedPage, tc.page, msg.Text)
+		}
+		footer := msg.Blocks[1].Elements[0].Elements
+		if len(footer) != 3 || footer[0].Type != "link" || footer[0].Text != tc.action || footer[0].URL != root+tc.path ||
+			footer[2].Type != "link" || footer[2].Text != "View all notifications" || footer[2].URL != root+"/notifications" {
+			t.Fatalf("unexpected Slack links: %s", body)
+		}
 	}
 }
 

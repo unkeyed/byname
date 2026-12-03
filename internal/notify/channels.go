@@ -116,6 +116,7 @@ type envelope struct {
 	ID      string
 	Kind    Kind
 	Message Message
+	event   Payload
 	// URL is the page the message links to, All the notifications page and
 	// Settings the page that chooses where they go.
 	URL       string
@@ -312,31 +313,6 @@ func (c *slackChannel) validate() error {
 	var err error
 	c.Secrets.WebhookURL, err = webURL("webhook_url", c.Secrets.WebhookURL)
 	return err
-}
-
-// slackEscape escapes the three characters Slack's mrkdwn reserves.
-var slackEscape = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;")
-
-func (c *slackChannel) send(ctx context.Context, s *Service, e envelope) error {
-	lines := make([]string, len(e.Message.Lines))
-	for i, l := range e.Message.Lines {
-		lines[i] = slackEscape.Replace(l)
-	}
-	text := "*" + slackEscape.Replace(e.Message.Title) + "*"
-	if len(lines) > 0 {
-		text += "\n" + strings.Join(lines, "\n")
-	}
-	body, err := json.Marshal(map[string]any{
-		"text": e.Message.Title,
-		"blocks": []any{
-			map[string]any{"type": "section", "text": map[string]string{"type": "mrkdwn", "text": text}},
-			map[string]any{"type": "context", "elements": []any{map[string]string{"type": "mrkdwn", "text": "<" + e.URL + "|" + slackEscape.Replace(e.Message.Action) + "> · <" + e.All + "|Every notification>"}}},
-		},
-	})
-	if err != nil {
-		return err
-	}
-	return s.post(ctx, c.Secrets.WebhookURL, body, nil)
 }
 
 type webhookChannel struct {

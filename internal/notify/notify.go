@@ -340,7 +340,7 @@ func (s *Service) envelope(ctx context.Context, id string, p Payload, channel st
 	// send through one API key.
 	id = db.KeyScope(s.db) + id
 	link := func(path string) string { return s.public.Scheme + "://" + s.public.Host + "/e/" + w.Slug + path }
-	return envelope{ID: id, Kind: p.Kind(), Message: m, URL: link(m.Path), All: link(NotificationsPath), Settings: link(SettingsPath), Channel: channel, CreatedAt: created}, nil
+	return envelope{ID: id, Kind: p.Kind(), Message: m, event: p, URL: link(m.Path), All: link(NotificationsPath), Settings: link(SettingsPath), Channel: channel, CreatedAt: created}, nil
 }
 
 // Alert is one event as the app shows it.
