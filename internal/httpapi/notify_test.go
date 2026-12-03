@@ -145,7 +145,14 @@ func TestACheckNotifiesEveryChannelWithTheComparison(t *testing.T) {
 		t.Fatalf("Resend got %+v, want one email titled %q", emails, title)
 	}
 	slack := r.slack.Requests()
-	if len(slack) != 1 || !bytes.Contains(slack[0].Body, []byte(title)) || !bytes.Contains(slack[0].Body, []byte(since)) {
+	var slackMessage struct {
+		Text string `json:"text"`
+	}
+	if len(slack) != 1 || json.Unmarshal(slack[0].Body, &slackMessage) != nil ||
+		!strings.Contains(slackMessage.Text, fmt.Sprintf("\n%d new mention", gained)) ||
+		!strings.Contains(slackMessage.Text, fmt.Sprintf(" · %d lost mention", lost)) ||
+		!strings.Contains(slackMessage.Text, fmt.Sprintf(" · %d ranking change", cmp.Counts["moved"])) ||
+		!strings.Contains(slackMessage.Text, fmt.Sprintf("%s/e/northwind/ai/what-changed?before=%d&after=%d", testOrigin, first, second)) {
 		t.Fatalf("Slack got %d requests: %s", len(slack), firstBody(slack))
 	}
 	hooks := r.webhook.Requests()
