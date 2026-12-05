@@ -7,7 +7,7 @@ import { LineChart, LineKey, Sparkline, type ChartLine } from "../../charts";
 import { nextCheckDay, nextCheckPhrase } from "../../checks";
 import { useToast } from "../../components/Toaster";
 import { money } from "../../money";
-import { fidelityInfo, lineKey, palette, pct, shortDay, useLabels } from "../../lines";
+import { andList, fidelityInfo, lineKey, normalRange, normalRangeMin, palette, pct, rangeLabel, shortDay, useLabels, type NormalBand } from "../../lines";
 import { isOpen, keys, useChanges, useCosts, useLeftOut, useMe, useMentionHistory, useOtherBrands, useQuestions, useRuns, useSearchProviders, useSettings, useSocialSettings, useSurfaces } from "../../queries";
 import { useEntity } from "../../routing";
 import { Button, buttonClass, Card, CardHeader, cx, EmptyState, ErrorNote, Icon, Pending, scrollArea, ScrollX, useLoading, type IconName } from "../../ui";
@@ -82,21 +82,6 @@ export function ThisWeek() {
     </>
   );
 }
-
-/** At least this many earlier checks make a normal range, and at most this many count. */
-const rangeMin = 3;
-const rangeMax = 5;
-
-type Band = { low: number; high: number; checks: number };
-
-/** The spread of a metric over the checks before the latest, when there are enough of them to call it normal. */
-function normalRange(earlier: (number | null)[]): Band | null {
-  const xs = earlier.filter((v): v is number => v != null).slice(-rangeMax);
-  if (xs.length < rangeMin) return null;
-  return { low: Math.min(...xs), high: Math.max(...xs), checks: xs.length };
-}
-
-const range = (b: Band) => (Math.round(b.low * 100) === Math.round(b.high * 100) ? pct(b.low) : `${Math.round(b.low * 100)} to ${pct(b.high)}`);
 
 /** Everything This week reads, loaded together so the page appears in one piece. */
 type WeekData = {
@@ -280,24 +265,24 @@ function Score({ label, hint, value, detail, history, confidence }: { label: str
     const moved = Math.round((value - prev) * 100);
     verdict = (
       <span className="text-muted">
-        {moved === 0 ? "Same as the last check" : `${Math.abs(moved)} points ${moved > 0 ? "up" : "down"} on the last check`}. A normal range shows after {rangeMin + 1} checks.
+        {moved === 0 ? "Same as the last check" : `${Math.abs(moved)} points ${moved > 0 ? "up" : "down"} on the last check`}. A normal range shows after {normalRangeMin + 1} checks.
       </span>
     );
   } else if (value < band.low)
     verdict = (
       <span className="inline-flex items-center gap-1 font-medium text-danger">
         <Icon name="down" className="size-3" />
-        Below your normal range of {range(band)}
+        Below your normal range of {rangeLabel(band)}
       </span>
     );
   else if (value > band.high)
     verdict = (
       <span className="inline-flex items-center gap-1 font-medium text-success">
         <Icon name="up" className="size-3" />
-        Above your normal range of {range(band)}
+        Above your normal range of {rangeLabel(band)}
       </span>
     );
-  else verdict = <span className="text-muted">Normal: inside your range of {range(band)}</span>;
+  else verdict = <span className="text-muted">Normal: inside your range of {rangeLabel(band)}</span>;
   return (
     <div className="flex flex-col gap-1 rounded-surface border border-line bg-surface px-4 py-3 shadow-raised">
       <div className="flex items-start justify-between gap-2">
@@ -317,7 +302,7 @@ function Score({ label, hint, value, detail, history, confidence }: { label: str
 }
 
 /** 0 to 100% with the normal range shaded and the latest value marked. */
-function RangeBar({ value, band }: { value: number | null; band: Band | null }) {
+function RangeBar({ value, band }: { value: number | null; band: NormalBand | null }) {
   return (
     <div className="relative my-1 h-1.5 rounded-full bg-subtle" aria-hidden="true">
       {band && <div className="absolute inset-y-0 rounded-full bg-subtle-strong" style={{ left: `${band.low * 100}%`, width: `${Math.max((band.high - band.low) * 100, 1)}%` }} />}
@@ -333,7 +318,6 @@ type Item = { key: string; icon: IconName; text: string; to: string; action: str
 type NextAction = Item & { revision?: string };
 
 const quote = (s: string) => `“${s.length > 70 ? `${s.slice(0, 68).trimEnd()}…` : s}”`;
-const names = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 
 /** Each rule turns data into to-dos, or none when there is nothing behind it. Order is the order shown. */
 const todoRules: ((d: WeekData) => NextAction[])[] = [
@@ -345,7 +329,7 @@ const todoRules: ((d: WeekData) => NextAction[])[] = [
       return {
         key: `never-${g.question.id}`,
         icon: "alert",
-        text: `No AI app ${samplesNamedYou ? "consistently " : ""}named you for ${quote(g.question.text)}.${g.named_on_miss.length ? ` They named ${names(g.named_on_miss.slice(0, 3))}.` : ""}`,
+        text: `No AI app ${samplesNamedYou ? "consistently " : ""}named you for ${quote(g.question.text)}.${g.named_on_miss.length ? ` They named ${andList(g.named_on_miss.slice(0, 3))}.` : ""}`,
         to: `/?q=${g.question.id}${answer ? `&qa=${answer}&qv=raw` : ""}`,
         action: answer ? "Read a missed answer" : "View question",
       };

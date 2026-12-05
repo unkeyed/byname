@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import type { Alert, EventKindName, EventPayloads, GoalMetric, Move, Run, SocialDigestPayload, SocialNetwork, Surface } from "../../api";
-import { andList, chance, changeLine, pct } from "../../lines";
+import { andList, chance, changeLine, normalRange, pct, rangeLabel } from "../../lines";
 import { cx, Icon, RelativeTime, type IconName } from "../../ui";
 import { formatCount, NetworkMark, networks } from "../social/model";
 
@@ -34,7 +34,12 @@ const cards: Cards = {
     if (p.answered === 0)
       return { icon: "sparkles", tone: "neutral", about, title: "The check finished with no answers that count in scores", lines: [], action: "Open This week" };
     const lines: ReactNode[] = [];
-    const band = normalRange(p.run_id, ctx.runs);
+    const band = normalRange(
+      ctx.runs
+        .filter((r) => r.id < p.run_id && r.scored > 0)
+        .sort((a, b) => a.id - b.id)
+        .map((r) => r.mentioned / r.scored),
+    );
     const rate = p.named / p.answered;
     if (band) lines.push(`${rate < band.low ? "Below" : rate > band.high ? "Above" : "Inside"} your normal range of ${rangeLabel(band)} over the ${band.checks} checks before.`);
     const move = p.move;
@@ -253,25 +258,6 @@ function engagement(network: SocialNetwork, n: number): string {
   const [one, many] = engagementNouns[network] ?? ["like, reply or repost", "likes, replies and reposts"];
   return `${formatCount(n)} ${n === 1 ? one : many}`;
 }
-
-/** At least this many earlier checks make a normal range, and at most this many count, as on This week. */
-const rangeMin = 3;
-const rangeMax = 5;
-
-type Band = { low: number; high: number; checks: number };
-
-/** The spread of "named you" over the checks before this one, from the checks list. */
-function normalRange(runID: number, runs: Run[]): Band | null {
-  const xs = runs
-    .filter((r) => r.id < runID && r.scored > 0)
-    .sort((a, b) => b.id - a.id)
-    .slice(0, rangeMax)
-    .map((r) => r.mentioned / r.scored);
-  if (xs.length < rangeMin) return null;
-  return { low: Math.min(...xs), high: Math.max(...xs), checks: xs.length };
-}
-
-const rangeLabel = (b: Band) => (Math.round(b.low * 100) === Math.round(b.high * 100) ? pct(b.low) : `${Math.round(b.low * 100)} to ${pct(b.high)}`);
 
 /** Whether the flips add up to a real move, as the notification's email says it. */
 function verdict(m: Move): string {
