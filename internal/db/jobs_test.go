@@ -72,3 +72,53 @@ func TestJobCheckCoversEveryJob(t *testing.T) {
 		}
 	}
 }
+
+var (
+	openAPIJobEnum = regexp.MustCompile(`(?s)\n    Job:\n.*?\n        job:\n          type: string\n          enum: \[([^\]]+)\]`)
+	webJobKindDecl = regexp.MustCompile(`(?s)export type JobKind =([^;]+);`)
+	quotedIdent    = regexp.MustCompile(`"([a-z_]+)"`)
+)
+
+// TestJobsMatchOpenAPIAndWeb fails when the jobs written to job_run disagree
+// with Job.job in internal/httpapi/openapi.yaml or JobKind in web/src/api.ts
+// (which CheckHistory.tsx types its label map with, so tsc refuses a missing
+// UI label).
+func TestJobsMatchOpenAPIAndWeb(t *testing.T) {
+	want := jobsWritten(t)
+
+	spec, err := os.ReadFile(filepath.Join("..", "httpapi", "openapi.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := openAPIJobEnum.FindSubmatch(spec)
+	if m == nil {
+		t.Fatal("Job.properties.job.enum not found in internal/httpapi/openapi.yaml")
+	}
+	var specJobs []string
+	for part := range strings.SplitSeq(string(m[1]), ",") {
+		if s := strings.TrimSpace(part); s != "" {
+			specJobs = append(specJobs, s)
+		}
+	}
+	slices.Sort(specJobs)
+	if !slices.Equal(specJobs, want) {
+		t.Errorf("internal/httpapi/openapi.yaml Job.job enum = %v, want %v (every job written to job_run)", specJobs, want)
+	}
+
+	apiTS, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "api.ts"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wm := webJobKindDecl.FindSubmatch(apiTS)
+	if wm == nil {
+		t.Fatal("export type JobKind not found in web/src/api.ts")
+	}
+	var webJobs []string
+	for _, q := range quotedIdent.FindAllSubmatch(wm[1], -1) {
+		webJobs = append(webJobs, string(q[1]))
+	}
+	slices.Sort(webJobs)
+	if !slices.Equal(webJobs, want) {
+		t.Errorf("web/src/api.ts JobKind = %v, want %v (update JobKind and web/src/pages/settings/CheckHistory.tsx jobNames)", webJobs, want)
+	}
+}

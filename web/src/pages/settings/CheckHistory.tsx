@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { api, type Job, type Run, type RunStatus, type SearchStatus } from "../../api";
+import { api, type Job, type JobKind, type Run, type RunStatus, type SearchStatus } from "../../api";
 import { pct } from "../../lines";
 import { money } from "../../money";
 import { keys, useRuns, useSearchProviders, useSurfaces } from "../../queries";
@@ -19,7 +19,7 @@ function duration(r: Run): string {
 const triggers: Record<string, string> = { run_now: "Check now", scheduled: "Scheduled" };
 const triggerLabel = (t: string) => triggers[t] ?? t.charAt(0).toUpperCase() + t.slice(1).replaceAll("_", " ");
 
-const jobNames: Record<string, string> = {
+const jobNames: Record<JobKind, string> = {
   ai_check: "AI check",
   model_refresh: "Model list refresh",
   source_fetch: "Reading linked pages",
