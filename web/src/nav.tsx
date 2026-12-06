@@ -37,6 +37,7 @@ export const nav: NavItem[] = [
     tabs: [
       { path: "traffic", label: "Traffic" },
       { path: "site-changes", label: "Site changes" },
+      { path: "ai-crawlers", label: "AI crawlers" },
     ],
   },
   { to: "/social", label: "Social", icon: "message" },

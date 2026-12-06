@@ -12,6 +12,7 @@ import { Missed, SourcesPage } from "./pages/results/Missed";
 import { Compare } from "./pages/results/Compare";
 import { Notifications } from "./pages/notifications/Notifications";
 import { Search } from "./pages/search/Search";
+import { AiCrawlers } from "./pages/crawlers/Crawlers";
 import { Changes } from "./pages/changes/Changes";
 import { Social } from "./pages/social/Social";
 import { Settings, settingsRoutes } from "./pages/settings/Settings";
@@ -69,6 +70,7 @@ const entityRoutes: RouteObject[] = [
           { index: true, element: <FirstTab item={section("/search")} /> },
           { path: "traffic", element: <Search /> },
           { path: "site-changes", element: <Changes /> },
+          { path: "ai-crawlers", element: <AiCrawlers /> },
         ],
       },
       { path: "social", element: <Social /> },
