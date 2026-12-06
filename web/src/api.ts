@@ -589,9 +589,22 @@ export interface Run {
   endpoints: EndpointStats[];
 }
 
+export type JobKind =
+  | "ai_check"
+  | "brand_logos"
+  | "mcp_review"
+  | "model_refresh"
+  | "other_brands"
+  | "recrawl_watch"
+  | "search_sync"
+  | "site_changes"
+  | "social_fetch"
+  | "source_fetch"
+  | "verdicts";
+
 export interface Job {
   id: number;
-  job: string;
+  job: JobKind;
   /** The search engine a search_sync synced, such as bing; empty for other jobs. */
   provider: string;
   trigger: string;
