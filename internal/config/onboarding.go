@@ -100,7 +100,7 @@ func (s *Service) onboarding(ctx context.Context, q querier) (Onboarding, error)
 	}
 	now := s.now()
 	out.FirstScheduledCheck = upcoming(NextCheck(now, cur.LastCheckAt, cur.Schedule()), now, cur.Schedule())
-	missing, err := s.readiness(ctx)
+	missing, err := s.readiness(ctx, q)
 	if err != nil {
 		return out, err
 	}

@@ -1,6 +1,7 @@
 package config_test
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"math"
@@ -345,5 +346,27 @@ func TestFinishingSetsADefaultMonthlyCap(t *testing.T) {
 	}
 	if s, _ := other.Settings(ctx); *s.SpendCapMonthUSD != 50 {
 		t.Fatalf("monthly cap = %v, want the $50 already set kept", *s.SpendCapMonthUSD)
+	}
+}
+
+func TestFinishingOnboardingNeedsOneConnectionAtATime(t *testing.T) {
+	now := time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC)
+	svc, treg, pool := newServiceDB(t, now)
+	configure(t, svc)
+	testAll(t, svc)
+
+	cfg := pool.Config().Copy()
+	cfg.MaxConns = 1
+	one, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(one.Close)
+	narrow := config.New(one, config.Options{Secrets: secretbox.ForTest(), TregBaseURL: treg.URL, Now: func() time.Time { return now }})
+	bounded, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	st, err := narrow.FinishOnboarding(bounded, 0)
+	if err != nil || st.FinishedAt == nil {
+		t.Fatalf("FinishOnboarding on one connection = %+v, %v; want finished within 10s", st, err)
 	}
 }

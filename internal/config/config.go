@@ -69,7 +69,7 @@ func New(db db.Pool, o Options) *Service {
 // Ready says what is missing before a check can run: everything
 // readiness lists, and a finished onboarding. It returns nil when nothing is.
 func (s *Service) Ready(ctx context.Context) error {
-	missing, err := s.readiness(ctx)
+	missing, err := s.readiness(ctx, s.db)
 	if err != nil {
 		return err
 	}
@@ -91,9 +91,9 @@ func (s *Service) Ready(ctx context.Context) error {
 // an enabled surface uses the Treg route. Other routes cannot lack their
 // key: a surface cannot move to a route whose key is unset, and a key in
 // use cannot be deleted.
-func (s *Service) readiness(ctx context.Context) ([]string, error) {
+func (s *Service) readiness(ctx context.Context, q querier) ([]string, error) {
 	var brand, questions, pairs, token bool
-	err := s.db.QueryRow(ctx, `SELECT
+	err := q.QueryRow(ctx, `SELECT
 		EXISTS (SELECT 1 FROM brand WHERE kind = 'self'),
 		EXISTS (SELECT 1 FROM question_set),
 		EXISTS (SELECT 1 FROM surface_model m JOIN surface s ON s.key = m.surface_key
