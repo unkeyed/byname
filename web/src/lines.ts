@@ -75,3 +75,19 @@ export function changeLine(previousRunID: number, gained: number, lost: number, 
   if (parts.length === 0) return `No AI app started or stopped naming you on a question since check #${previousRunID}.`;
   return `Since check #${previousRunID}, ${andList(parts)}.`;
 }
+
+/** At least this many earlier checks make a normal range, and at most this many count. */
+export const normalRangeMin = 3;
+const normalRangeMax = 5;
+
+export type NormalBand = { low: number; high: number; checks: number };
+
+/** The spread of a metric over the most recent earlier checks (oldest first), when enough exist to call it normal. */
+export function normalRange(earlier: (number | null)[]): NormalBand | null {
+  const xs = earlier.filter((v): v is number => v != null).slice(-normalRangeMax);
+  if (xs.length < normalRangeMin) return null;
+  return { low: Math.min(...xs), high: Math.max(...xs), checks: xs.length };
+}
+
+export const rangeLabel = (b: NormalBand) =>
+  Math.round(b.low * 100) === Math.round(b.high * 100) ? pct(b.low) : `${Math.round(b.low * 100)} to ${pct(b.high)}`;
