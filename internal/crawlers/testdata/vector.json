@@ -1,0 +1,2 @@
+[{"file":"/var/log/nginx/access.log","host":"web-1","message":"2600:1f28:365:80b0::1 - - [06/Dec/2026:10:20:00 +0000] \"GET /changelog HTTP/2.0\" 200 812 \"-\" \"CCBot/2.0 (https://commoncrawl.org/faq/)\"","source_type":"file","timestamp":"2026-12-06T10:20:01.452332Z"},
+{"file":"/var/log/nginx/access.log","host":"web-1","message":"203.0.113.5 - - [06/Dec/2026:10:20:02 +0000] \"GET /changelog HTTP/2.0\" 200 812 \"-\" \"Mozilla/5.0 (X11; Linux x86_64) Chrome/131.0\"","source_type":"file","timestamp":"2026-12-06T10:20:03.000000Z"}]
