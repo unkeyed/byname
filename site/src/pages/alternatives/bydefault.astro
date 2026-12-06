@@ -1,0 +1,138 @@
+---
+import Page from "../../layouts/Page.astro";
+import Related from "../../components/Related.astro";
+import Sources from "../../components/Sources.astro";
+import { guide } from "../../lib/reading";
+import { faqNode, graph, webPageNode } from "../../lib/seo";
+import { origin } from "../../lib/site";
+
+// TODO(person): Peec AI and Semrush facts here come from the pages read on
+// November 26, 2026 (see /alternatives/peec-ai and /alternatives/semrush).
+// Re-read peec.ai/pricing and the Semrush knowledge base before you publish.
+// TODO(person): Semrush's knowledge base names ChatGPT and Google AI Mode as
+// examples but not the full list of AI apps the toolkit tracks. Add it if
+// Semrush publishes one.
+
+const page = guide("/alternatives/bydefault");
+const updated = "2026-12-06";
+const faqs = [
+  {
+    q: "What are the best ByDefault.so alternatives?",
+    a: "The main ByDefault.so alternatives are Byname, Peec AI, Semrush's AI Visibility Toolkit and Notra. Byname is the free, open source one you run yourself, and it asks 12 AI apps, including the ChatGPT app, Google AI Mode and Claude Code, whether they name your brand. ByDefault, Peec AI, Semrush and Notra are hosted subscriptions whose paid plans start between $95 and $100 a month.",
+  },
+  {
+    q: "Is there a free or open source alternative to ByDefault?",
+    a: "Yes. Byname is MIT licensed and free to run. You pay your own AI provider calls and your host. A Byname check of 390 answers on November 26, 2026 cost $2.96. Notra also has a Free plan, which its pricing page describes as a free AI visibility scan with a company email. ByDefault has no free plan.",
+  },
+  {
+    q: "Which ByDefault alternative writes articles for you?",
+    a: "Notra. Its pricing page lists 10 long-form posts a month on Starter, 25 on Growth and 50 on Scale. Byname does not write or publish pages. For each question an AI app answered without naming you, it gives a brief your coding agent can turn into a page.",
+  },
+  {
+    q: "Which ByDefault alternative tracks Claude Code and Codex?",
+    a: "Byname asks Claude Code, Gemini CLI and Codex CLI. They are asked through an API call with the same model and web search on, and labeled \"Same model, not the full tool\". ByDefault itself offers Claude Code, Codex, Cursor and OpenCode in its list of 8 assistants, of which each project tracks 4.",
+  },
+  {
+    q: "Does Byname log AI crawler visits like ByDefault?",
+    a: "No. Byname does not read your server logs. ByDefault and Notra both log AI crawler visits. Byname reads Google Search Console and Bing Webmaster Tools instead, and searches seven social networks for posts that name you.",
+  },
+];
+const jsonLd = graph(
+  webPageNode({ title: page.title, description: page.description, url: origin + page.path, date: updated }),
+  faqNode(faqs),
+);
+---
+<Page title={page.title} description={page.description} path={page.path} kicker="Alternatives" kickerHref="/alternatives" section="alternatives" jsonLd={jsonLd}>
+  <h1>ByDefault.so alternatives</h1>
+  <p class="byline">Updated <time datetime={updated}>December 6, 2026</time></p>
+  <p>{faqs[0].a}</p>
+  <p>Pick by how you want to work. Pick ByDefault or Notra for a hosted tool that also writes the articles. Pick Peec AI for hosted tracking for a marketing team. Pick Semrush if you already work in Semrush. Pick Byname if you want the tracker on your own server, on your own keys, with no subscription. This page is a description, not a ranking.</p>
+
+  <h2>What ByDefault.so is</h2>
+  <p>ByDefault's site says it helps you "get recommended by ChatGPT and Claude". It does three things:</p>
+  <ul>
+    <li><strong>Tracking.</strong> Each project tracks 4 assistants, chosen from ChatGPT, Claude, Codex, Claude Code, OpenCode, Cursor, Google AI Overviews and Gemini. Every prompt runs again every day.</li>
+    <li><strong>AI crawler analytics.</strong> It logs ChatGPT, Claude and Perplexity visits to your site, from Vercel, Cloudflare or any server.</li>
+    <li><strong>A content agent.</strong> It researches what ChatGPT and Claude cite, checks facts on the live web, and writes articles. It can commit them to your repo or open a pull request.</li>
+  </ul>
+  <p>On December 6, 2026, bydefault.so/pricing listed three plans. Starter is $99 a month (1 project, 50 tracked prompts, 2 articles, 6,000 AI answers). Growth is $249 a month (2 projects, 150 prompts, 10 articles, 18,000 answers). Scale is $599 a month (5 projects, 350 prompts, 20 articles, 42,000 answers). Billed yearly, the same plans are $990, $2,490 and $5,990 a year. There is no free plan. Every plan lists unlimited team seats, AI crawler analytics and MCP access. ByDefault's MCP server is included in every paid plan.</p>
+
+  <h2>ByDefault.so alternatives software, compared</h2>
+  <p>When Byname asked 10 AI apps "ByDefault.so alternatives" on December 6, 2026, the brands they named most often were ByDefault, Peec AI, Semrush AI Visibility and Notra. Prices are the entry paid plan. "Not on the pages read" means the product's public pages did not say, not that the feature is missing.</p>
+  <table>
+    <thead>
+      <tr><th></th><th>Byname</th><th>ByDefault</th><th>Peec AI</th><th>Semrush AI Visibility</th><th>Notra</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>What it is</td><td>Open source tracker you run</td><td>Hosted tracking, crawler logs and content agent</td><td>Hosted AI search analytics</td><td>Toolkit inside Semrush</td><td>Hosted GEO tool with a writer</td></tr>
+      <tr><td>Entry price</td><td>Free software. You pay AI provider calls and hosting</td><td>$99 a month, or $990 a year. No free plan</td><td>$95 a month</td><td>$99 a month</td><td>Free scan. Paid from $100 a month</td></tr>
+      <tr><td>Entry limit</td><td>No prompt cap. A spend cap per check, $5 by default</td><td>50 prompts, 6,000 answers</td><td>50 prompts</td><td>25 prompts</td><td>No prompt cap, 6,000 answers</td></tr>
+      <tr><td>AI apps</td><td>12, of which 7 are read from the real app</td><td>Any 4 of 8</td><td>3 models a plan, from 8 listed</td><td>Names ChatGPT and Google AI Mode</td><td>10</td></tr>
+      <tr><td>Coding agents</td><td>Claude Code, Gemini CLI, Codex CLI</td><td>Claude Code, Codex, Cursor, OpenCode</td><td>Not on the pages read</td><td>Not on the pages read</td><td>Not in its list of 10</td></tr>
+      <tr><td>How often</td><td>Every 1 to 30 days, 3 by default</td><td>Daily</td><td>Daily</td><td>Daily for tracked prompts</td><td>Daily to monthly</td></tr>
+      <tr><td>Writes articles</td><td>No. Writes a brief for your coding agent</td><td>2 to 20 a month</td><td>Not on the pages read</td><td>Not on the pages read</td><td>10 to 50 a month</td></tr>
+      <tr><td>AI crawler logs</td><td>No</td><td>Yes</td><td>Not on the pages read</td><td>Site Audit flags crawler blocks</td><td>Yes</td></tr>
+      <tr><td>Search data</td><td>Google Search Console, Bing Webmaster Tools</td><td>Not on the pages read</td><td>Google Analytics integration</td><td>In Semrush's SEO Toolkit, sold apart</td><td>Search Console data</td></tr>
+      <tr><td>MCP server</td><td>Yes, one per brand</td><td>Yes, every paid plan</td><td>Yes, every plan</td><td>Not on the pages read</td><td>Yes</td></tr>
+      <tr><td>Seats</td><td>No seat price</td><td>Unlimited</td><td>Unlimited</td><td>$99 per extra user on a corporate account</td><td>Not on the pages read</td></tr>
+      <tr><td>Where it runs</td><td>Your server or Unkey. MIT licensed</td><td>Hosted</td><td>Hosted</td><td>Hosted</td><td>Hosted</td></tr>
+    </tbody>
+  </table>
+  <p>The prices are not comparable one for one. A subscription buys a fixed number of prompts and answers. A Byname check is billed per answer by your AI provider. One check on November 26, 2026 asked 13 questions in 10 AI app lines, 3 times each. It returned 390 answers and cost $2.96. The estimate for a check of that size every 3 days is $44.12 a month. See <a href="/cost">what Byname costs</a>.</p>
+
+  <h2>ByDefault.so alternatives as a website service</h2>
+  <p>If you want a service that someone else runs, the hosted alternatives are Peec AI, Semrush's AI Visibility Toolkit and Notra. You sign up, add prompts, and pay a monthly plan.</p>
+  <p>Byname is not a hosted service. You run one container and a Postgres database, on your own machine, on <a href="/docs/deploy-unkey">Unkey</a>, or on any host that runs containers. Byname sells no seats and no hosted plan. One Treg token runs every AI app, or you bring your own provider keys and gateways.</p>
+
+  <h2>ByDefault.so alternatives to ByDefault software, one by one</h2>
+
+  <h3>Byname</h3>
+  <p>Byname is an open source AI visibility tracker (AEO / GEO), MIT licensed and provided by Unkey. It asks your buyers' questions in 12 AI apps and keeps every answer with its cost, the brands named, their position, and every link.</p>
+  <ul>
+    <li><strong>AI apps.</strong> Seven are read from the app a person uses: the ChatGPT app, the Gemini app, Google AI Mode, Google AI Overview, Microsoft Copilot, Bing AI Mode and Brave AI answers. Claude Code, Gemini CLI and Codex CLI are labeled "Same model, not the full tool". The Claude app and the Perplexity app are labeled stand-ins. Labels are charted apart, never averaged.</li>
+    <li><strong>Missed questions.</strong> Byname lists each question an AI app answered without naming you, the brands named instead, what the app searched for, and the pages it linked. <strong>Prompt for your agent</strong> turns that into a brief for the coding agent that works on your site.</li>
+    <li><strong>Handled questions.</strong> Once your page is live, mark the question as handled. Byname counts every later answer that links to the page, and shows whether the question starts naming you.</li>
+    <li><strong>Search and social.</strong> Google Search Console and Bing Webmaster Tools sit on the same timeline. Byname can also search X, Reddit, Hacker News, LinkedIn, YouTube, Threads and Bluesky for posts that name you.</li>
+    <li><strong>Several brands, one install.</strong> Each brand has its own questions, results and MCP server.</li>
+  </ul>
+  <p><strong>Fits</strong> a team that wants the data on its own server and its own keys, and is fine writing the pages itself or with its coding agent. <strong>Does not fit</strong> a team that wants a hosted login, AI crawler logs, or articles written for it.</p>
+
+  <h3>ByDefault</h3>
+  <p><strong>Stay with ByDefault</strong> if you want tracking, AI crawler logs and an article writer in one hosted plan, and you need coding agents such as Cursor and OpenCode in the list. Its limit is 4 assistants per project, and 50 to 350 prompts depending on the plan.</p>
+
+  <h3>Peec AI</h3>
+  <p>Peec AI is AI search analytics for marketing teams. It tracks visibility, position and sentiment, and separates a brand mention from a source citation. On November 26, 2026 its plans were Starter at $95 a month (50 prompts, 3 models, 1 project), Pro at $245 (150 prompts, 2 projects) and Advanced at $495 (350 prompts, 5 projects). Every plan has unlimited users and an MCP server. <strong>Fits</strong> a marketing team or agency that wants hosted, daily tracking. See <a href="/alternatives/peec-ai">Byname and Peec AI</a>.</p>
+
+  <h3>Semrush AI Visibility</h3>
+  <p>Semrush's AI Visibility Toolkit is $99 a month, with no free trial. That includes 1 project, 25 tracked prompts, prompt research and an AI search check in Site Audit for up to 100 pages. Fifty more prompts are $60 a month, and another user is $99. <strong>Fits</strong> an SEO team that already works in Semrush and wants AI visibility next to it. See <a href="/alternatives/semrush">Byname and Semrush AI Visibility</a>.</p>
+
+  <h3>Notra</h3>
+  <p>Notra describes itself as a GEO tool that asks ChatGPT, Claude and Gemini the questions your buyers ask. Its pricing page lists 10 engines on every plan: ChatGPT, Gemini, Microsoft Copilot, Google AI Overviews, Google AI Mode, Claude, Grok, Kimi, GLM and DeepSeek. Starter is $100 a month (6,000 AI answers, 10 long-form posts, 1 project), Growth $250 (16,000 answers, 25 posts, 3 projects) and Scale $550 (35,000 answers, 50 posts, 10 projects). Prompts are not capped. It also logs AI crawlers and has agency plans from $199 a month. <strong>Fits</strong> a team that wants tracking, analytics and a writer in one hosted tool.</p>
+
+  <h2>Questions people ask</h2>
+  {faqs.slice(1).map((f) => (
+    <>
+      <h3>{f.q}</h3>
+      <p>{f.a}</p>
+    </>
+  ))}
+
+  <Sources
+    read="December 6, 2026. Peec AI and Semrush were read on November 26, 2026"
+    links={[
+      { href: "https://www.bydefault.so/", label: "bydefault.so" },
+      { href: "https://www.bydefault.so/pricing", label: "bydefault.so/pricing" },
+      { href: "https://www.bydefault.so/help/get-started", label: "ByDefault help: get started" },
+      { href: "https://www.bydefault.so/blog/bydefault-mcp-server", label: "ByDefault blog: MCP server" },
+      { href: "https://www.usenotra.com/", label: "usenotra.com" },
+      { href: "https://www.usenotra.com/pricing", label: "usenotra.com/pricing" },
+      { href: "https://www.usenotra.com/notra-vs-bydefault", label: "Notra vs ByDefault" },
+      { href: "https://peec.ai/pricing", label: "peec.ai/pricing" },
+      { href: "https://www.semrush.com/kb/1493-ai-visibility-toolkit", label: "Semrush knowledge base: AI Visibility Toolkit" },
+    ]}
+  />
+  <Related
+    paths={["/cost", "/alternatives", "/alternatives/peec-ai", "/alternatives/semrush", "/alternatives/profound", "/alternatives/otterly"]}
+    links={[{ href: "/docs/handled", title: "Handled questions" }]}
+  />
+</Page>
