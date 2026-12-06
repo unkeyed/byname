@@ -107,6 +107,7 @@ There is no key to copy. Run `/mcp` in Claude Code, pick `byname`, and choose **
 | [Other brands](docs/other-brands.md) | The brands answers offer instead of you, how many questions it takes to list one, and logos |
 | [Handled questions](docs/handled.md) | Marking a missed question as handled by a page, and tracking the answers that link to it |
 | [Search engines](docs/search.md) | Google Search Console and Bing Webmaster Tools, the Google OAuth client, the sync, how the two engines differ, branded terms and goals |
+| [AI crawlers](docs/crawlers.md) | Which AI crawlers fetch your site, why and which pages, from your platform's request logs |
 | [Agents](docs/agents.md) | MCP over OAuth, the REST API, API keys and scopes |
 | [Notifications](docs/notifications.md) | The bell, where notifications go (email, Slack and webhooks), each kind, and webhook signatures |
 | [Site changes](docs/changes.md) | Site changes from GitHub, when Google sees them, and results against comparison pages |
