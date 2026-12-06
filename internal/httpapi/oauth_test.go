@@ -693,6 +693,9 @@ var mcpTools = map[string]string{
 	"PUT /v1/mcp-server":         "set_mcp_server",
 	"POST /v1/mcp-server/grade":  "grade_mcp_server",
 	"POST /v1/mcp-server/review": "review_mcp_tools",
+
+	"GET /v1/crawlers/summary": "ai_crawler_summary",
+	"GET /v1/crawlers/hits":    "list_ai_crawler_hits",
 }
 
 // TestEveryAPIKeyRouteHasAnMCPTool fails when a route an API key can call

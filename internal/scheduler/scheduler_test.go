@@ -429,3 +429,34 @@ func TestEachEntityRunsItsOwnChecks(t *testing.T) {
 		t.Fatalf("Treg answered %d calls, want 12 for each onboarded entity", e.treg.Answers())
 	}
 }
+
+type pruner struct {
+	calls int
+	err   error
+}
+
+func (p *pruner) Prune(context.Context) (int64, error) {
+	p.calls++
+	return 0, p.err
+}
+
+func TestCrawlerHitsArePrunedDaily(t *testing.T) {
+	e := setup(t)
+	p := e.process(nil)
+	hits := &pruner{err: errors.New("Postgres went away")}
+	clock := now
+	sched := scheduler.New(p.checks, p.cfg, scheduler.Options{Now: func() time.Time { return clock }, Crawlers: hits})
+	ctx := context.Background()
+	sched.Tick(ctx)
+	hits.err = nil
+	sched.Tick(ctx)
+	sched.Tick(ctx)
+	if hits.calls != 2 {
+		t.Fatalf("prunes = %d, want the failed one and its retry", hits.calls)
+	}
+	clock = clock.Add(24 * time.Hour)
+	sched.Tick(ctx)
+	if hits.calls != 3 {
+		t.Fatalf("prunes = %d, want one more a day later", hits.calls)
+	}
+}

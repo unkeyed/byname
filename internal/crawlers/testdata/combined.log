@@ -1,0 +1,7 @@
+52.167.144.20 - - [06/Dec/2026:10:15:32 +0000] "GET /docs/api?key=abc HTTP/1.1" 200 5123 "-" "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; OAI-SearchBot/1.0; +https://openai.com/searchbot)"
+203.0.113.50 - - [06/Dec/2026:10:15:33 +0000] "GET / HTTP/1.1" 200 1024 "https://www.google.com/" "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0"
+17.241.75.1 - - [06/Dec/2026:05:16:00 -0500] "GET /about HTTP/1.1" 301 0 "-" "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15 (Applebot/0.1; +http://www.apple.com/go/applebot)"
+198.51.100.7 - - [06/Dec/2026:10:16:01 +0000] "GET /quote HTTP/1.1" 200 88 "-" "a \"quoted\" Amazonbot/0.1"
+198.51.100.8 - - [06/Dec/2026:10:16:02 +0000] "GET /common HTTP/1.0" 200 88
+
+not a log line at all

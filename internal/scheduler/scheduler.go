@@ -8,6 +8,7 @@ package scheduler
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"sync"
 	"sync/atomic"
@@ -37,6 +38,7 @@ type Scheduler struct {
 	branding  sync.WaitGroup
 	finding   atomic.Bool
 	review    Ticker
+	crawlers  Pruner
 	reviews   sync.WaitGroup
 	reviewing atomic.Bool
 }
@@ -58,6 +60,11 @@ type Options struct {
 	// logos, in order; empty when not wired.
 	OtherBrands []Ticker
 	MCPReview   Ticker
+	Crawlers    Pruner
+}
+
+type Pruner interface {
+	Prune(ctx context.Context) (int64, error)
 }
 
 // Ticker is a job that decides itself what is due on each tick and holds
@@ -93,7 +100,7 @@ func New(c *checks.Service, cfg *config.Service, o Options) *Scheduler {
 	if o.Log == nil {
 		o.Log = slog.Default()
 	}
-	return &Scheduler{checks: c, config: cfg, log: o.Log, ticks: o.Ticks, now: o.Now, sources: o.Sources, search: o.Search, changes: o.Changes, social: o.Social, brands: o.OtherBrands, review: o.MCPReview}
+	return &Scheduler{checks: c, config: cfg, log: o.Log, ticks: o.Ticks, now: o.Now, sources: o.Sources, search: o.Search, changes: o.Changes, social: o.Social, brands: o.OtherBrands, review: o.MCPReview, crawlers: o.Crawlers}
 }
 
 // Run ticks once at start, which resumes a run a previous process left
@@ -130,13 +137,22 @@ func (s *Scheduler) Tick(ctx context.Context) {
 	}
 	if now := s.now(); now.Sub(s.lastPrune) >= 24*time.Hour {
 		n, err := s.checks.PruneRaw(ctx)
-		if err == nil {
-			s.lastPrune = now
-		}
 		if err != nil && ctx.Err() == nil {
 			s.log.Warn("raw response pruning failed", "err", err)
 		} else if n > 0 {
 			s.log.Info("pruned raw responses past their retention", "answers", n)
+		}
+		if s.crawlers != nil {
+			hits, cerr := s.crawlers.Prune(ctx)
+			if cerr != nil && ctx.Err() == nil {
+				s.log.Warn("AI crawler hit pruning failed", "err", cerr)
+			} else if hits > 0 {
+				s.log.Info("pruned AI crawler hits past their retention", "hits", hits)
+			}
+			err = errors.Join(err, cerr)
+		}
+		if err == nil {
+			s.lastPrune = now
 		}
 	}
 	// Search engines: the daily sync, then site changes, which follow it,

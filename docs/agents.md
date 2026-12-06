@@ -169,7 +169,7 @@ curl https://byname.example.com/e/kyring/v1/runs -H "Authorization: Bearer $BYNA
 
 ## MCP tools
 
-Byname's MCP server has 95 tools. Every REST route an API key can call has one with the same scope, except `DELETE /v1/keys/current`, since MCP clients sign in with OAuth instead of a key, and `GET /v1/brands/{id}/logo`, an image for the browser. A test keeps the two in step. Read tools are marked read-only, and `delete_brand`, `delete_goal`, `delete_change`, `delete_control_page`, `remove_left_out_account`, `remove_social_filter` and `unmark_question_page` are marked destructive, so a client can ask before it runs them.
+Byname's MCP server has 97 tools. Every REST route an API key can call has one with the same scope, except `DELETE /v1/keys/current`, since MCP clients sign in with OAuth instead of a key, and `GET /v1/brands/{id}/logo`, an image for the browser. A test keeps the two in step. Read tools are marked read-only, and `delete_brand`, `delete_goal`, `delete_change`, `delete_control_page`, `remove_left_out_account`, `remove_social_filter` and `unmark_question_page` are marked destructive, so a client can ask before it runs them.
 
 | Tool | Scope | REST | What it does |
 |---|---|---|---|
@@ -209,6 +209,8 @@ Byname's MCP server has 95 tools. Every REST route an API key can call has one w
 | `set_mcp_server` | `config:write` | `PUT /v1/mcp-server` | Set the MCP server URL. Another origin signs out of the server; an empty URL removes the server and signs out. |
 | `grade_mcp_server` | `runs:write` | `POST /v1/mcp-server/grade` | Grade the MCP server now, such as after a deploy, and return the new grade. Never calls a tool; takes up to 30 seconds. |
 | `review_mcp_tools` | `runs:write` | `POST /v1/mcp-server/review` | Queue a paid AI review of the newest grade's tool documentation: one Treg call per tool without a review of its current definition, at most 100, within the monthly spend cap. Never changes the grade's score. See [AI review of tool docs](mcp-server.md#ai-review-of-tool-docs). |
+| `ai_crawler_summary` | `results:read` | `GET /v1/crawlers/summary` | Which AI crawlers fetched your site over the last days, from the request logs your platform sends: whether logs arrive (never the ingest token), hits by purpose (fetched for a person's question, search index, training) with the period before, each crawler's hits, pages and last visit, hits per day, and the most fetched pages. Identified by user agent only. See [AI crawlers](crawlers.md). |
+| `list_ai_crawler_hits` | `results:read` | `GET /v1/crawlers/hits` | The stored AI crawler requests, newest first, for one crawler or one exact path or all, a page at a time. Paths never carry the query string. |
 | `status` | `results:read` | `GET /v1/status` | Byname's version and whether onboarding is done. |
 | `list_entities` | `results:read` | `GET /v1/entities` | Every brand this instance tracks, each an entity, and whether its onboarding is finished. A connection reads and changes one entity: the first at `/mcp`, any other at `/e/<slug>/mcp`. |
 | `get_costs` | `results:read` | `GET /v1/costs` | What Byname costs, in US dollars: one answer in each AI app, one check, a month of checks and of social searches, and what this month has spent against the monthly cap. See [Treg](engines/treg.md#cost). |

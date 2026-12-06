@@ -1591,6 +1591,63 @@ export interface McpGradeSummary {
   rules: string;
 }
 
+export type CrawlerPurpose = "user" | "search" | "training";
+
+export interface Crawler {
+  key: string;
+  name: string;
+  operator: string;
+  product: string;
+  purpose: CrawlerPurpose;
+  token: string;
+  docs: string;
+}
+
+export interface CrawlerSummary {
+  status: {
+    connected: boolean;
+    hint: string;
+    ingest_url: string;
+    lines: number;
+    last_received_at: string | null;
+    pattern: string;
+  };
+  days: number;
+  purposes: { purpose: CrawlerPurpose; hits: number; previous: number }[];
+  crawlers: (Crawler & { hits: number; pages: number; last_seen: string })[];
+  daily: { date: Day; user: number; search: number; training: number }[];
+  pages: { host: string; path: string; hits: number; crawlers: string[] }[];
+  known: Crawler[];
+}
+
+export interface CrawlerHit {
+  at: string;
+  crawler: string;
+  host: string;
+  path: string;
+  status: number;
+  ip: string;
+  user_agent: string;
+}
+
+export interface CrawlerHitPage {
+  hits: CrawlerHit[];
+  next: string;
+}
+
+export interface CrawlerHitFilter {
+  crawler?: string;
+  path?: string;
+  before?: string;
+  limit?: number;
+}
+
+export interface CrawlerToken {
+  token: string;
+  url: string;
+  hint: string;
+}
+
 export interface McpServer {
   url: string;
   /** An admin signed in to the server, so grades run as them. */
@@ -2351,6 +2408,12 @@ export const api = {
     signOut: () => request<McpServer>("DELETE", "/v1/mcp-server/sign-in"),
     grade: () => request<McpServer>("POST", "/v1/mcp-server/grade"),
     review: () => request<McpServer>("POST", "/v1/mcp-server/review"),
+  },
+
+  crawlers: {
+    summary: (days: number) => request<CrawlerSummary>("GET", `/v1/crawlers/summary${qs({ days })}`),
+    hits: (f: CrawlerHitFilter) => request<CrawlerHitPage>("GET", `/v1/crawlers/hits${qs({ crawler: f.crawler, path: f.path, before: f.before, limit: f.limit })}`),
+    rotateToken: () => request<CrawlerToken>("POST", "/v1/crawlers/token"),
   },
 
   social: {

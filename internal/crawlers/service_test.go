@@ -1,0 +1,345 @@
+package crawlers_test
+
+import (
+	"bytes"
+	"compress/gzip"
+	"context"
+	"errors"
+	"net/url"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/unkeyed/byname/internal/auth"
+	"github.com/unkeyed/byname/internal/core"
+	"github.com/unkeyed/byname/internal/crawlers"
+	"github.com/unkeyed/byname/internal/testdb"
+)
+
+var now = time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+
+type env struct {
+	t   *testing.T
+	ctx context.Context
+	db  *pgxpool.Pool
+	svc *crawlers.Service
+	at  time.Time
+}
+
+func newEnv(t *testing.T) *env {
+	t.Helper()
+	e := &env{t: t, ctx: context.Background(), db: testdb.New(t), at: now}
+	e.svc = crawlers.New(e.db, crawlers.Options{
+		PublicURL: &url.URL{Scheme: "https", Host: "byname.example.com"}, Slug: "northwind",
+		Now: func() time.Time { return e.at },
+	})
+	return e
+}
+
+func (e *env) token() string {
+	e.t.Helper()
+	tok, err := e.svc.RotateToken(e.ctx)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return tok.Token
+}
+
+func fixture(t *testing.T, name string) []byte {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("testdata", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+func (e *env) ingest(token string, body []byte, encoding string) crawlers.Received {
+	e.t.Helper()
+	r, err := e.svc.Ingest(e.ctx, token, bytes.NewReader(body), encoding)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return r
+}
+
+type row struct {
+	At              time.Time
+	Crawler, Host   string
+	Path, IP, Agent string
+	Status          int
+}
+
+func (e *env) rows() []row {
+	e.t.Helper()
+	rs, err := e.db.Query(e.ctx, `SELECT at, crawler, host, path, COALESCE(host(ip), ''), user_agent, status FROM crawler_hit ORDER BY at, crawler`)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	defer rs.Close()
+	var out []row
+	for rs.Next() {
+		var r row
+		if err := rs.Scan(&r.At, &r.Crawler, &r.Host, &r.Path, &r.IP, &r.Agent, &r.Status); err != nil {
+			e.t.Fatal(err)
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
+func TestTokenURLIsUnderTheEntity(t *testing.T) {
+	e := newEnv(t)
+	tok, err := e.svc.RotateToken(e.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(tok.Token, "byn_crawl_") || tok.URL != "https://byname.example.com/e/northwind/ingest/crawlers?token="+tok.Token || tok.Hint != tok.Token[len(tok.Token)-4:] {
+		t.Fatalf("token = %+v", tok)
+	}
+	var hash []byte
+	if err := e.db.QueryRow(e.ctx, `SELECT crawler_token_hash FROM instance_settings`).Scan(&hash); err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(hash, []byte(tok.Token)) || len(hash) != 32 {
+		t.Fatalf("stored %x; want only the SHA-256 of the token", hash)
+	}
+}
+
+func TestIngestTwiceConvergesToTheSameRows(t *testing.T) {
+	e := newEnv(t)
+	tok := e.token()
+	body := fixture(t, "combined.log")
+	first := e.ingest(tok, body, "")
+	want := e.rows()
+	if first != (crawlers.Received{Lines: 6, Crawlers: 3, New: 3}) || len(want) != 3 {
+		t.Fatalf("first ingest = %+v, %d rows; want 6 lines, 3 crawler hits, all new", first, len(want))
+	}
+	again := e.ingest(tok, body, "")
+	if again != (crawlers.Received{Lines: 6, Crawlers: 3, New: 0}) {
+		t.Fatalf("resend = %+v; want the same 3 hits, none new", again)
+	}
+	got := e.rows()
+	if len(got) != len(want) {
+		t.Fatalf("rows after resend = %d, want %d", len(got), len(want))
+	}
+	for i := range got {
+		if !got[i].At.Equal(want[i].At) || got[i].Crawler != want[i].Crawler || got[i].Path != want[i].Path || got[i].IP != want[i].IP {
+			t.Fatalf("row %d changed: %+v, was %+v", i, got[i], want[i])
+		}
+	}
+}
+
+func TestIngestDedupesHitsWithoutAnAddress(t *testing.T) {
+	e := newEnv(t)
+	tok := e.token()
+	body := []byte(`[{"timestamp":"2026-12-06T10:00:00Z","path":"/a","user_agent":"GPTBot/1.1"},{"timestamp":"2026-12-06T10:00:00Z","path":"/a","user_agent":"GPTBot/1.1"}]`)
+	if r := e.ingest(tok, body, ""); r.New != 1 {
+		t.Fatalf("ingest = %+v; want 1 new", r)
+	}
+	if r := e.ingest(tok, body, ""); r.New != 0 {
+		t.Fatalf("resend = %+v; want none new", r)
+	}
+}
+
+type failReader struct{ t *testing.T }
+
+func (f failReader) Read([]byte) (int, error) {
+	f.t.Error("the body was read before the token was checked")
+	return 0, errors.New("read")
+}
+
+func TestIngestRejectsABadTokenBeforeReadingTheBody(t *testing.T) {
+	e := newEnv(t)
+	check := func(name, token string) {
+		t.Helper()
+		_, err := e.svc.Ingest(e.ctx, token, failReader{t}, "")
+		if !errors.Is(err, auth.ErrUnauthorized) {
+			t.Errorf("%s: err = %v; want unauthorized", name, err)
+		}
+	}
+	check("before any token exists", "byn_crawl_x")
+	old := e.token()
+	check("no token", "")
+	check("another token", "byn_crawl_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
+	check("token without its prefix", strings.TrimPrefix(old, "byn_crawl_"))
+	e.token()
+	check("the token before a rotation", old)
+}
+
+func TestIngestGzip(t *testing.T) {
+	var gz bytes.Buffer
+	w := gzip.NewWriter(&gz)
+	w.Write(fixture(t, "cloudflare.ndjson"))
+	w.Close()
+	for _, encoding := range []string{"gzip", ""} {
+		e := newEnv(t)
+		r := e.ingest(e.token(), gz.Bytes(), encoding)
+		if r != (crawlers.Received{Lines: 4, Crawlers: 3, New: 3}) {
+			t.Errorf("Content-Encoding %q: %+v; want 4 lines, 3 hits", encoding, r)
+		}
+	}
+	e := newEnv(t)
+	if _, err := e.svc.Ingest(e.ctx, e.token(), strings.NewReader("not gzip"), "gzip"); !errors.Is(err, core.ErrInvalid) {
+		t.Errorf("a body that says gzip but is not: %v; want invalid", err)
+	}
+}
+
+func TestIngestRefusesABodyOverTheLimit(t *testing.T) {
+	e := newEnv(t)
+	var gz bytes.Buffer
+	w := gzip.NewWriter(&gz)
+	w.Write(bytes.Repeat([]byte("x"), crawlers.MaxBody+1))
+	w.Close()
+	if _, err := e.svc.Ingest(e.ctx, e.token(), &gz, ""); !errors.Is(err, core.ErrInvalid) {
+		t.Fatalf("a body over 10 MiB once unzipped: %v; want invalid", err)
+	}
+}
+
+func TestIngestStoresOnlyAILinesWithoutQueryStrings(t *testing.T) {
+	e := newEnv(t)
+	tok := e.token()
+	e.ingest(tok, fixture(t, "vercel.json"), "")
+	e.ingest(tok, fixture(t, "netlify.ndjson"), "")
+	e.ingest(tok, fixture(t, "cloudflare.ndjson"), "")
+	rows := e.rows()
+	if len(rows) != 5 {
+		t.Fatalf("stored %d rows; want the 5 AI hits of 10 lines", len(rows))
+	}
+	for _, r := range rows {
+		if _, ok := crawlers.Lookup(r.Crawler); !ok || strings.ContainsAny(r.Path, "?#") || strings.Contains(r.Agent, "Chrome/131") {
+			t.Errorf("stored %+v", r)
+		}
+	}
+	s, err := e.svc.Summary(e.ctx, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Status.Lines != 10 || s.Status.LastReceivedAt == nil || !s.Status.LastReceivedAt.Equal(now) {
+		t.Fatalf("status = %+v; want 10 lines received at %s", s.Status, now)
+	}
+}
+
+func TestSummary(t *testing.T) {
+	e := newEnv(t)
+	tok := e.token()
+	at := func(d time.Duration) string { return now.Add(-d).Format(time.RFC3339) }
+	body := `[
+		{"timestamp":"` + at(time.Hour) + `","url":"https://example.com/pricing?x=1","user_agent":"ChatGPT-User/1.0","status":200},
+		{"timestamp":"` + at(2*time.Hour) + `","url":"https://example.com/pricing","user_agent":"Claude-User/1.0","status":200},
+		{"timestamp":"` + at(26*time.Hour) + `","url":"https://example.com/docs","user_agent":"GPTBot/1.1","status":200},
+		{"timestamp":"` + at(27*time.Hour) + `","url":"https://example.com/pricing","user_agent":"ChatGPT-User/1.0","status":200},
+		{"timestamp":"` + at(10*24*time.Hour) + `","url":"https://example.com/old","user_agent":"PerplexityBot/1.0","status":200},
+		{"timestamp":"` + at(time.Hour) + `","url":"https://example.com/","user_agent":"Mozilla/5.0 Chrome/131","status":200}
+	]`
+	e.ingest(tok, []byte(body), "")
+
+	s, err := e.svc.Summary(e.ctx, 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !s.Status.Connected || s.Status.IngestURL != "https://byname.example.com/e/northwind/ingest/crawlers" || s.Status.Hint != tok[len(tok)-4:] || s.Status.Pattern != crawlers.MatchPattern() {
+		t.Errorf("status = %+v", s.Status)
+	}
+	if want := []crawlers.PurposeHits{{Purpose: crawlers.User, Hits: 3}, {Purpose: crawlers.Search, Previous: 1}, {Purpose: crawlers.Training, Hits: 1}}; !slices.Equal(s.Purposes, want) {
+		t.Errorf("purposes = %+v; want %+v", s.Purposes, want)
+	}
+	if len(s.Crawlers) != 3 || s.Crawlers[0].Key != "chatgpt-user" || s.Crawlers[0].Hits != 2 || s.Crawlers[0].Pages != 1 || s.Crawlers[0].Operator != "OpenAI" ||
+		!s.Crawlers[0].LastSeen.Equal(now.Add(-time.Hour)) {
+		t.Errorf("crawlers = %+v; want chatgpt-user first with 2 hits on 1 page", s.Crawlers)
+	}
+	if len(s.Daily) != 7 || s.Daily[6] != (crawlers.Day{Date: "2026-12-06", User: 2}) || s.Daily[5] != (crawlers.Day{Date: "2026-12-05", User: 1, Training: 1}) {
+		t.Errorf("daily = %+v", s.Daily)
+	}
+	if len(s.Pages) != 2 || s.Pages[0].Path != "/pricing" || s.Pages[0].Hits != 3 || s.Pages[0].Host != "example.com" ||
+		strings.Join(s.Pages[0].Crawlers, ",") != "chatgpt-user,claude-user" {
+		t.Errorf("pages = %+v", s.Pages)
+	}
+	if len(s.Known) != len(crawlers.Registry()) {
+		t.Errorf("known = %d crawlers; want the registry", len(s.Known))
+	}
+	if _, err := e.svc.Summary(e.ctx, 91); !errors.Is(err, core.ErrInvalid) {
+		t.Errorf("91 days: %v; want invalid, past the retention", err)
+	}
+}
+
+func TestSummaryBeforeAnyToken(t *testing.T) {
+	e := newEnv(t)
+	s, err := e.svc.Summary(e.ctx, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Status.Connected || s.Status.Hint != "" || s.Status.Lines != 0 || s.Status.LastReceivedAt != nil || s.Days != 28 || len(s.Daily) != 28 || s.Crawlers == nil || s.Pages == nil {
+		t.Fatalf("summary = %+v", s)
+	}
+}
+
+func TestHitsPagesNewestFirst(t *testing.T) {
+	e := newEnv(t)
+	tok := e.token()
+	var lines []string
+	for i := range 5 {
+		ua := "GPTBot/1.1"
+		if i%2 == 1 {
+			ua = "ClaudeBot/1.0"
+		}
+		lines = append(lines, `{"timestamp":"`+now.Add(-time.Duration(i)*time.Minute).Format(time.RFC3339)+`","path":"/p","user_agent":"`+ua+`","ip":"10.0.0.`+string(rune('1'+i))+`"}`)
+	}
+	e.ingest(tok, []byte(strings.Join(lines, "\n")), "")
+
+	var seen []time.Time
+	f := crawlers.HitFilter{Limit: 2}
+	for {
+		page, err := e.svc.Hits(e.ctx, f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, h := range page.Hits {
+			seen = append(seen, h.At)
+		}
+		if page.Next == "" {
+			break
+		}
+		f.Before = page.Next
+	}
+	if len(seen) != 5 {
+		t.Fatalf("paged through %d hits; want 5", len(seen))
+	}
+	for i := 1; i < len(seen); i++ {
+		if !seen[i].Before(seen[i-1]) {
+			t.Fatalf("hits not newest first: %v", seen)
+		}
+	}
+	page, err := e.svc.Hits(e.ctx, crawlers.HitFilter{Crawler: "claudebot"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Hits) != 2 || page.Hits[0].Crawler != "claudebot" || page.Hits[0].IP != "10.0.0.2" {
+		t.Fatalf("claudebot hits = %+v", page.Hits)
+	}
+	if _, err := e.svc.Hits(e.ctx, crawlers.HitFilter{Crawler: "nobot"}); !errors.Is(err, core.ErrInvalid) {
+		t.Errorf("unknown crawler: %v; want invalid", err)
+	}
+	if _, err := e.svc.Hits(e.ctx, crawlers.HitFilter{Before: "yesterday"}); !errors.Is(err, core.ErrInvalid) {
+		t.Errorf("bad cursor: %v; want invalid", err)
+	}
+}
+
+func TestPruneDeletesHitsPastRetention(t *testing.T) {
+	e := newEnv(t)
+	tok := e.token()
+	e.ingest(tok, []byte(`{"timestamp":"`+now.Add(-91*24*time.Hour).Format(time.RFC3339)+`","path":"/old","user_agent":"GPTBot"}
+{"timestamp":"`+now.Add(-89*24*time.Hour).Format(time.RFC3339)+`","path":"/kept","user_agent":"GPTBot"}`), "")
+	n, err := e.svc.Prune(e.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rows := e.rows(); n != 1 || len(rows) != 1 || rows[0].Path != "/kept" {
+		t.Fatalf("pruned %d, left %+v; want /old gone and /kept kept", n, rows)
+	}
+}

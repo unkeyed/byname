@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { axisLabels } from "./lines";
 import { cx } from "./ui";
 
 export function useWidth<T extends HTMLElement>() {
@@ -122,7 +123,7 @@ export function LineChart({
     setHover(Math.max(0, Math.min(xs.length - 1, i)));
   };
 
-  const tickEvery = Math.max(1, Math.ceil(xs.length / Math.max(2, Math.floor(iw / 72))));
+  const labelled = axisLabels(xs.length, Math.max(1, Math.ceil(xs.length / Math.max(2, Math.floor(iw / 72)))));
   const rows = hover == null ? [] : lines.filter((l) => l.values[hover] != null).sort((a, b) => (b.values[hover] ?? 0) - (a.values[hover] ?? 0));
   const tipLeft = hover == null ? 0 : x(hover);
   const bandLeft = partial == null ? 0 : partial === 0 ? M.left : (x(partial - 1) + x(partial)) / 2;
@@ -167,7 +168,7 @@ export function LineChart({
           </g>
         ))}
         {xs.map((p, i) =>
-          i % tickEvery === 0 || i === xs.length - 1 ? (
+          labelled.has(i) ? (
             <text key={p.key} x={x(i)} y={height - 6} textAnchor={xs.length === 1 ? "middle" : i === 0 ? "start" : i === xs.length - 1 ? "end" : "middle"} className="fill-faint text-2xs">
               {p.label}
             </text>

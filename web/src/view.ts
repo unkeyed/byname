@@ -57,6 +57,9 @@ const params = {
   span: "90",
   /** The Search page's search engine, such as bing; empty is the first one shown. */
   provider: "",
+  /** The AI crawlers page's span in days, and the crawler its log shows. */
+  days: "28",
+  crawler: "",
 } as const;
 export type ViewParam = keyof typeof params;
 export const filterParams: ViewParam[] = ["range", "surface", "by", "model"];
