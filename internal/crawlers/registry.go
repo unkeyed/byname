@@ -15,12 +15,8 @@ import (
 type Purpose string
 
 const (
-	// User is a page fetched live because a person asked the AI app
-	// something.
-	User Purpose = "user"
-	// Search is a page fetched to build the index an AI app searches.
-	Search Purpose = "search"
-	// Training is a page collected to train models.
+	User     Purpose = "user"
+	Search   Purpose = "search"
 	Training Purpose = "training"
 )
 
@@ -34,10 +30,8 @@ type Crawler struct {
 	Operator string  `json:"operator"`
 	Product  string  `json:"product" jsonschema:"what a person knows the operator's AI app as"`
 	Purpose  Purpose `json:"purpose" jsonschema:"user: fetched live for a person's question; search: builds an AI app's search index; training: collects pages to train models"`
-	// Token is the user agent token the operator documents, matched
-	// case-insensitively.
-	Token string `json:"token"`
-	Docs  string `json:"docs" jsonschema:"the operator's page that documents the token"`
+	Token    string  `json:"token"`
+	Docs     string  `json:"docs" jsonschema:"the operator's page that documents the token"`
 }
 
 // registry is every crawler Byname recognizes. Each token comes from the
@@ -85,7 +79,6 @@ const (
 	metaDocs       = "https://developers.facebook.com/docs/sharing/webmasters/web-crawlers"
 )
 
-// Registry is every crawler, in the order the page and the docs list them.
 func Registry() []Crawler { return slices.Clone(registry) }
 
 // byLength is the registry, longest token first, so a token that contains
@@ -104,7 +97,6 @@ var byKey = func() map[string]Crawler {
 	return m
 }()
 
-// Lookup is the crawler with key.
 func Lookup(key string) (Crawler, bool) {
 	c, ok := byKey[key]
 	return c, ok

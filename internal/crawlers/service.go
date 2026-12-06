@@ -23,9 +23,7 @@ import (
 )
 
 const (
-	// MaxBody is the most a request may hold once gunzipped.
-	MaxBody = 10 << 20
-	// Retention is how long a hit is kept.
+	MaxBody   = 10 << 20
 	Retention = retentionDays * 24 * time.Hour
 
 	tokenPrefix   = "byn_crawl_"
@@ -43,8 +41,6 @@ type Service struct {
 }
 
 type Options struct {
-	// PublicURL is this instance's address, and Slug the entity's: the
-	// ingest URL is under /e/<slug>, which every entity answers on.
 	PublicURL *url.URL
 	Slug      string
 	Now       func() time.Time
@@ -60,7 +56,6 @@ func New(pool db.Pool, o Options) *Service {
 	return &Service{db: pool, ingest: o.PublicURL.Scheme + "://" + o.PublicURL.Host + "/e/" + o.Slug + "/ingest/crawlers", now: o.Now}
 }
 
-// Received is what one ingest request did.
 type Received struct {
 	Lines    int `json:"lines" jsonschema:"log lines or records in the body, AI or not"`
 	Crawlers int `json:"crawlers" jsonschema:"of those, requests from a known AI crawler"`
@@ -111,8 +106,6 @@ func (s *Service) Ingest(ctx context.Context, token string, body io.Reader, enco
 	return r, err
 }
 
-// checkToken compares hashes in constant time, so how long it takes says
-// nothing about the stored token.
 func (s *Service) checkToken(ctx context.Context, token string) error {
 	if !strings.HasPrefix(token, tokenPrefix) {
 		return errToken
@@ -150,15 +143,12 @@ func readBody(body io.Reader, encoding string) ([]byte, error) {
 	return raw, nil
 }
 
-// Token is a new ingest token, shown once.
 type Token struct {
 	Token string `json:"token" jsonschema:"the ingest token; Byname keeps only its hash, so this is the only time it is shown"`
 	URL   string `json:"url" jsonschema:"the ingest URL with the token in its query string, for drains that take only a URL"`
 	Hint  string `json:"hint" jsonschema:"the token's last 4 characters, which the page shows afterwards"`
 }
 
-// RotateToken makes a new ingest token. The previous one stops working at
-// once.
 func (s *Service) RotateToken(ctx context.Context) (Token, error) {
 	b := make([]byte, 24)
 	if _, err := rand.Read(b); err != nil {
@@ -174,22 +164,18 @@ func (s *Service) RotateToken(ctx context.Context) (Token, error) {
 	return t, nil
 }
 
-// Prune deletes hits past Retention.
 func (s *Service) Prune(ctx context.Context) (int64, error) {
 	tag, err := s.db.Exec(ctx, `DELETE FROM crawler_hit WHERE at < $1`, s.now().Add(-Retention))
 	return tag.RowsAffected(), err
 }
 
-// Status is whether logs arrive.
 type Status struct {
-	// Connected is whether an ingest token exists.
 	Connected      bool       `json:"connected" jsonschema:"whether an admin created an ingest token"`
 	Hint           string     `json:"hint" jsonschema:"the ingest token's last 4 characters; the token itself is never returned"`
 	IngestURL      string     `json:"ingest_url" jsonschema:"where logs go, without the token"`
 	Lines          int64      `json:"lines" jsonschema:"log lines or records received, AI or not"`
 	LastReceivedAt *time.Time `json:"last_received_at" jsonschema:"when the last request with a valid token arrived; null before the first"`
-	// Pattern is MatchPattern, for the snippets.
-	Pattern string `json:"pattern" jsonschema:"a regular expression of every known crawler's user agent token, to match case-insensitively"`
+	Pattern        string     `json:"pattern" jsonschema:"a regular expression of every known crawler's user agent token, to match case-insensitively"`
 }
 
 type CrawlerHits struct {
@@ -200,10 +186,9 @@ type CrawlerHits struct {
 }
 
 type PurposeHits struct {
-	Purpose Purpose `json:"purpose"`
-	Hits    int     `json:"hits"`
-	// Previous is the same number of days before, for a trend.
-	Previous int `json:"previous" jsonschema:"hits in the as many days before the range, for a trend"`
+	Purpose  Purpose `json:"purpose"`
+	Hits     int     `json:"hits"`
+	Previous int     `json:"previous" jsonschema:"hits in the as many days before the range, for a trend"`
 }
 
 type Day struct {
@@ -227,12 +212,9 @@ type Summary struct {
 	Crawlers []CrawlerHits `json:"crawlers" jsonschema:"crawlers seen in the range, most hits first"`
 	Daily    []Day         `json:"daily" jsonschema:"hits per day by purpose, every day of the range, oldest first"`
 	Pages    []Page        `json:"pages" jsonschema:"the 20 most fetched pages"`
-	// Known is the registry, so a reader can name every key.
-	Known []Crawler `json:"known" jsonschema:"every crawler Byname recognizes, identified by user agent only"`
+	Known    []Crawler     `json:"known" jsonschema:"every crawler Byname recognizes, identified by user agent only"`
 }
 
-// Summary is the last days days, 28 when 0 and at most 90, counted in
-// whole days of the instance's time zone.
 func (s *Service) Summary(ctx context.Context, days int) (Summary, error) {
 	if days == 0 {
 		days = defaultDays
@@ -343,12 +325,10 @@ type HitFilter struct {
 }
 
 type HitPage struct {
-	Hits []Hit `json:"hits" jsonschema:"newest first"`
-	// Next is the cursor for the page after this one.
+	Hits []Hit  `json:"hits" jsonschema:"newest first"`
 	Next string `json:"next" jsonschema:"pass as before for the next page; empty on the last page"`
 }
 
-// Hits is the stored log, newest first.
 func (s *Service) Hits(ctx context.Context, f HitFilter) (HitPage, error) {
 	page := HitPage{Hits: []Hit{}}
 	if f.Crawler != "" {

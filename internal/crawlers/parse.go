@@ -16,20 +16,14 @@ import (
 	"unicode/utf8"
 )
 
-// Hit is one request from an AI crawler.
 type Hit struct {
-	At time.Time `json:"at"`
-	// Crawler is the registry Key.
-	Crawler string `json:"crawler"`
-	// Host is empty when the log format has none, as in nginx's combined
-	// format.
-	Host string `json:"host"`
+	At      time.Time `json:"at"`
+	Crawler string    `json:"crawler"`
+	Host    string    `json:"host"`
 	// Path never carries the query string, which can hold tokens or
 	// personal data.
-	Path string `json:"path"`
-	// Status is 0 when the log does not say.
-	Status int `json:"status"`
-	// IP is the client address, empty when the log does not say.
+	Path      string `json:"path"`
+	Status    int    `json:"status"`
 	IP        string `json:"ip"`
 	UserAgent string `json:"user_agent" jsonschema:"as sent, cut to 512 bytes"`
 }
@@ -42,10 +36,6 @@ const (
 	maxHost      = 255
 )
 
-// aliases is, for each fact a hit needs, the JSON paths to try in order:
-// the field names log drains and JSON access logs use, then plain names.
-// A path segment matches a key exactly, or else case-insensitively. A
-// value that is an array gives its first element.
 var aliases = struct {
 	userAgent, url, host, status, at, ip []string
 }{
@@ -118,8 +108,6 @@ func Parse(body []byte, now time.Time) (hits []Hit, lines int) {
 			return hits, lines
 		}
 	}
-	// Plain text, or JSON that did not decode as a whole: one record per
-	// line, each read as a JSON object if it is one.
 	sc := bufio.NewScanner(bytes.NewReader(trimmed))
 	sc.Buffer(make([]byte, 64*1024), len(trimmed)+1)
 	for sc.Scan() {
@@ -143,8 +131,6 @@ func decoder(b []byte) *json.Decoder {
 	return d
 }
 
-// objects decodes JSON values one after another, newline-separated or
-// not, and is false if any fails to decode.
 func objects(b []byte) ([]any, bool) {
 	d := decoder(b)
 	var out []any
@@ -245,8 +231,6 @@ func unescape(s string) string {
 	return strings.NewReplacer(`\"`, `"`, `\\`, `\`).Replace(s)
 }
 
-// target splits a request target into host, when it is a full URL, and
-// the path without its query string or fragment.
 func target(raw string) (host, path string) {
 	if strings.HasPrefix(raw, "http://") || strings.HasPrefix(raw, "https://") {
 		if u, err := url.Parse(raw); err == nil {
@@ -262,7 +246,6 @@ func target(raw string) (host, path string) {
 	return host, clean(raw, maxPath)
 }
 
-// first is the value at the first of paths that obj has.
 func first(obj map[string]any, paths []string) any {
 	for _, p := range paths {
 		if v := lookup(obj, p); v != nil {

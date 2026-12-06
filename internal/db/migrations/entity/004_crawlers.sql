@@ -7,7 +7,6 @@ CREATE TABLE crawler_hit (
     status smallint NOT NULL DEFAULT 0,
     ip inet,
     user_agent text NOT NULL,
-    -- The natural key: a drain that resends a batch adds nothing.
     CONSTRAINT crawler_hit_request UNIQUE NULLS NOT DISTINCT (at, crawler, host, path, status, ip)
 );
 

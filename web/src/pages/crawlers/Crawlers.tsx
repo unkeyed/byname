@@ -12,7 +12,6 @@ import { platforms, purposeLabel, purposes, receiving, snippet, spans, trend, ty
 
 const caveat = "Identified by user agent. Byname does not yet check a crawler's IP address, and anyone can send a fake user agent.";
 
-/** Which AI apps read the site, why and which pages, from the site's own request logs. */
 export function AiCrawlers() {
   const view = useView();
   const admin = useIsAdmin();
@@ -52,7 +51,6 @@ export function AiCrawlers() {
   );
 }
 
-/** Creating the ingest URL, and the steps for each platform with it filled in. */
 function Connect({ summary, admin, token, onToken }: { summary: CrawlerSummary; admin: boolean; token: CrawlerToken | null; onToken: (t: CrawlerToken | null) => void }) {
   const qc = useQueryClient();
   const [platform, setPlatform] = useState<Platform>("drain");

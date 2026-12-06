@@ -60,12 +60,9 @@ type Options struct {
 	// logos, in order; empty when not wired.
 	OtherBrands []Ticker
 	MCPReview   Ticker
-	// Crawlers deletes AI crawler hits past their retention, daily; nil
-	// skips it.
-	Crawlers Pruner
+	Crawlers    Pruner
 }
 
-// Pruner deletes rows past their retention and says how many.
 type Pruner interface {
 	Prune(ctx context.Context) (int64, error)
 }

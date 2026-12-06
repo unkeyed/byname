@@ -28,8 +28,7 @@ type env struct {
 	ctx context.Context
 	db  *pgxpool.Pool
 	svc *crawlers.Service
-	// at is the service's clock.
-	at time.Time
+	at  time.Time
 }
 
 func newEnv(t *testing.T) *env {
@@ -112,7 +111,6 @@ func TestTokenURLIsUnderTheEntity(t *testing.T) {
 	}
 }
 
-// A drain retries a batch that timed out; the resend must add nothing.
 func TestIngestTwiceConvergesToTheSameRows(t *testing.T) {
 	e := newEnv(t)
 	tok := e.token()
@@ -137,8 +135,6 @@ func TestIngestTwiceConvergesToTheSameRows(t *testing.T) {
 	}
 }
 
-// A JSON record with no address and no host must still dedupe: NULL is
-// part of the natural key.
 func TestIngestDedupesHitsWithoutAnAddress(t *testing.T) {
 	e := newEnv(t)
 	tok := e.token()
@@ -151,7 +147,6 @@ func TestIngestDedupesHitsWithoutAnAddress(t *testing.T) {
 	}
 }
 
-// failReader fails the test when anything reads it.
 type failReader struct{ t *testing.T }
 
 func (f failReader) Read([]byte) (int, error) {
@@ -206,8 +201,6 @@ func TestIngestRefusesABodyOverTheLimit(t *testing.T) {
 	}
 }
 
-// Lines from anything not in the registry are counted, so the page can
-// say logs arrive, and never stored; nor is any query string.
 func TestIngestStoresOnlyAILinesWithoutQueryStrings(t *testing.T) {
 	e := newEnv(t)
 	tok := e.token()

@@ -74,8 +74,6 @@ func TestIdentifyNeedsTheWholeToken(t *testing.T) {
 	}
 }
 
-// Every token must find itself, not a crawler whose token it contains or
-// that contains it.
 func TestIdentifyPicksTheSpecificToken(t *testing.T) {
 	for _, c := range registry {
 		got, ok := Identify("Mozilla/5.0 (compatible; " + c.Token + "/1.0)")
@@ -85,7 +83,6 @@ func TestIdentifyPicksTheSpecificToken(t *testing.T) {
 	}
 }
 
-// The snippets' pre-filter must let through everything Identify accepts.
 func TestMatchPatternMatchesEveryToken(t *testing.T) {
 	re := regexp.MustCompile("(?i)" + MatchPattern())
 	for _, c := range registry {

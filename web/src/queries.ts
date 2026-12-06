@@ -12,7 +12,6 @@ export const keys = {
   consent: (request: string) => ["consent", request] as const,
   users: ["users"] as const,
   mcpServer: ["mcp-server"] as const,
-  /** AI crawler reads; ingest happens outside the app, so they refetch on focus rather than on a write. */
   crawlers: ["crawlers"] as const,
   crawlerSummary: (days: number) => ["crawlers", "summary", days] as const,
   crawlerHits: (crawler: string) => ["crawlers", "hits", crawler] as const,

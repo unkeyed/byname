@@ -6,7 +6,6 @@ import (
 	"testing"
 )
 
-// A crawler table row: key, token, operator, product, purpose and the docs link.
 var docRow = regexp.MustCompile("(?m)^\\| `([a-z0-9-]+)` \\| `([^`]+)` \\| ([^|]+) \\| ([^|]+) \\| `([a-z]+)` \\| \\[[^\\]]+\\]\\(([^)]+)\\) \\|$")
 
 func TestDocsListEveryCrawler(t *testing.T) {

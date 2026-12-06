@@ -18,13 +18,11 @@ export const spans = [
 
 export type ReceivingState = "waiting" | "no_ai" | "receiving";
 
-/** Whether logs arrive, and whether any came from an AI crawler. */
 export function receiving(s: CrawlerSummary): ReceivingState {
   if (!s.status.last_received_at) return "waiting";
   return s.crawlers.length === 0 ? "no_ai" : "receiving";
 }
 
-/** The change from the period before as a signed percentage, or null when there is nothing to compare with. */
 export function trend(hits: number, previous: number): string | null {
   if (previous === 0) return hits === 0 ? null : "new";
   const pct = Math.round(((hits - previous) / previous) * 100);
@@ -45,11 +43,8 @@ export const platforms: { id: Platform; label: string }[] = [
 ];
 
 export interface SnippetInput {
-  /** The ingest URL without the token. */
   url: string;
-  /** The token, only right after an admin created it; otherwise a placeholder is shown. */
   token?: string;
-  /** The server's MatchPattern. */
   pattern: string;
 }
 
@@ -61,7 +56,6 @@ export interface Snippet {
 
 export const tokenPlaceholder = "YOUR_INGEST_TOKEN";
 
-/** The exact steps and code for one platform, with the ingest URL and the user agent pattern filled in. */
 export function snippet(p: Platform, { url, token, pattern }: SnippetInput): Snippet {
   const tok = token ?? tokenPlaceholder;
   const withToken = `${url}?token=${tok}`;

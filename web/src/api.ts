@@ -1591,10 +1591,8 @@ export interface McpGradeSummary {
   rules: string;
 }
 
-/** Why an AI crawler fetches pages: live for a person's question, to build a search index, or to train models. */
 export type CrawlerPurpose = "user" | "search" | "training";
 
-/** One AI crawler Byname recognizes by the user agent token its operator documents. */
 export interface Crawler {
   key: string;
   name: string;
@@ -1607,16 +1605,11 @@ export interface Crawler {
 
 export interface CrawlerSummary {
   status: {
-    /** An admin created an ingest token. */
     connected: boolean;
-    /** The token's last 4 characters; the token itself is never returned. */
     hint: string;
-    /** Where logs go, without the token. */
     ingest_url: string;
-    /** Log lines received, AI or not. */
     lines: number;
     last_received_at: string | null;
-    /** Every known token as one regular expression, to match case-insensitively. */
     pattern: string;
   };
   days: number;
@@ -1639,7 +1632,6 @@ export interface CrawlerHit {
 
 export interface CrawlerHitPage {
   hits: CrawlerHit[];
-  /** Pass as before for the next page; empty on the last. */
   next: string;
 }
 
@@ -1650,10 +1642,8 @@ export interface CrawlerHitFilter {
   limit?: number;
 }
 
-/** A new ingest token, shown once. */
 export interface CrawlerToken {
   token: string;
-  /** The ingest URL with ?token=, for drains that take only a URL. */
   url: string;
   hint: string;
 }
@@ -2423,7 +2413,6 @@ export const api = {
   crawlers: {
     summary: (days: number) => request<CrawlerSummary>("GET", `/v1/crawlers/summary${qs({ days })}`),
     hits: (f: CrawlerHitFilter) => request<CrawlerHitPage>("GET", `/v1/crawlers/hits${qs({ crawler: f.crawler, path: f.path, before: f.before, limit: f.limit })}`),
-    /** Admins only. Replaces the token; the old one stops at once. */
     rotateToken: () => request<CrawlerToken>("POST", "/v1/crawlers/token"),
   },
 

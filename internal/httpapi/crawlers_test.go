@@ -12,7 +12,6 @@ import (
 	"github.com/unkeyed/byname/internal/core"
 )
 
-// send posts a raw log body the way a drain does: no session, no API key.
 func send(t *testing.T, c client, path string, body []byte, header map[string]string) reply {
 	t.Helper()
 	req, err := http.NewRequest("POST", c.base+path, bytes.NewReader(body))
@@ -68,8 +67,6 @@ func TestAICrawlersOverHTTP(t *testing.T) {
 	if got := decode[received](t, r); r.code != http.StatusAccepted || got != (received{Lines: 2, Crawlers: 1, New: 1}) {
 		t.Fatalf("ingest with a bearer token = %d %s", r.code, r.body)
 	}
-	// The URL with ?token= is all a drain that takes only a URL needs, and a
-	// resent batch adds nothing.
 	path := strings.TrimPrefix(tok.URL, testOrigin)
 	r = send(t, c, path, []byte(nginxLines), nil)
 	if got := decode[received](t, r); r.code != http.StatusAccepted || got != (received{Lines: 2, Crawlers: 1, New: 0}) {
@@ -111,7 +108,6 @@ func TestAICrawlersOverHTTP(t *testing.T) {
 	}
 	reader.call("GET", "/v1/crawlers/hits?limit=500", nil, http.StatusBadRequest, nil)
 
-	// Rotating stops the old token at once.
 	person.call("POST", "/v1/crawlers/token", nil, http.StatusCreated, nil)
 	if r := send(t, c, path, []byte(nginxLines), nil); r.code != http.StatusUnauthorized {
 		t.Fatalf("the token before a rotation = %d, want 401", r.code)

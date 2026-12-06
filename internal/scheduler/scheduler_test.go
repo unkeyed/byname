@@ -440,8 +440,6 @@ func (p *pruner) Prune(context.Context) (int64, error) {
 	return 0, p.err
 }
 
-// TestCrawlerHitsArePrunedDaily: the prune runs once a day, and a failed
-// one runs again on the next tick.
 func TestCrawlerHitsArePrunedDaily(t *testing.T) {
 	e := setup(t)
 	p := e.process(nil)

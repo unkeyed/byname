@@ -11,7 +11,6 @@ import (
 
 var now = time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
 
-// Each fixture is built from the field names its platform documents.
 func TestParseEachPlatform(t *testing.T) {
 	for _, tc := range []struct {
 		file  string
@@ -108,7 +107,6 @@ func sameHit(a, b Hit) bool {
 	return a.At.Equal(b.At) && a.Crawler == b.Crawler && a.Host == b.Host && a.Path == b.Path && a.Status == b.Status && a.IP == b.IP && a.UserAgent == b.UserAgent
 }
 
-// The snippets send plain field names, one object or an array of them.
 func TestParsePlainFields(t *testing.T) {
 	body := `{"timestamp":"2026-12-06T11:00:00.250Z","url":"https://Docs.Example.com/start?token=x#top","user_agent":"Mozilla/5.0 (compatible; Claude-SearchBot/1.0)","status":"200","ip":"::ffff:10.0.0.1"}`
 	hits, lines := Parse([]byte(body), now)
@@ -139,8 +137,6 @@ func TestParseNeverKeepsAQueryString(t *testing.T) {
 	}
 }
 
-// A body that is not one valid JSON document is read line by line, so one
-// broken record costs that record only.
 func TestParseSkipsABrokenRecord(t *testing.T) {
 	body := "{\"ua\":\"GPTBot\",\"path\":\"/a\"}\n{\"ua\":\"GPTBot\",\"pa\n{\"ua\":\"ClaudeBot\",\"path\":\"/b\"}\n"
 	hits, lines := Parse([]byte(body), now)
