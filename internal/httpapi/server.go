@@ -191,6 +191,13 @@ var routes = []route{
 	{"POST /v1/mcp-server/grade", needs(core.RunsWrite), (*server).gradeMCPServer},
 	{"POST /v1/mcp-server/review", needs(core.RunsWrite), (*server).reviewMCPTools},
 
+	// AI crawlers: request logs in, the hits of known AI crawlers out.
+	{"POST /ingest/crawlers", public, (*server).ingestCrawlerLogs},
+	{"GET /.well-known/fastly/logging/challenge", public, (*server).fastlyChallenge},
+	{"GET /v1/crawlers/summary", needs(core.ResultsRead), (*server).crawlerSummary},
+	{"GET /v1/crawlers/hits", needs(core.ResultsRead), (*server).crawlerHits},
+	{"POST /v1/crawlers/token", admin, (*server).rotateCrawlerToken},
+
 	{"GET /v1/keys", admin, (*server).listKeys},
 	{"POST /v1/keys", admin, (*server).createKey},
 	{"DELETE /v1/keys/{id}", admin, (*server).revokeKey},

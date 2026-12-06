@@ -250,4 +250,5 @@ func addTools(srv *mcp.Server, svc app.Services) {
 	addSocialTools(srv, svc)
 	addOtherBrandsTools(srv, svc)
 	addMCPGradeTools(srv, svc)
+	addCrawlerTools(srv, svc)
 }

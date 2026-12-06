@@ -122,6 +122,13 @@ tags:
       results:read reads the grades; config:write sets the URL; runs:write
       grades it now; a signed-in admin signs in to a server that asks for
       it, through the server's own OAuth sign-in.
+  - name: crawlers
+    description: >-
+      Which AI crawlers fetch your site, why and which pages, from the
+      request logs your platform sends to POST /ingest/crawlers. Only
+      requests from a known AI crawler are kept, without query strings, for
+      90 days. Crawlers are identified by user agent only. results:read reads
+      them; a signed-in admin creates the ingest token.
   - name: settings
     description: Keys, apps, the team and the Treg token, for signed-in admins, and the consent page.
   - name: auth
@@ -3330,6 +3337,166 @@ paths:
                 $ref: "#/components/schemas/MCPServer"
         "400":
           $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /ingest/crawlers:
+    post:
+      tags: [crawlers]
+      operationId: ingestCrawlerLogs
+      summary: Send request logs; Byname keeps the requests from known AI crawlers and drops the rest.
+      description: >-
+        Takes a JSON array of log records, records one per line (NDJSON), or
+        access log lines in Combined or Common Log Format, gzipped or not
+        (Content-Encoding gzip, or gzip's magic number), at most 10 MiB once
+        unzipped. Records are read through one list of field names that
+        covers Vercel and Netlify log drains, Cloudflare Logpush, Caddy's
+        JSON log and plain names such as user_agent, url, status, timestamp
+        and ip. A record that wraps an access log line in message or log, as
+        Vector and Fluent Bit send it, is read as that line. The ingest token
+        goes in Authorization as a bearer token or in ?token=, and is checked
+        before the body is read. Resending a batch adds nothing.
+      security: []
+      parameters:
+        - name: token
+          in: query
+          schema:
+            type: string
+          description: The ingest token, for drains that take only a URL. Authorization wins when both are set.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                type: object
+          application/x-ndjson:
+            schema:
+              type: string
+          text/plain:
+            schema:
+              type: string
+      responses:
+        "202":
+          description: What the batch held and how much of it was new.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CrawlerReceived"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /.well-known/fastly/logging/challenge:
+    get:
+      tags: [crawlers]
+      operationId: fastlyChallenge
+      summary: Fastly's check before it streams logs to this host. Answers *, any service, since every batch still needs the ingest token.
+      security: []
+      responses:
+        "200":
+          description: The line *.
+          content:
+            text/plain:
+              schema:
+                type: string
+  /v1/crawlers/summary:
+    get:
+      tags: [crawlers]
+      operationId: getCrawlerSummary
+      summary: Whether logs arrive, and AI crawler hits by purpose, crawler, day and page over the last days. Never the ingest token.
+      security:
+        - apiKey: [results:read]
+        - session: [results:read]
+      parameters:
+        - name: days
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 90
+          description: Whole days in the instance's time zone, today included. 28 when left out.
+      responses:
+        "200":
+          description: The summary.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CrawlerSummary"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /v1/crawlers/hits:
+    get:
+      tags: [crawlers]
+      operationId: listCrawlerHits
+      summary: The stored AI crawler requests, newest first, a page at a time.
+      security:
+        - apiKey: [results:read]
+        - session: [results:read]
+      parameters:
+        - name: crawler
+          in: query
+          schema:
+            type: string
+          description: A crawler's key, such as gptbot.
+        - name: path
+          in: query
+          schema:
+            type: string
+          description: An exact path, such as /pricing.
+        - name: before
+          in: query
+          schema:
+            type: string
+          description: The next cursor of the previous page.
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+          description: Hits per page. 50 when left out.
+      responses:
+        "200":
+          description: A page of hits.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CrawlerHitPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /v1/crawlers/token:
+    post:
+      tags: [crawlers]
+      operationId: rotateCrawlerToken
+      summary: Create the ingest token, replacing any earlier one, which stops working at once. The only time the token is returned.
+      security:
+        - session: [admin]
+      responses:
+        "201":
+          description: The new token and the ingest URL with it.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CrawlerToken"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -8595,6 +8762,192 @@ components:
           format: date-time
         last_poll_error:
           type: string
+    CrawlerReceived:
+      type: object
+      required: [lines, crawlers, new]
+      properties:
+        lines:
+          type: integer
+          description: Log lines or records in the body, AI or not.
+        crawlers:
+          type: integer
+          description: Of those, requests from a known AI crawler.
+        new:
+          type: integer
+          description: Of those, requests not already stored. A resent batch has none.
+    CrawlerToken:
+      type: object
+      required: [token, url, hint]
+      properties:
+        token:
+          type: string
+          description: The ingest token, byn_crawl_ and 32 characters. Byname keeps only its hash.
+        url:
+          type: string
+          description: The ingest URL with ?token=, for drains that take only a URL.
+        hint:
+          type: string
+          description: The token's last 4 characters.
+    Crawler:
+      type: object
+      required: [key, name, operator, product, purpose, token, docs]
+      properties:
+        key:
+          type: string
+          description: The stable id stored in every hit, such as gptbot.
+        name:
+          type: string
+        operator:
+          type: string
+        product:
+          type: string
+          description: What a person knows the operator's AI app as.
+        purpose:
+          $ref: "#/components/schemas/CrawlerPurpose"
+        token:
+          type: string
+          description: The user agent token the operator documents, matched case-insensitively.
+        docs:
+          type: string
+          description: The operator's page that documents the token.
+    CrawlerPurpose:
+      type: string
+      enum: [user, search, training]
+      description: user is fetched live for a person's question, search builds an AI app's search index, training collects pages to train models.
+    CrawlerHit:
+      type: object
+      required: [at, crawler, host, path, status, ip, user_agent]
+      properties:
+        at:
+          type: string
+          format: date-time
+        crawler:
+          type: string
+          description: The crawler's key.
+        host:
+          type: string
+          description: Empty when the log format has none.
+        path:
+          type: string
+          description: Without the query string, which is never stored.
+        status:
+          type: integer
+          description: 0 when the log does not say.
+        ip:
+          type: string
+          description: Empty when the log does not say.
+        user_agent:
+          type: string
+          description: As sent, cut to 512 bytes.
+    CrawlerHitPage:
+      type: object
+      required: [hits, next]
+      properties:
+        hits:
+          type: array
+          items:
+            $ref: "#/components/schemas/CrawlerHit"
+        next:
+          type: string
+          description: Pass as before for the next page. Empty on the last page.
+    CrawlerSummary:
+      type: object
+      required: [status, days, purposes, crawlers, daily, pages, known]
+      properties:
+        status:
+          type: object
+          required: [connected, hint, ingest_url, lines, last_received_at, pattern]
+          properties:
+            connected:
+              type: boolean
+              description: An admin created an ingest token.
+            hint:
+              type: string
+              description: The token's last 4 characters. The token itself is never returned.
+            ingest_url:
+              type: string
+              description: Where logs go, without the token.
+            lines:
+              type: integer
+              description: Log lines or records received, AI or not.
+            last_received_at:
+              type: [string, "null"]
+              format: date-time
+            pattern:
+              type: string
+              description: A regular expression of every known crawler's token, to match case-insensitively.
+        days:
+          type: integer
+        purposes:
+          type: array
+          description: Hits by purpose, user first.
+          items:
+            type: object
+            required: [purpose, hits, previous]
+            properties:
+              purpose:
+                $ref: "#/components/schemas/CrawlerPurpose"
+              hits:
+                type: integer
+              previous:
+                type: integer
+                description: Hits in the as many days before the range.
+        crawlers:
+          type: array
+          description: Crawlers seen in the range, most hits first.
+          items:
+            allOf:
+              - $ref: "#/components/schemas/Crawler"
+              - type: object
+                required: [hits, pages, last_seen]
+                properties:
+                  hits:
+                    type: integer
+                  pages:
+                    type: integer
+                    description: Distinct pages fetched.
+                  last_seen:
+                    type: string
+                    format: date-time
+        daily:
+          type: array
+          description: Every day of the range, oldest first.
+          items:
+            type: object
+            required: [date, user, search, training]
+            properties:
+              date:
+                type: string
+                format: date
+              user:
+                type: integer
+              search:
+                type: integer
+              training:
+                type: integer
+        pages:
+          type: array
+          description: The 20 most fetched pages.
+          items:
+            type: object
+            required: [host, path, hits, crawlers]
+            properties:
+              host:
+                type: string
+              path:
+                type: string
+              hits:
+                type: integer
+              crawlers:
+                type: array
+                description: Keys of the crawlers that fetched it, most hits first.
+                items:
+                  type: string
+        known:
+          type: array
+          description: Every crawler Byname recognizes.
+          items:
+            $ref: "#/components/schemas/Crawler"
     MCPServer:
       type: object
       description: Your MCP server as anyone with results:read sees it. Never a token.
