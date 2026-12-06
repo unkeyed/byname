@@ -18,6 +18,7 @@ import (
 	"github.com/unkeyed/byname/internal/changes"
 	"github.com/unkeyed/byname/internal/checks"
 	"github.com/unkeyed/byname/internal/config"
+	"github.com/unkeyed/byname/internal/crawlers"
 	"github.com/unkeyed/byname/internal/db"
 	"github.com/unkeyed/byname/internal/discovery"
 	"github.com/unkeyed/byname/internal/engines"
@@ -92,13 +93,14 @@ func Build(w db.Entity, pool db.Pool, o Options) (app.Services, func(context.Con
 			Secrets: o.Secrets, AllowPrivate: o.AllowPrivateNetworks, UserAgent: "Byname/" + o.Version, RegistryURL: o.MCPRegistryURL,
 			PublicURL: o.PublicURL,
 		}),
+		Crawlers: crawlers.New(pool, crawlers.Options{PublicURL: o.PublicURL, Slug: w.Slug}),
 	}
 	cited := sources.New(pool, settings, sources.Options{AllowPrivate: o.AllowPrivateNetworks, UserAgent: "Byname/" + o.Version, Log: log})
 	run := func(ctx context.Context) {
 		var jobs sync.WaitGroup
 		jobs.Go(func() {
 			scheduler.New(runs, settings, scheduler.Options{Log: log, Sources: cited, Search: traffic, Changes: site, Social: mentions,
-				OtherBrands: []scheduler.Ticker{brands, logoLookups}, MCPReview: svc.MCPGrade}).Run(ctx)
+				OtherBrands: []scheduler.Ticker{brands, logoLookups}, MCPReview: svc.MCPGrade, Crawlers: svc.Crawlers}).Run(ctx)
 		})
 		jobs.Go(func() { alerts.Run(ctx) })
 		jobs.Wait()

@@ -6,6 +6,7 @@ import (
 	"github.com/unkeyed/byname/internal/changes"
 	"github.com/unkeyed/byname/internal/checks"
 	"github.com/unkeyed/byname/internal/config"
+	"github.com/unkeyed/byname/internal/crawlers"
 	"github.com/unkeyed/byname/internal/discovery"
 	"github.com/unkeyed/byname/internal/instance"
 	"github.com/unkeyed/byname/internal/logos"
@@ -28,4 +29,5 @@ type Services struct {
 	Discovery *discovery.Service
 	Logos     *logos.Service
 	MCPGrade  *mcpgrade.Service
+	Crawlers  *crawlers.Service
 }
