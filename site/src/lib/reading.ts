@@ -23,7 +23,14 @@ export const guides: Guide[] = [
     path: "/alternatives",
     title: "Alternatives",
     description:
-      "Fair notes on Peec AI, Profound, OtterlyAI, Semrush's AI Visibility Toolkit, and Ahrefs Brand Radar, and where Byname differs.",
+      "Fair notes on ByDefault, Peec AI, Profound, OtterlyAI, Semrush's AI Visibility Toolkit, and Ahrefs Brand Radar, and where Byname differs.",
+    group: "alternatives",
+  },
+  {
+    path: "/alternatives/bydefault",
+    title: "ByDefault.so alternatives",
+    description:
+      "Byname, Peec AI, Semrush AI Visibility and Notra compared with ByDefault on price, AI apps, articles, crawler logs and MCP. Byname is the free, open source one.",
     group: "alternatives",
   },
   {
