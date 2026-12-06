@@ -122,3 +122,67 @@ func specOperations(t *testing.T, doc []byte) map[string]access {
 	}
 	return ops
 }
+
+var (
+	componentSection = regexp.MustCompile(`^  ([A-Za-z0-9_-]+):$`)
+	componentEntry   = regexp.MustCompile(`^    ([A-Za-z0-9_-]+):`)
+	openAPIRef       = regexp.MustCompile(`\$ref:\s*["']?(#/[^"'\s]+)["']?`)
+)
+
+// TestOpenAPIRefsResolve fails when any $ref in openapi.yaml points to a
+// component that does not exist (for example, schemas nested under the wrong
+// components section, as happened before af4be6d).
+func TestOpenAPIRefsResolve(t *testing.T) {
+	defined := map[string]bool{}
+	byName := map[string]string{}
+	type refUse struct {
+		line   int
+		target string
+	}
+	var refs []refUse
+	inComponents := false
+	section := ""
+	sc := bufio.NewScanner(bytes.NewReader(openapiYAML))
+	for lineNo := 1; sc.Scan(); lineNo++ {
+		line := sc.Text()
+		if m := openAPIRef.FindStringSubmatch(line); m != nil {
+			refs = append(refs, refUse{line: lineNo, target: m[1]})
+		}
+		switch {
+		case line == "components:":
+			inComponents = true
+			section = ""
+		case !inComponents || line == "" || strings.HasPrefix(line, "#"):
+		case !strings.HasPrefix(line, " "):
+			inComponents = false
+			section = ""
+		default:
+			if m := componentSection.FindStringSubmatch(line); m != nil {
+				section = m[1]
+			} else if section != "" {
+				if m := componentEntry.FindStringSubmatch(line); m != nil {
+					target := "#/components/" + section + "/" + m[1]
+					if defined[target] {
+						t.Errorf("openapi.yaml:%d defines %s more than once", lineNo, target)
+					}
+					defined[target] = true
+					byName[m[1]] = target
+				}
+			}
+		}
+	}
+	if len(refs) == 0 {
+		t.Fatal("openapi.yaml has no $ref entries")
+	}
+	for _, r := range refs {
+		if defined[r.target] {
+			continue
+		}
+		name := r.target[strings.LastIndex(r.target, "/")+1:]
+		if other, ok := byName[name]; ok {
+			t.Errorf("openapi.yaml:%d references %s, which is not defined there (found %s; check indentation under components:)", r.line, r.target, other)
+		} else {
+			t.Errorf("openapi.yaml:%d references %s, which is not defined under components:", r.line, r.target)
+		}
+	}
+}
