@@ -1,13 +1,12 @@
 # Deploy Byname to Unkey
 
-This guide runs Byname on [Unkey](https://www.unkey.com/docs/compute/get-started/deploy-from-github) compute, connected to a Postgres database you host elsewhere. At the end, Byname runs at an `unkey.app` URL and you are signed in to its onboarding.
+Run Byname on [Unkey Compute](https://www.unkey.com/docs/compute/get-started/deploy-from-github). You can create a PlanetScale Postgres database through Unkey, connect an existing one, or bring your own Postgres URL.
 
 The deploy prompt on the [landing page](https://byname.dev/#deploy) has a coding agent do these nine steps for you through Unkey's MCP server, and points the agent at this page for Byname's settings. Each step below says what the agent does and how to do it by hand.
 
 You need:
 
 - An Unkey account with a Compute plan. Unkey needs a plan before it deploys anything.
-- A Postgres database. Unkey has no managed database and no persistent disk, and Byname keeps nothing on disk.
 - A GitHub account for your fork of `unkeyed/byname`.
 
 Provider keys, the Treg token and search engine connections are not part of the deployment. You enter them in Byname's onboarding after step 9, so neither the agent nor Unkey's environment ever holds them.
@@ -24,9 +23,17 @@ Then run `/mcp` in Claude Code, pick `unkey`, and choose **Authenticate**. Signi
 
 To deploy by hand, sign in to the [Unkey dashboard](https://app.unkey.com) instead.
 
-## 2. Create the database
+## 2. Choose a database
 
-Create a Postgres database with any managed provider, such as Neon, Supabase, PlanetScale Postgres or Amazon RDS. Pick a region close to the Unkey region you plan to use, for example AWS `us-east-1`.
+### PlanetScale Postgres through Unkey
+
+You can start without a database. A workspace admin [connects a PlanetScale account to Unkey](https://www.unkey.com/docs/compute/integrations/planetscale/connect) and approves access to the organization. If the account isn't connected yet, the agent gives you a link to do this in your browser.
+
+In step 4, you can create a database or connect an existing one. PlanetScale bills for a new database as soon as it's created. The agent asks you to approve the cost first. Unkey supplies the app's connection URL. You'll need a separate credential for migrations in step 6.
+
+### Your own Postgres URL
+
+Use a Postgres database close to your Unkey region, for example in AWS `us-east-1`. Neon, Supabase and Amazon RDS all work.
 
 Copy the connection URL. Most managed providers require TLS, so keep `sslmode=require` if the provider includes it:
 
@@ -36,7 +43,7 @@ postgres://byname:secret@ep-example-123.us-east-1.aws.neon.tech/byname?sslmode=r
 
 Use the direct connection, or a session-mode pooler. A transaction-mode pooler, such as PgBouncer on PlanetScale's port 6432 or Supabase's pooler on port 6543, does not work: Byname's background jobs hold session locks, which a transaction-mode pooler drops between statements.
 
-If the provider gives you a read/write role and a separate admin role that can create tables, as PlanetScale Postgres does, copy both URLs. The read/write URL becomes `DATABASE_URL`. The admin URL is used once, in step 6, and never stored on Unkey.
+Use the read/write URL for `DATABASE_URL`. If that role cannot create tables, keep a separate admin URL for step 6.
 
 ## 3. Fork the repository
 
@@ -51,6 +58,12 @@ Unkey builds from your fork, and the clone lets you run `byname migrate` in step
 ## 4. Create the project and app
 
 In the Unkey dashboard, open **Projects** and click **Create project** with the slug `byname`. Then create an app with the slug `default` from a **GitHub repository**, and pick your fork's default branch. If Unkey's GitHub App cannot see the fork, install it on the fork when Unkey asks. The agent uses `projects.createProject`, `apps.createApp` with `git.repository`, and `github.installApp` for the install link.
+
+If you chose PlanetScale through Unkey, open **Databases** in the project.
+
+1. Choose **Create database** for a new Postgres database or **Connect database** for an existing one. The agent uses `databases.createDatabase` or `databases.connectDatabase`.
+2. Once the database and branch are ready, connect the production branch to the `default` app's **production** environment only (`connections.createConnection`). Leave preview disconnected.
+3. Before saving, name the [direct, unpooled URL](https://www.unkey.com/docs/compute/integrations/planetscale/environment-variables) `DATABASE_URL` and the pooled URL `DATABASE_POOLED_URL`. Byname uses the direct connection on port 5432 so its background jobs can hold session locks.
 
 Set these on the **production** environment, in its build and runtime settings (`environments.updateSettings`):
 
@@ -81,7 +94,7 @@ Unkey stores variables per environment. Set these on the **production** environm
 
 | Variable | Value |
 |---|---|
-| `DATABASE_URL` | The read/write connection URL from step 2. Write-only. |
+| `DATABASE_URL` | The PlanetScale connection sets this automatically. If you brought your own Postgres, set it to the read/write URL from step 2 and mark it write-only. |
 | `ENCRYPTION_KEY` | 32 random bytes from `openssl rand -base64 32`. Write-only. Keep a copy in your password manager: Unkey cannot show a write-only value again, and Byname cannot read its stored provider keys and the secrets of the places notifications go without it. The agent saves it to `~/.byname-encryption-key` with mode `600` and asks you to move it. |
 | `SETUP_TOKEN` | 32 or more random characters, from `openssl rand -hex 32`. Write-only. You open the setup link with it in step 9. |
 | `CLIENT_IP_HEADER` | `X-Forwarded-For`. Unkey's gateway sets it to the client's address, so Byname throttles each client on its own instead of everyone behind the gateway at once. |
@@ -100,12 +113,15 @@ Unkey applies a variable change only to the next deployment. After you change a 
 
 ## 6. Apply the migrations
 
-Byname creates its tables when it starts, through `DATABASE_URL`. That needs a role that can create tables.
+If you supplied your own `DATABASE_URL` and its role can create tables, Byname applies migrations at startup. Skip to step 7.
 
-If step 2 gave you a separate admin URL, apply the migrations from your clone before the first deploy, and keep the admin URL off Unkey:
+[Unkey's PlanetScale credentials](https://www.unkey.com/docs/compute/integrations/planetscale/migrations) can read and write data but cannot create tables. In PlanetScale, create a credential that can change the schema on the same branch you connected in step 4. Use its direct URL, or your provider's separate admin URL if you brought your own Postgres.
+
+Export that URL as `MIGRATION_DATABASE_URL` in your local shell only. Keep it out of chat and off Unkey. Run the migration from your clone before the first deploy.
 
 ```sh
-MIGRATION_DATABASE_URL='the admin url' go run ./cmd/byname migrate
+go run ./cmd/byname migrate
+unset MIGRATION_DATABASE_URL
 ```
 
 `byname migrate` applies pending migrations and exits. Run it again before you deploy a release that adds a migration. [`MIGRATION_DATABASE_URL`](configuration.md#migration_database_url) explains the grants the read/write role needs.

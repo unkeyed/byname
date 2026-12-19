@@ -58,7 +58,9 @@ Add Unkey's MCP server to your coding agent:
 claude mcp add --transport http unkey https://mcp.unkey.com
 ```
 
-Then copy the deploy prompt from the landing page, [byname.dev](https://byname.dev/#deploy), into the agent. The same prompt is in [`site/src/lib/prompt.ts`](site/src/lib/prompt.ts), and served as Markdown at [byname.dev/deploy-prompt.md](https://byname.dev/deploy-prompt.md). It asks for your Postgres URL, forks Byname to your GitHub account with the GitHub CLI, deploys your fork to Unkey, and gives you the link to create your account. To do it by hand, follow [Deploy on Unkey](docs/deploy-unkey.md).
+Then copy the deploy prompt from [byname.dev](https://byname.dev/#deploy) into the agent. Choose whether to create or connect a PlanetScale Postgres database through Unkey or use your own Postgres URL. The agent forks Byname to your GitHub account with the GitHub CLI, deploys your fork to Unkey, and gives you the link to create your account.
+
+The same prompt is in [`site/src/lib/prompt.ts`](site/src/lib/prompt.ts) and at [byname.dev/deploy-prompt.md](https://byname.dev/deploy-prompt.md). To do it by hand, follow [Deploy on Unkey](docs/deploy-unkey.md).
 
 ### Run it locally with Docker
 
