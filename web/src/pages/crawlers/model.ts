@@ -4,7 +4,7 @@ import type { CrawlerPurpose, CrawlerSummary } from "../../api";
 export const purposes: { id: CrawlerPurpose; label: string; hint: string; color: string }[] = [
   { id: "user", label: "Fetched for a person's question", hint: "An AI app fetched the page live because someone asked it something.", color: "var(--series-1)" },
   { id: "search", label: "Search index", hint: "A crawler that builds the index an AI app searches before it answers.", color: "var(--series-3)" },
-  { id: "training", label: "Training", hint: "A crawler that collects pages to train models.", color: "var(--series-7)" },
+  { id: "training", label: "Training", hint: "A crawler that collects pages to train models.", color: "var(--series-4)" },
 ];
 
 export const purposeLabel = (p: CrawlerPurpose) => purposes.find((x) => x.id === p)!.label;

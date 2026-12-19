@@ -3,145 +3,147 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  /* Match the paper, ink, and cobalt used on the Byname website. */
-  --bg: #f4f1ea;
-  --surface: #fffdf8;
-  --header: #f8f5ee;
-  --subtle: oklch(0 0 0 / 0.05);
-  --subtle-strong: oklch(0 0 0 / 0.085);
-  --line: oklch(0 0 0 / 0.09);
-  --line-strong: oklch(0 0 0 / 0.14);
-  --line-hover: oklch(0 0 0 / 0.22);
-  --fg: #15130f;
-  --muted: #4a453c;
-  --faint: #6e675b;
-  --primary: #2340d1;
+  /* Byname's paper and cobalt, with quieter surfaces for dense reports. */
+  --bg: #f8f8f6;
+  --surface: #fff;
+  --sidebar: #f1f1ee;
+  --header: #f7f7f5;
+  --subtle: rgb(34 40 60 / 0.045);
+  --subtle-strong: rgb(34 40 60 / 0.09);
+  --line: rgb(36 39 60 / 0.105);
+  --line-strong: rgb(36 39 60 / 0.18);
+  --line-hover: rgb(36 39 60 / 0.32);
+  --fg: #1c1d24;
+  --muted: #545969;
+  --faint: #626674;
+  --primary: #2a46d2;
   --accent: var(--primary);
-  --accent-soft: color-mix(in srgb, var(--accent) 8%, var(--surface));
-  --primary-hover: #1c34ab;
-  --primary-fg: oklch(1 0 0);
-  --halo: oklch(0 0 0 / 0.08);
+  --accent-soft: #edf0ff;
+  --primary-hover: #2039b6;
+  --primary-fg: white;
+  --halo: rgb(42 70 210 / 0.14);
   --ring: var(--accent);
-  --success: oklch(0.55 0.1 179);
-  --success-soft: oklch(0.74 0.14 172 / 0.14);
-  --warn: oklch(0.57 0.13 64);
-  --warn-soft: oklch(0.86 0.17 88 / 0.24);
-  --danger: oklch(0.56 0.2 33);
-  --danger-soft: oklch(0.63 0.23 32 / 0.09);
-  --info: oklch(0.55 0.16 252);
-  --info-soft: oklch(0.59 0.22 258 / 0.09);
-  --elevation-floating: 0 0 0 1px var(--line), 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
-  --elevation-raised: 0 1px 2px rgb(0 0 0 / 0.04), 0 2px 4px -2px rgb(0 0 0 / 0.05);
-  --elevation-button: inset 0 1px 0 rgb(255 255 255 / 0.12), 0 1px 2px rgb(0 0 0 / 0.08);
-  --scrim: rgb(0 0 0 / 0.2);
-  /* Chart series, in fixed order: validated for colour-blind separation on this surface. */
-  --series-1: #2a78d6;
-  --series-2: #eb6834;
-  --series-3: #1baf7a;
-  --series-4: #eda100;
-  --series-5: #e87ba4;
-  --series-6: #008300;
-  --series-7: #6250d6;
-  --series-8: #e34948;
+  --success: #087653;
+  --success-soft: #e4f7ee;
+  --warn: #97500b;
+  --warn-soft: #fff1d9;
+  --danger: #b8323d;
+  --danger-soft: #ffebec;
+  --info: #215aba;
+  --info-soft: #eaf2ff;
+  --elevation-floating: 0 0 0 1px var(--line), 0 18px 60px -12px rgb(20 26 51 / 0.2), 0 4px 12px -4px rgb(20 26 51 / 0.08);
+  --elevation-raised: 0 1px 2px rgb(28 29 36 / 0.035), 0 4px 12px -8px rgb(28 29 36 / 0.08);
+  --elevation-button: inset 0 1px 0 rgb(255 255 255 / 0.16), 0 1px 2px rgb(27 42 120 / 0.15);
+  --scrim: rgb(18 21 35 / 0.27);
+  /* Fixed slots keep chart colours stable across filters. */
+  --series-1: #3856de;
+  --series-2: #db722e;
+  --series-3: #0a977e;
+  --series-4: #9962c9;
+  --series-5: #cd5089;
+  --series-6: #638422;
+  --series-7: #0588b5;
+  --series-8: #dc4648;
   /* Your brand wherever it sits among others: the ink itself, so it never borrows a series hue that names a surface elsewhere. */
   --you: oklch(0.24 0 0);
   --you-fg: oklch(1 0 0);
   /* Sequential blue for magnitude, light (low) to dark (high), each step with the text colour APCA reads best on it. */
-  --heat-0: #cde2fb;
-  --heat-ink-0: #0b0b0b;
-  --heat-1: #b7d3f6;
-  --heat-ink-1: #0b0b0b;
-  --heat-2: #9ec5f4;
-  --heat-ink-2: #0b0b0b;
-  --heat-3: #86b6ef;
-  --heat-ink-3: #0b0b0b;
-  --heat-4: #6da7ec;
-  --heat-ink-4: #0b0b0b;
-  --heat-5: #5598e7;
-  --heat-ink-5: #ffffff;
-  --heat-6: #3987e5;
-  --heat-ink-6: #ffffff;
-  --heat-7: #2a78d6;
+  --heat-0: #edf1ff;
+  --heat-ink-0: #0b0e1d;
+  --heat-1: #d9e0ff;
+  --heat-ink-1: #0b0e1d;
+  --heat-2: #c4ceff;
+  --heat-ink-2: #0b0e1d;
+  --heat-3: #acbbff;
+  --heat-ink-3: #0b0e1d;
+  --heat-4: #93a6f7;
+  --heat-ink-4: #0b0e1d;
+  --heat-5: #8095ed;
+  --heat-ink-5: #0b0e1d;
+  --heat-6: #6d85e6;
+  --heat-ink-6: #0b0e1d;
+  --heat-7: #4e64cd;
   --heat-ink-7: #ffffff;
-  --heat-8: #256abf;
+  --heat-8: #3b51bd;
   --heat-ink-8: #ffffff;
-  --heat-9: #1c5cab;
+  --heat-9: #2e44ac;
   --heat-ink-9: #ffffff;
-  --heat-10: #184f95;
+  --heat-10: #263a97;
   --heat-ink-10: #ffffff;
-  --heat-11: #104281;
+  --heat-11: #1c2f7a;
   --heat-ink-11: #ffffff;
-  --heat-12: #0d366b;
+  --heat-12: #14245e;
   --heat-ink-12: #ffffff;
   color-scheme: light;
 }
 
 .dark {
-  --bg: #1a1814;
-  --surface: #23201b;
-  --header: #1f1c18;
-  --subtle: oklch(1 0 0 / 0.07);
-  --subtle-strong: oklch(1 0 0 / 0.11);
-  --line: oklch(1 0 0 / 0.1);
-  --line-strong: oklch(1 0 0 / 0.16);
-  --line-hover: oklch(1 0 0 / 0.26);
-  --fg: #ede7da;
-  --muted: #c9c1b1;
-  --faint: #a79f90;
-  --primary: #8c9dff;
-  --accent-soft: color-mix(in srgb, var(--accent) 14%, var(--surface));
-  --primary-hover: #a6b3ff;
-  --primary-fg: #1a1814;
-  --halo: oklch(1 0 0 / 0.1);
-  --success: oklch(0.79 0.15 176);
-  --success-soft: oklch(0.89 0.17 175 / 0.12);
-  --warn: oklch(0.86 0.17 88);
-  --warn-soft: oklch(0.79 0.17 71 / 0.12);
-  --danger: oklch(0.78 0.13 35);
-  --danger-soft: oklch(0.65 0.24 33 / 0.17);
-  --info: oklch(0.76 0.13 250);
-  --info-soft: oklch(0.6 0.22 258 / 0.2);
+  --bg: #161719;
+  --surface: #1f2125;
+  --header: #24262b;
+  --sidebar: #191a1e;
+  --subtle: rgb(221 227 255 / 0.055);
+  --subtle-strong: rgb(221 227 255 / 0.105);
+  --line: rgb(221 227 255 / 0.10);
+  --line-strong: rgb(221 227 255 / 0.18);
+  --line-hover: rgb(221 227 255 / 0.34);
+  --fg: #f3f3f1;
+  --muted: #bec1cc;
+  --faint: #9da2b1;
+  --primary: #a4b1ff;
+  --accent-soft: #2a3152;
+  --primary-hover: #bdc6ff;
+  --primary-fg: #14172d;
+  --halo: rgb(164 177 255 / 0.17);
+  --success: #66dab0;
+  --success-soft: #183932;
+  --warn: #ffbd76;
+  --warn-soft: #422f20;
+  --danger: #ff939b;
+  --danger-soft: #49292f;
+  --info: #92bcff;
+  --info-soft: #233653;
   --elevation-floating: 0 0 0 1px var(--line), 0 10px 15px -3px rgb(0 0 0 / 0.5), 0 4px 6px -4px rgb(0 0 0 / 0.5);
   --elevation-raised: 0 1px 2px rgb(0 0 0 / 0.3);
   --elevation-button: inset 0 1px 0 rgb(255 255 255 / 0.2), 0 1px 2px rgb(0 0 0 / 0.3);
   --scrim: rgb(0 0 0 / 0.5);
-  --series-1: #3987e5;
-  --series-2: #d95926;
-  --series-3: #199e70;
-  --series-4: #c98500;
-  --series-5: #d55181;
-  --series-6: #0ca30c;
-  --series-7: #9085e9;
-  --series-8: #e66767;
+  --series-1: #91a4ff;
+  --series-2: #f5a363;
+  --series-3: #45c7ad;
+  --series-4: #c497ff;
+  --series-5: #fc85ad;
+  --series-6: #a9c864;
+  --series-7: #66cff5;
+  --series-8: #ff7575;
   --you: oklch(0.95 0 0);
   --you-fg: oklch(0.18 0 0);
   /* The same ramp anchored the other way, so low values recede into the dark surface. */
-  --heat-0: #0d366b;
+  --heat-0: #14245e;
   --heat-ink-0: #ffffff;
-  --heat-1: #104281;
+  --heat-1: #1c2f7a;
   --heat-ink-1: #ffffff;
-  --heat-2: #184f95;
+  --heat-2: #263a97;
   --heat-ink-2: #ffffff;
-  --heat-3: #1c5cab;
+  --heat-3: #2e44ac;
   --heat-ink-3: #ffffff;
-  --heat-4: #256abf;
+  --heat-4: #3b51bd;
   --heat-ink-4: #ffffff;
-  --heat-5: #2a78d6;
+  --heat-5: #4e64cd;
   --heat-ink-5: #ffffff;
-  --heat-6: #3987e5;
-  --heat-ink-6: #ffffff;
-  --heat-7: #5598e7;
-  --heat-ink-7: #ffffff;
-  --heat-8: #6da7ec;
-  --heat-ink-8: #0b0b0b;
-  --heat-9: #86b6ef;
-  --heat-ink-9: #0b0b0b;
-  --heat-10: #9ec5f4;
-  --heat-ink-10: #0b0b0b;
-  --heat-11: #b7d3f6;
-  --heat-ink-11: #0b0b0b;
-  --heat-12: #cde2fb;
-  --heat-ink-12: #0b0b0b;
+  --heat-6: #6d85e6;
+  --heat-ink-6: #0b0e1d;
+  --heat-7: #8095ed;
+  --heat-ink-7: #0b0e1d;
+  --heat-8: #93a6f7;
+  --heat-ink-8: #0b0e1d;
+  --heat-9: #acbbff;
+  --heat-ink-9: #0b0e1d;
+  --heat-10: #c4ceff;
+  --heat-ink-10: #0b0e1d;
+  --heat-11: #d9e0ff;
+  --heat-ink-11: #0b0e1d;
+  --heat-12: #edf1ff;
+  --heat-ink-12: #0b0e1d;
   color-scheme: dark;
 }
 
@@ -159,9 +161,9 @@
   --text-*: initial;
   --text-2xs: 0.6875rem;
   --text-2xs--line-height: 1rem;
-  --text-xs: 0.75rem;
-  --text-xs--line-height: 1rem;
-  --text-sm: 0.8125rem;
+  --text-xs: 0.78125rem;
+  --text-xs--line-height: 1.125rem;
+  --text-sm: 0.875rem;
   --text-sm--line-height: 1.25rem;
   --text-sm--letter-spacing: -0.01em;
   --text-base: 0.9375rem;
@@ -180,14 +182,16 @@
   --text-3xl--line-height: 2.25rem;
   --text-3xl--letter-spacing: -0.035em;
 
-  --radius-inner: 0.25rem;
-  --radius-control: 0.375rem;
-  --radius-surface: 0.5rem;
-  --radius-overlay: 0.75rem;
+  --radius-inner: 0.375rem;
+  --radius-control: 0.5625rem;
+  --radius-surface: 0.875rem;
+  --radius-overlay: 1.125rem;
 }
 
 @theme inline {
   --color-bg: var(--bg);
+  --color-sidebar: var(--sidebar);
+  --font-display: "Newsreader Variable", Georgia, "Times New Roman", serif;
   --color-surface: var(--surface);
   --color-header: var(--header);
   --color-subtle: var(--subtle);
@@ -246,12 +250,25 @@
   .font-mono {
     letter-spacing: 0;
   }
+  :where(input[type="radio"], input[type="checkbox"]) {
+    width: 1rem;
+    height: 1rem;
+    flex-shrink: 0;
+    accent-color: var(--accent);
+  }
+  :where(input[type="radio"], input[type="checkbox"]):enabled,
+  label:has(> :is(input[type="radio"], input[type="checkbox"]):enabled) {
+    cursor: pointer;
+  }
+  :where(input[type="search"])::-webkit-search-cancel-button {
+    cursor: pointer;
+  }
   :focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
   }
   ::selection {
-    background: var(--subtle-strong);
+    background: var(--halo);
   }
   button:not(:disabled),
   [role="button"]:not([aria-disabled="true"]) {
@@ -330,6 +347,31 @@
       backdrop-filter: blur(0);
     }
   }
+}
+
+@utility observatory-backdrop {
+  background: url("./assets/observatory-512.webp") center 66% / cover no-repeat;
+}
+
+/* Short forms leave room for the star above the observatory. A narrow banner keeps the building in view. */
+.auth-art {
+  container: auth-art / size;
+}
+
+@container auth-art (aspect-ratio < 6 / 5) {
+  .auth-art img {
+    object-position: center 15%;
+  }
+}
+
+/* One left edge for the report title, tabs, filters and content. */
+@utility report-inset {
+  padding-inline: clamp(1rem, 2.65vw, 2.5rem);
+}
+@utility report-width {
+  width: 100%;
+  max-width: 76rem;
+  margin-inline: auto;
 }
 
 /* A native select with its own chevron, drawn from two gradients so no image URL is needed. */

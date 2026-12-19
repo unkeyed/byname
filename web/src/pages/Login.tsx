@@ -3,22 +3,22 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearchParams } from "react-router";
 import { api, ApiError, oauthURL, type OAuthStart, type SecondFactor, type SignInProvider, type SignInResponse } from "../api";
 import { keys, useAuthOptions } from "../queries";
-import { Button, ErrorNote, Field, Icon, inputClass, LoadBoundary, Logo, Pending } from "../ui";
+import { Button, ErrorNote, Field, Icon, inputClass, LoadBoundary, Logo, Observatory, Pending } from "../ui";
 import { assertPasskey } from "../webauthn";
 
 export function AuthShell({ title, subtitle, children }: { title: string; subtitle?: ReactNode; children: ReactNode }) {
   return (
-    <main className="min-h-full bg-bg px-4 py-12 md:pt-[12vh]">
-      <div className="mx-auto w-full max-w-sm">
-        <div className="mb-6 flex items-center gap-2">
-          <Logo className="size-7 text-sm" />
-          <span className="text-base font-semibold">Byname</span>
-        </div>
-        <div className="rounded-overlay border border-line bg-surface p-6 shadow-raised">
+    <main className="flex min-h-full flex-col bg-surface md:grid md:grid-cols-[1.1fr_1fr] md:grid-rows-1 md:p-4">
+      <div aria-hidden="true" className="auth-art relative m-3 mb-0 max-h-[min(42svh,23rem)] flex-[4_0_6.5rem] overflow-hidden rounded-surface bg-accent-soft sm:basis-36 md:order-last md:m-0 md:max-h-none md:rounded-[1.5rem]">
+        <Observatory sizes="(min-width: 48rem) 48vw, 100vw" className="object-[center_58%]" />
+      </div>
+      <div className="flex flex-[1_0_auto] flex-col justify-center px-6 py-8 md:px-10 md:py-12">
+        <div className="mx-auto w-full max-w-[23rem]">
+          <div className="mb-8 md:mb-12"><Logo className="text-[2rem]" /></div>
           <LoadBoundary>
-            <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-            {subtitle && <p className="mt-1 text-sm text-muted">{subtitle}</p>}
-            <div className="mt-5">{children}</div>
+            <h1 className="font-display text-[2.5rem] leading-[1.05] font-medium tracking-tight text-balance md:text-[2.875rem]">{title}</h1>
+            {subtitle && <p className="mt-2 text-base leading-snug text-pretty text-muted">{subtitle}</p>}
+            <div className="mt-7 [&_button.w-full]:min-h-11 [&_input.w-full]:h-11">{children}</div>
           </LoadBoundary>
         </div>
       </div>
@@ -63,7 +63,7 @@ export function ProviderButtons({ providers, start }: { providers: SignInProvide
 
 export function OrDivider() {
   return (
-    <div className="my-4 flex items-center gap-3 text-xs text-faint" aria-hidden="true">
+    <div className="my-5 flex items-center gap-4 text-xs text-faint" aria-hidden="true">
       <span className="h-px flex-1 bg-line" />
       or
       <span className="h-px flex-1 bg-line" />
@@ -169,11 +169,13 @@ function FirstFactorStep({ expired }: { expired: boolean }) {
             <Button type="submit" className="w-full" disabled={withPassword.isPending}>
               {withPassword.isPending ? "Checking…" : "Sign in with password"}
             </Button>
-            <p className="text-xs text-muted">A password always needs a second step: a code from your authenticator app or a passkey.</p>
+            <p className="text-xs text-muted">You’ll also need a code from your authenticator app or a passkey.</p>
           </form>
         </>
       )}
-      <p className="mt-5 text-xs text-muted">New here? Ask a teammate for an invite link from Settings, Team.</p>
+      <p className="mt-6 border-t border-line pt-5 text-xs leading-relaxed text-muted">
+        <span className="font-medium text-fg">New here?</span> Ask a teammate for an invite from Settings → Team.
+      </p>
     </AuthShell>
   );
 }

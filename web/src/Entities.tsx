@@ -53,11 +53,11 @@ export function EntitySwitcher({ rail, onNavigate }: { rail?: boolean; onNavigat
         onClick={place}
         aria-label={`${name}, switch entity`}
         title={rail ? name : undefined}
-        className={cx("flex h-11 min-w-0 items-center gap-2 rounded-control px-1.5 text-left transition-colors hover:bg-subtle md:h-8", rail ? "lg:flex-1" : "flex-1")}
+        className={cx("flex h-12 min-w-0 items-center gap-2.5 rounded-control border border-line bg-surface px-2.5 text-left shadow-raised transition-colors hover:border-line-hover", rail ? "max-lg:size-10 max-lg:justify-center max-lg:p-0 lg:flex-1" : "flex-1")}
       >
-        <Initials label={name} size={24} className="rounded-control" />
+        <Initials label={name} size={27} className="rounded-[7px]" strong />
         <span className={cx(wideOnly, "min-w-0 flex-1 truncate text-sm font-semibold")}>{name}</span>
-        <Icon name="updown" className={cx(wideOnly, "size-3.5 shrink-0 text-faint")} />
+        <Icon name="updown" className={cx(wideOnly, "size-4 shrink-0 text-faint")} />
       </button>
       <div
         ref={menu}

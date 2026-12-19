@@ -70,8 +70,8 @@ function SearchForm({ s, costs, canEdit }: { s: Settings; costs: Costs["social"]
   return (
     <form onSubmit={submit} className="space-y-10">
       <section>
-        <label className="flex items-start gap-3 text-sm">
-          <input type="checkbox" className="mt-1 size-3.5 accent-[var(--fg)]" checked={on} disabled={!canEdit} onChange={(e) => setOn(e.target.checked)} />
+        <label className="flex items-start gap-3 rounded-surface border border-line bg-surface p-4 text-sm shadow-raised transition-colors has-checked:border-accent has-checked:bg-accent-soft">
+          <input type="checkbox" className="mt-0.5" checked={on} disabled={!canEdit} onChange={(e) => setOn(e.target.checked)} />
           <span>
             <span className="font-medium">Watch X, Reddit, Hacker News, LinkedIn, YouTube, Threads and Bluesky for mentions</span>
             <span className="mt-0.5 block text-muted">
@@ -134,13 +134,13 @@ function SearchForm({ s, costs, canEdit }: { s: Settings; costs: Costs["social"]
             )}
           </p>
         )}
-        <ul className="divide-y divide-line rounded-surface border border-line">
+        <ul className="divide-y divide-line rounded-surface border border-line bg-surface shadow-raised">
           {s.networks.map((n) => (
-            <li key={n.network}>
+            <li key={n.network} className="transition-colors first:rounded-t-surface last:rounded-b-surface has-checked:bg-accent-soft/50 hover:bg-header">
               <label className="flex items-start gap-3 px-3 py-2.5">
                 <input
                   type="checkbox"
-                  className="mt-1.5 size-3.5 accent-[var(--fg)]"
+                  className="mt-1"
                   checked={enabled[n.network]}
                   disabled={!canEdit}
                   onChange={(e) => setEnabled({ ...enabled, [n.network]: e.target.checked })}

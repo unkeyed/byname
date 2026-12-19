@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, Navigate, NavLink, Outlet, useLocation } from "react-router";
-import { api, ApiError } from "./api";
+import { api, ApiError, roleLabel } from "./api";
 import { useCan, useMe } from "./queries";
 import { go, toLogin, useEntity } from "./routing";
 import { EntitySwitcher } from "./Entities";
@@ -11,8 +11,9 @@ import { EngineDrawer } from "./pages/results/EngineDrawer";
 import { Bell } from "./pages/notifications/Bell";
 import { useView } from "./view";
 import { nav } from "./nav";
+import { QuickNav } from "./components/QuickNav";
 import { useTheme, type ThemeMode } from "./theme";
-import { Avatar, Button, buttonClass, Crumbs, cx, EmptyState, ErrorNote, Icon, LoadBoundary, NavMenu, PageHeader, scrollArea, Spinner, useModal, useWide, type IconName } from "./ui";
+import { Avatar, Button, buttonClass, Crumbs, cx, EmptyState, ErrorNote, Icon, LoadBoundary, Logo, NavMenu, PageHeader, Pending, scrollArea, Spinner, useModal, useWide, type IconName } from "./ui";
 
 const themes: { mode: ThemeMode; icon: IconName; label: string }[] = [
   { mode: "system", icon: "monitor", label: "System theme" },
@@ -72,7 +73,7 @@ export function Layout() {
       <Toaster>
       <div className="flex h-full">
         {wide ? (
-          <aside className="flex w-14 shrink-0 flex-col border-r border-line bg-surface lg:w-52">
+          <aside className={cx("flex w-16 shrink-0 flex-col border-r border-line bg-sidebar lg:w-56 xl:w-60", scrollArea)}>
             <NavBody label={me.data.name} theme={theme} rail />
           </aside>
         ) : (
@@ -104,7 +105,7 @@ export function Layout() {
                 <NotSetUp />
               </>
             ) : (
-              <Outlet />
+              <Suspense fallback={<Pending />}><Outlet /></Suspense>
             )}
           </LoadBoundary>
         </main>
@@ -128,9 +129,9 @@ function MenuSheet({ open, onClose, label, theme }: { open: boolean; onClose: ()
       onClick={(e) => e.target === ref.current && onClose()}
       aria-label="Menu"
       data-sheet
-      className="m-0 h-dvh max-h-none w-72 max-w-[85vw] border-0 border-r border-line bg-bg p-0 text-fg shadow-floating"
+      className="m-0 h-dvh max-h-none w-72 max-w-[90vw] border-0 border-r border-line bg-sidebar p-0 text-fg shadow-floating"
     >
-      <div className="flex h-full flex-col">
+      <div className="flex min-h-full flex-col">
         <NavBody label={label} theme={theme} onNavigate={onClose} close={<Button variant="ghost" size="sm" onClick={onClose} aria-label="Close menu" icon className="ml-auto"><Icon name="x" /></Button>} />
       </div>
     </dialog>
@@ -145,6 +146,7 @@ type ThemeState = ReturnType<typeof useTheme>;
 
 function NavBody({ label, theme: [theme, setTheme], rail, onNavigate, close }: { label: string; theme: ThemeState; rail?: boolean; onNavigate?: () => void; close?: ReactNode }) {
   const filters = useView().filterSearch();
+  const role = useMe().data?.role;
   const wideOnly = rail ? "hidden lg:block" : "block";
 
   const logout = async () => {
@@ -157,57 +159,67 @@ function NavBody({ label, theme: [theme, setTheme], rail, onNavigate, close }: {
 
   return (
     <>
-      <div className={cx("flex h-12 shrink-0 items-center gap-2", rail ? "justify-center lg:justify-start lg:px-2.5" : "pr-2 pl-2.5")}>
-        <EntitySwitcher rail={rail} onNavigate={onNavigate} />
-        {close && <span className="flex items-center gap-1">{close}</span>}
+      <div className={cx("flex h-18 shrink-0 items-center justify-between px-5", rail && "max-lg:justify-center max-lg:px-0")}>
+        <Link to="/" aria-label="Byname home" onClick={onNavigate} className={cx(wideOnly, "rounded-control")}>
+          <Logo />
+        </Link>
+        {close ?? <Bell />}
       </div>
-      <nav aria-label="Main" className="flex flex-col gap-0.5 px-2 py-2">
+      <div className={cx("flex shrink-0 px-3", rail && "max-lg:justify-center max-lg:px-0")}>
+        <EntitySwitcher rail={rail} onNavigate={onNavigate} />
+      </div>
+      <div className="mt-3 px-3"><QuickNav rail={rail} onNavigate={onNavigate} /></div>
+      <nav aria-label="Main" className="mt-4 flex flex-col gap-1 px-3 pb-6">
         {nav.map((n) => (
           <NavLink
             key={n.to}
             to={n.filters ? n.to + filters : n.to}
             end={n.to === "/"}
+            aria-label={n.label}
             title={rail ? n.label : undefined}
             onClick={onNavigate}
             className={({ isActive }) =>
               cx(
-                "flex h-11 items-center gap-2.5 rounded-surface px-2.5 md:h-8 text-sm font-medium transition-colors",
-                rail && "justify-center lg:justify-start",
-                isActive ? "bg-accent-soft text-accent" : "text-muted hover:bg-subtle hover:text-fg",
+                "flex h-11 items-center gap-3 rounded-control border px-3 text-sm font-medium transition-colors md:h-10",
+                rail && "max-lg:justify-center max-lg:px-0",
+                n.to === "/mcp-checker" && "mt-4",
+                isActive ? "border-line bg-surface text-accent shadow-raised" : "border-transparent text-muted hover:bg-subtle hover:text-fg",
               )
             }
           >
-            <Icon name={n.icon} />
+            <Icon name={n.icon} className="size-[18px]" />
             <span className={cx(wideOnly, "flex-1")}>{n.label}</span>
           </NavLink>
         ))}
       </nav>
 
-      <div className="mt-auto space-y-2 p-2">
-        <div className="space-y-2 border-t border-line pt-2">
-          <div className={cx("flex rounded-control border border-line p-0.5", rail && "flex-col lg:flex-row")} role="radiogroup" aria-label="Theme">
+      {rail && (
+        <div aria-hidden="true" className="relative hidden flex-1 lg:[@media(min-height:46rem)]:block">
+          <div className="absolute inset-0 mx-auto my-auto max-h-64 observatory-backdrop opacity-40 mix-blend-multiply [mask-image:linear-gradient(transparent,#000_42%,#000_60%,transparent)] dark:opacity-30 dark:mix-blend-luminosity" />
+        </div>
+      )}
+      <div className="mt-auto space-y-2 p-3">
+        <div className="space-y-3">
+          <div className={cx("flex rounded-control bg-subtle p-1", rail && "flex-col lg:flex-row")} role="radiogroup" aria-label="Theme">
             {themes.map((t) => (
-              <button
-                key={t.mode}
-                type="button"
-                role="radio"
-                aria-checked={theme === t.mode}
-                aria-label={t.label}
-                title={t.label}
-                onClick={() => setTheme(t.mode)}
-                className={cx(
-                  "flex h-11 flex-1 items-center justify-center rounded-inner md:h-6 transition-colors",
-                  theme === t.mode ? "bg-subtle-strong text-fg" : "text-faint hover:text-fg",
-                )}
-              >
-                <Icon name={t.icon} className="size-3.5" />
-              </button>
+              <label key={t.mode} title={t.label} className={cx(
+                "relative flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded-inner transition-colors has-focus-visible:outline-2 has-focus-visible:outline-ring md:min-h-7",
+                theme === t.mode ? "bg-surface text-fg shadow-raised" : "text-faint hover:text-fg",
+              )}>
+                <input type="radio" className="sr-only" name="byname-theme" value={t.mode} aria-label={t.label} checked={theme === t.mode} onChange={() => setTheme(t.mode)} />
+                <Icon name={t.icon} className="size-4" />
+              </label>
             ))}
           </div>
-          <div className={cx("flex items-center gap-2 px-1", rail && "flex-col lg:flex-row")}>
-            <Avatar label={label} size={24} />
-            <AccountLabel label={label} className={cx(wideOnly, "min-w-0 flex-1")} />
-            <Bell onClick={onNavigate} />
+          <div className={cx("flex items-center gap-1 border-t border-line pt-3", rail && "flex-col lg:flex-row")}>
+            <Link to="/settings/account" onClick={onNavigate} title="Account settings" className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 rounded-control px-1 hover:bg-subtle">
+              <Avatar label={label} size={32} />
+              <span className={cx("min-w-0 flex-1", rail && "max-lg:sr-only")}>
+                <span className="sr-only">Account settings for </span>
+                <span className="block truncate text-sm font-medium" title={label}>{label}</span>
+                {role && <span className="block text-xs text-faint">{roleLabel[role]}</span>}
+              </span>
+            </Link>
             <Button variant="ghost" size="sm" onClick={() => void logout()} aria-label="Log out" title="Log out" icon>
               <Icon name="logout" className="size-3.5" />
             </Button>
@@ -215,23 +227,6 @@ function NavBody({ label, theme: [theme, setTheme], rail, onNavigate, close }: {
         </div>
       </div>
     </>
-  );
-}
-
-/** An email reads as name, then domain, so neither half is cut off. */
-function AccountLabel({ label, className }: { label: string; className?: string }) {
-  const at = label.indexOf("@");
-  return (
-    <div className={cx("text-xs leading-4 [overflow-wrap:anywhere]", className)} title={label}>
-      {at > 0 ? (
-        <>
-          <div className="font-medium">{label.slice(0, at)}</div>
-          <div className="text-muted">{label.slice(at)}</div>
-        </>
-      ) : (
-        <div className="font-medium">{label}</div>
-      )}
-    </div>
   );
 }
 

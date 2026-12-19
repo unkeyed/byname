@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { api, type SearchPeriod, type SearchStatus } from "../../api";
 import { keys, useMe, useSearchProviders } from "../../queries";
-import { Button, buttonClass, Card, CardHeader, cx, Dialog, DialogBody, EmptyState, ErrorNote, Icon, Pending, RelativeTime, scrollArea, Spinner, useLoading } from "../../ui";
+import { Button, buttonClass, Card, CardHeader, cx, Dialog, DialogBody, EmptyState, ErrorNote, Icon, MetricHeading, Pending, RelativeTime, reportBody, Spinner, useLoading } from "../../ui";
 import { useView } from "../../view";
 import { Segmented, ViewHeader } from "../results/Header";
 import { BrandCard } from "./BrandCard";
@@ -11,6 +11,7 @@ import { DailyChart } from "./DailyChart";
 import { GoalsCard } from "./Goals";
 import {
   change,
+  compact,
   dayRange,
   figureInfo,
   fullDay,
@@ -54,13 +55,13 @@ export function Search() {
       body = state === "ready" ? <Ready key={status.provider} status={status} canEdit={canEdit} admin={admin} /> : <NotReady state={state} status={status} admin={admin} />;
     }
     if (shown.length > 1)
-      pick = <Segmented label="Search engine" value={status.provider} options={shown.map((s) => ({ id: s.provider, label: s.title }))} onChange={(v) => view.set({ provider: v })} />;
+      pick = <Segmented compact label="Search engine" value={status.provider} options={shown.map((s) => ({ id: s.provider, label: s.title }))} onChange={(v) => view.set({ provider: v })} />;
   }
   return (
     <>
       <ViewHeader title="Traffic" range={false} scope={false} action={pick} />
-      <div className={cx("relative min-h-0 flex-1 px-3 py-4 md:px-5 md:py-5", scrollArea)}>
-        <div className="mx-auto max-w-6xl">{body}</div>
+      <div className={reportBody}>
+        <div className="report-width">{body}</div>
       </div>
     </>
   );
@@ -118,9 +119,9 @@ function Ready({ status, canEdit, admin }: { status: SearchStatus; canEdit: bool
     <div className="space-y-4">
       <Notices status={status} admin={admin} />
       <Headline status={status} />
-      <div className="flex flex-col gap-2 pt-2 sm:flex-row sm:items-center sm:justify-between">
-        <h2 className="text-sm font-semibold">Over time</h2>
-        <Segmented label="Chart span" value={span.id} options={spans.map((s) => ({ id: s.id, label: s.label }))} onChange={(v) => view.set({ span: v })} />
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+        <h2 className="text-base font-semibold tracking-tight">Traffic over time</h2>
+        <Segmented compact label="Chart span" value={span.id} options={spans.map((s) => ({ id: s.id, label: s.label }))} onChange={(v) => view.set({ span: v })} />
       </div>
       <DailyCard status={status} from={from} />
       <SearchBreakdown status={status} days={span.days} />
@@ -192,29 +193,23 @@ function Notices({ status: s, admin }: { status: SearchStatus; admin: boolean })
           )}
         </Note>
       )}
-      <div className="space-y-1 text-xs text-muted">
-        <p>
-          Numbers for {siteName(s.data_site)} from {s.product}. Totals go up to {fullDay(s.latest_final_day)},{" "}
-          {s.step_days > 1 ? `the end of the latest week ${s.title} has finished counting.` : `the latest day ${s.title} has finished counting.`}
-          {s.partial_days.length > 0 && <> Days {s.title} is still counting are shaded on the daily chart, and no total includes them.</>}
-          {s.last_sync_at && (
-            <>
-              {" "}
-              Last synced <RelativeTime iso={s.last_sync_at} />.
-            </>
-          )}
-        </p>
-        {s.notes.length > 0 && (
-          <details>
-            <summary className="cursor-pointer py-3.5 font-medium hover:text-fg md:py-0">How {s.title} counts</summary>
-            <ul className="mt-1 list-disc space-y-0.5 pl-5">
-              {s.notes.map((n) => (
-                <li key={n}>{n}</li>
-              ))}
-            </ul>
-          </details>
-        )}
-      </div>
+      <details className="group text-xs text-muted">
+        <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-1 md:min-h-6">
+          <Icon name="globe" className="size-4 shrink-0" />
+          <span className="font-medium text-fg [overflow-wrap:anywhere]">{s.data_site.replace(/^sc-domain:/, "")}</span>
+          <span>· {s.product}</span>
+          {s.last_sync_at && <span className="md:ml-auto">Synced <RelativeTime iso={s.last_sync_at} /></span>}
+          <Icon name="down" className="size-3.5 transition-transform group-open:rotate-180" />
+        </summary>
+        <div className="mt-2 rounded-control bg-subtle px-4 py-3 leading-relaxed">
+          <p className="[overflow-wrap:anywhere]">
+            Totals for {siteName(s.data_site)} include data through {fullDay(s.latest_final_day)},{" "}
+            {s.step_days > 1 ? `the end of the latest week ${s.title} has finished counting.` : `the latest day ${s.title} has finished counting.`}
+            {s.partial_days.length > 0 && <> The shaded days are still being counted and are excluded from totals.</>}
+          </p>
+          {s.notes.length > 0 && <ul className="mt-2 list-disc space-y-0.5 pl-5">{s.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
+        </div>
+      </details>
     </>
   );
 }
@@ -230,15 +225,15 @@ function Headline({ status }: { status: SearchStatus }) {
   const figures = headline(status);
   return (
     <section aria-label={`Latest ${span}`}>
-      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3">
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
         <h2 className="text-sm font-semibold">
-          Latest {span}, {dayRange(cur.from, cur.to)}
+          Last {span} <span className="ml-1 text-xs font-normal text-muted">{dayRange(cur.from, cur.to)}</span>
         </h2>
         <span className="text-xs text-muted">{prev ? `Compared with ${dayRange(prev.from, prev.to)}` : `No earlier ${span} to compare with yet`}</span>
       </div>
-      <div className={cx("grid grid-cols-2 gap-3 sm:grid-cols-3", figures.length === 5 ? "xl:grid-cols-5" : "xl:grid-cols-4")}>
+      <div className={cx("grid grid-cols-2 gap-2 md:gap-3", figures.length === 5 ? "sm:grid-cols-4 xl:grid-cols-5" : "sm:grid-cols-4")}>
         {figures.map((h) => (
-          <HeadlineTile key={h.key} label={h.label} hint={h.hint} value={h.format(h.value(cur))} delta={<Change cur={cur} prev={prev} h={h} />} />
+          <HeadlineTile key={h.key} h={h} cur={cur} prev={prev} wide={figures.length === 5 && h.key === "non_brand"} />
         ))}
       </div>
       {cur.days_with_data < cur.days && (
@@ -250,13 +245,28 @@ function Headline({ status }: { status: SearchStatus }) {
   );
 }
 
-function HeadlineTile({ label, hint, value, delta }: { label: string; hint: string; value: string; delta: ReactNode }) {
+function HeadlineTile({ h, cur, prev, wide }: { h: HeadlineFigure; cur: SearchPeriod; prev: SearchPeriod | null; wide: boolean }) {
+  const value = h.format(h.value(cur));
   return (
-    <Card className="flex flex-col gap-1 px-3 py-3 sm:px-4">
-      <h3 className="text-xs font-medium text-muted">{label}</h3>
-      <span className="mt-auto text-3xl font-semibold tabular-nums">{value}</span>
-      <div className="min-h-4 text-xs">{delta}</div>
-      <details className="text-xs text-muted"><summary className="cursor-pointer">About this metric</summary><p className="mt-1">{hint}</p></details>
+    <Card className={cx("group @container relative flex flex-col gap-1.5 px-3 py-3 transition-colors hover:border-line-hover hover:bg-header sm:px-4 md:py-4",
+      wide && "max-xl:col-span-full max-xl:flex-row max-xl:flex-wrap max-xl:items-center max-xl:justify-between")}>
+      <MetricHeading label={h.label}>
+        <p className="mb-5 text-sm text-muted">{h.hint}</p>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-sm">
+          <span>{dayRange(cur.from, cur.to)}</span><strong className="font-semibold tabular-nums">{value}</strong>
+        </div>
+        {prev && (
+          <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-sm text-muted">
+            <span>{dayRange(prev.from, prev.to)}</span><span className="tabular-nums">{h.format(h.value(prev))}</span>
+          </div>
+        )}
+      </MetricHeading>
+      <div className={cx("mt-auto flex flex-col gap-1", wide && "max-xl:mt-0 max-xl:flex-row max-xl:items-center max-xl:gap-3")}>
+        <span className="text-[clamp(1.25rem,17cqi,2.125rem)] leading-tight font-medium tracking-[-0.045em] tabular-nums" title={value}>
+          {value.length > 9 ? compact(h.value(cur)) : value}
+        </span>
+        <div className="text-xs"><Change cur={cur} prev={prev} h={h} /></div>
+      </div>
     </Card>
   );
 }
@@ -268,7 +278,7 @@ function Change({ cur, prev, h }: { cur: SearchPeriod; prev: SearchPeriod | null
   const up = h.lowerIsBetter ? !c.good : c.good;
   return (
     <span className={cx("inline-flex items-center gap-0.5 font-medium", c.good ? "text-success" : "text-danger")}>
-      <Icon name={up ? "up" : "down"} className="size-3" />
+      <Icon name={up ? "rising" : "falling"} className="size-3.5" />
       {c.text} {h.lowerIsBetter ? (c.good ? "better" : "worse") : up ? "up" : "down"}
     </span>
   );
@@ -298,7 +308,7 @@ function DailyCard({ status, from }: { status: SearchStatus; from: string }) {
     );
   return (
     <Card>
-      <CardHeader title="Clicks and appearances per day" description="Each on its own scale. Appearances often rise and fall with how many people search, not with where you rank." />
+      <CardHeader title="Daily clicks and appearances" description="Each chart has its own scale. Search demand can change how often your site appears, even when its rank stays the same." />
       {body}
       <Dialog title="Changes that went live" open={onDay.length > 0} onClose={() => setOnDay([])}>
         <DialogBody>

@@ -2,11 +2,11 @@ import { useQuery } from "@tanstack/react-query";
 import { api, type AnswerSummary, type Dot, type DotState, type PromptRow, type ResultsFilter, type Run, type RunRef } from "../../api";
 import { shortDay, useLabels } from "../../lines";
 import { keys, useAnsweredRuns, useSettings, useSurfaces } from "../../queries";
-import { Badge, Button, Card, cx, EmptyState, ErrorNote, inputClass, Pending, RowButton, scrollArea, ScrollX, selectClass, useLoading, useWide } from "../../ui";
+import { Badge, Card, cx, EmptyState, ErrorNote, inputClass, Pending, RowButton, reportBody, ScrollX, selectClass, useLoading, useWide } from "../../ui";
 import { runTime, useFilter, useView } from "../../view";
 import { AnalyticsActions } from "./AnalyticsActions";
 import { ViewHeader } from "./Header";
-import { CellMark } from "./QuestionsTable";
+import { CellMark, QuestionToolbar } from "./QuestionsTable";
 import { Tabs, useTab } from "./Tabs";
 import { CountAnyway, LeftOutBadge } from "./Scoring";
 
@@ -44,8 +44,8 @@ export function Questions() {
         title="Questions"
         range={tab === "questions"}
       />
-      <div className={cx("relative min-h-0 flex-1 px-3 py-4 md:px-5 md:py-5", scrollArea)}>
-        <div className="mx-auto max-w-6xl space-y-4">
+      <div className={reportBody}>
+        <div className="report-width space-y-4">
           <Tabs label="Question views" tabs={tabs} current={tab} />
           {body}
         </div>
@@ -57,7 +57,7 @@ export function Questions() {
 const dotLook: Record<DotState, { label: string; className: string }> = {
   named: { label: "Named you", className: "bg-success" },
   cited: { label: "Linked to your site, not named", className: "bg-info" },
-  not_named: { label: "Not named", className: "border border-line-hover bg-transparent" },
+  not_named: { label: "Not named", className: "border border-faint/80 bg-transparent" },
   failed: { label: "No AI app answered", className: "bg-subtle-strong" },
 };
 
@@ -75,7 +75,7 @@ const maxDots = 10;
 function RunDots({ row, runs }: { row: PromptRow; runs: RunRef[] }) {
   const from = Math.max(0, runs.length - maxDots);
   return (
-    <span className="flex flex-wrap items-center gap-1.5 md:justify-end">
+    <span className="flex items-center gap-1.5 md:justify-end md:max-xl:gap-1">
       {runs.slice(from).map((r, i) => (
         <RunDot key={r.id} run={r} dot={row.dots[from + i]} />
       ))}
@@ -100,7 +100,7 @@ function DotKey({ runs }: { runs: RunRef[] }) {
 export function Instead({ names, max = 3 }: { names: string[]; max?: number }) {
   if (names.length === 0) return <span className="text-xs text-faint">–</span>;
   return (
-    <span className="flex flex-wrap gap-1" title={names.join(", ")}>
+    <span className="flex flex-wrap gap-1.5" title={names.join(", ")}>
       {names.slice(0, max).map((n) => (
         <Badge key={n} tone="outline">
           {n}
@@ -160,54 +160,58 @@ function QuestionList({ filter }: { filter: ResultsFilter }) {
 
   return (
     <Card className={cx(prompts.isPlaceholderData && "opacity-60")}>
-      <div className="flex flex-col gap-2 border-b border-line px-4 py-3 sm:flex-row sm:flex-wrap sm:items-center">
-        <input type="search" aria-label="Search questions" placeholder="Search questions" value={view.get("search")} onChange={(e) => view.set({ search: e.target.value })} className={cx(inputClass, "sm:max-w-64")} />
-        <select aria-label="Group" className={cx(selectClass, "text-xs")} value={group} onChange={(e) => view.set({ group: e.target.value })}>
-          <option value="">All groups</option>
-          {groups.map((g) => (
-            <option key={g} value={g}>
-              {g}
-            </option>
-          ))}
-        </select>
-        <select aria-label="Result" className={selectClass} value={result} onChange={(e) => view.set({ result: e.target.value })}>
-          <option value="">All results</option><option value="missed">Missed by an app or model</option><option value="named">Named you</option>
-          <option value="never">Never named you</option><option value="linked">Linked to your site</option><option value="changed">Changed since prior check</option>
-          <option value="gained">Gained a mention</option><option value="lost">Lost a mention</option><option value="excluded">Excluded from scores</option>
-        </select>
-        <select aria-label="Sort questions" className={selectClass} value={sort} onChange={(e) => view.set({ sort: e.target.value })}>
-          <option value="">Question order</option><option value="missed">Most misses</option><option value="best">Best position</option><option value="question">Question A–Z</option>
-        </select>
-        {(search || group || result || sort) && <Button size="sm" variant="ghost" onClick={() => view.set({ search: null, group: null, result: null, sort: null })}>Clear table filters</Button>}
-      </div>
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2">
-        <p className="text-xs text-muted">{needsDetail && !detail.isSuccess ? `${rows.length} questions` : `${shown.length} of ${rows.length} questions`} · Latest in scope: check #{latest_run_id}, {shortDay(latest.started_at)}</p>
-        <div className="flex flex-wrap gap-1">
+      <QuestionToolbar groups={groups} outcomes={[
+        { id: "", label: "All results" },
+        { id: "missed", label: "Missed by an app or model" },
+        { id: "named", label: "Named you" },
+        { id: "never", label: "Never named you" },
+        { id: "linked", label: "Linked to your site" },
+        { id: "changed", label: "Changed since prior check" },
+        { id: "gained", label: "Gained a mention" },
+        { id: "lost", label: "Lost a mention" },
+        { id: "excluded", label: "Excluded from scores" },
+      ]} sorts={[
+        { id: "", label: "Question order" },
+        { id: "missed", label: "Most misses" },
+        { id: "best", label: "Best position" },
+        { id: "question", label: "Question A–Z" },
+      ]} />
+      <div className="flex items-center justify-between gap-2 border-b border-line px-3 pb-2 md:px-4">
+        <p className="text-xs text-muted">{needsDetail && !detail.isSuccess ? `${rows.length} questions` : `${shown.length} of ${rows.length} questions`} <span className="block md:inline"><span className="max-md:hidden">· </span>Latest check #{latest_run_id}, {shortDay(latest.started_at)}</span></p>
+        <div className="flex shrink-0 gap-1">
           <AnalyticsActions page="questions" scope={`Check #${latest_run_id} · ${shortDay(latest.started_at)} · ${filter.surface ?? "All apps"} · ${filter.model ?? "All models"}`} csv={!prompts.isPlaceholderData && (!needsDetail || detail.isSuccess) ? {
             headers: ["Question", "Group", "App/model series that named you", "Answered series", "Best position", "Named instead", "Counts in scores"],
             rows: shown.map((r) => [r.question.text, r.question.group, r.named_by.length, r.answered, r.best_position, r.instead.join(", "), r.question.counts_in_scores]),
           } : undefined} />
         </div>
       </div>
-      <DotKey runs={runs} />
+      {wide ? <DotKey runs={runs} /> : (
+        <details className="border-b border-line bg-header text-xs text-muted">
+          <summary className="cursor-pointer px-4 py-3.5 font-medium">Reading the check history</summary>
+          <DotKey runs={runs} />
+        </details>
+      )}
       {needsDetail && detail.isPending ? <Pending /> : needsDetail && detail.isError ? <div className="px-4 py-3"><ErrorNote error={detail.error} /></div> : wide ? (
         <ScrollX label="questions table">
           <table className="w-full min-w-[38rem] table-fixed text-sm">
             <thead className="border-b border-line text-xs text-muted">
               <tr>
-                <th scope="col" className="sticky left-0 z-[1] w-[34%] min-w-48 bg-surface px-3 py-2 text-left font-medium shadow-[inset_-1px_0_0_var(--line)]">
+                <th scope="col" className="sticky left-0 z-[1] bg-surface px-3 py-2 text-left font-medium shadow-[inset_-1px_0_0_var(--line)]">
                   Question
                 </th>
-                <th scope="col" className="w-[18%] min-w-24 px-3 py-2 text-left font-medium">Named you in</th>
+                <th scope="col" className="w-[19%] px-3 py-2 text-left font-medium">
+                  Named you
+                  <span className="block font-normal text-faint">App/model pairs</span>
+                </th>
                 <th scope="col" className="w-[12%] min-w-20 px-3 py-2 text-left font-medium">Best position</th>
-                <th scope="col" className="w-[18%] min-w-24 px-3 py-2 text-left font-medium">Named instead</th>
-                <th scope="col" className="w-[18%] min-w-30 px-3 py-2 text-right font-medium">Checks, newest last</th>
+                <th scope="col" className="w-[16%] px-3 py-2 text-left font-medium">Named instead</th>
+                <th scope="col" className="w-40 px-3 py-2 text-right font-medium xl:w-46">Checks, newest last</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
               {shown.map((r) => (
                 <tr key={r.question.id} className="group relative hover:bg-subtle">
-                  <td data-sticky className="sticky left-0 z-[1] w-[34%] min-w-48 max-w-72 bg-surface px-3 py-2 shadow-[inset_-1px_0_0_var(--line)] group-hover:bg-[color-mix(in_oklab,var(--surface),var(--fg)_5%)]">
+                  <td data-sticky className="sticky left-0 z-[1] bg-surface [overflow-wrap:anywhere] px-3 py-2 shadow-[inset_-1px_0_0_var(--line)] group-hover:bg-[color-mix(in_oklab,var(--surface),var(--fg)_5%)]">
                     <div className="font-medium group-hover:underline">{r.question.text}</div>
                     <div className="flex flex-wrap items-center gap-x-2 text-xs text-faint">
                       {r.question.group}
@@ -217,7 +221,7 @@ function QuestionList({ filter }: { filter: ResultsFilter }) {
                   <td className="px-3 py-2 align-top">
                     <RowButton label={r.question.text} onClick={() => open(r)} />
                     <div className="tabular-nums">
-                      {r.named_by.length} <span className="text-faint">of {r.answered} app/model series</span>
+                      <span className="font-medium">{r.named_by.length}</span> <span className="text-faint">of {r.answered}</span>
                     </div>
                     <CountAnyway question={r.question} />
                   </td>
@@ -237,7 +241,7 @@ function QuestionList({ filter }: { filter: ResultsFilter }) {
         <ul className="divide-y divide-line">
           {shown.map((r) => (
             <li key={r.question.id}>
-              <button type="button" onClick={() => open(r)} className="block w-full space-y-2 px-4 py-3 text-left hover:bg-subtle">
+              <button type="button" onClick={() => open(r)} className="block w-full space-y-2 px-4 py-4 text-left hover:bg-subtle">
                 <span className="block">
                   <span className="block font-medium">{r.question.text}</span>
                   <span className="flex flex-wrap items-center gap-x-2 text-xs text-faint">
@@ -247,7 +251,7 @@ function QuestionList({ filter }: { filter: ResultsFilter }) {
                 </span>
                 <span className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted tabular-nums">
                   <span>
-                    Named you in <span className="font-medium text-fg">{r.named_by.length}</span> of {r.answered} app/model series
+                    Named you in <span className="font-medium text-fg">{r.named_by.length}</span> of {r.answered} app/model {r.answered === 1 ? "pair" : "pairs"}
                   </span>
                   {r.best_position && (
                     <span>

@@ -5,7 +5,7 @@ import { BrandMark } from "../../brandmark";
 import { Donut, type Segment } from "../../charts";
 import { lineKey, pct, shortDay, useLabels } from "../../lines";
 import { keys, useAnsweredRuns, useBrands, useSettings, useSurfaces } from "../../queries";
-import { Badge, Card, CardHeader, cx, EmptyState, ErrorNote, Pending, scrollArea, ScrollX, useLoading } from "../../ui";
+import { Badge, Card, CardHeader, cx, EmptyState, ErrorNote, Pending, reportBody, ScrollX, useLoading } from "../../ui";
 import { useFilter, useView } from "../../view";
 import { useOpenEngine } from "./EngineDrawer";
 import { AlsoNamed } from "./AlsoNamed";
@@ -46,8 +46,8 @@ export function Competitors() {
   return (
     <>
       <ViewHeader title="Competitors" grouping />
-      <div className={cx("relative min-h-0 flex-1 px-3 py-4 md:px-5 md:py-5", scrollArea)}>
-        <div className="mx-auto max-w-6xl">{body}</div>
+      <div className={reportBody}>
+        <div className="report-width">{body}</div>
       </div>
     </>
   );
@@ -75,16 +75,16 @@ function ShareOfMentions({ data, scope, updating }: { data: Data; scope: string;
   const segments: Segment[] = [...top.map((b) => ({ key: String(b.brand_id), label: `${b.name}: ${pct(b.share)}`, value: b.mentions, color: color(b) })), ...(rest ? [{ key: "other", label: `Other brands: ${pct(rest / data.mentions)}`, value: rest, color: "var(--line-hover)" }] : [])];
   return (
     <Card>
-      <CardHeader
+      <CardHeader compactActions
         title="Share of mentions"
-        description={`Of all the times AI named you or a competitor, how often it was each brand: ${data.mentions} mentions over ${data.runs} ${data.runs === 1 ? "check" : "checks"}. Technologies are left out.`}
+        description={`${data.mentions.toLocaleString()} mentions across ${data.runs} ${data.runs === 1 ? "check" : "checks"}. Includes your brand and competitors. Excludes technologies.`}
       >
         <AnalyticsActions page="competitors" scope={scope} csv={!updating ? {
           headers: ["Brand", "Type", "Rank", "Mentions", "Share", "Checks"],
           rows: data.brands.map((b) => [b.name, b.kind, b.rank || null, b.mentions, b.share, data.runs]),
         } : undefined} />
       </CardHeader>
-      <div className="flex flex-col items-center gap-6 px-4 pb-4 sm:flex-row sm:items-start">
+      <div className="flex flex-col items-center gap-5 px-3 pb-4 sm:flex-row sm:gap-8 sm:px-5">
         <Donut segments={segments} label={`Share of mentions: ${segments.map((s) => s.label).join(", ")}`}>
           <div>
             {self?.rank ? (
@@ -98,24 +98,24 @@ function ShareOfMentions({ data, scope, updating }: { data: Data; scope: string;
             )}
           </div>
         </Donut>
-        <table className="w-full text-sm">
+        <table className="w-full text-sm max-sm:text-xs">
           <thead className="text-xs text-muted">
             <tr>
-              <th className="py-1 text-left font-medium">Rank</th>
+              <th className="py-1 pr-2 text-left font-medium">Rank</th>
               <th className="py-1 text-left font-medium">Brand</th>
               <th className="py-1 text-right font-medium">Mentions</th>
-              <th className="py-1 text-right font-medium">Share</th>
+              <th className="py-1 pl-3 text-right font-medium">Share</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-line">
             {[...data.brands].sort((a, b) => (a.rank || Infinity) - (b.rank || Infinity) || a.name.localeCompare(b.name)).map((b) => (
               <tr key={b.brand_id} className={b.kind === "self" ? "font-semibold" : undefined}>
                 <td className="py-1.5 text-muted tabular-nums">{b.rank ? `#${b.rank}` : "–"}</td>
-                <td className="py-1.5">
-                  <span className="flex items-center gap-2">
+                <td className="py-2 pr-2">
+                  <span className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                     <span className="size-2.5 shrink-0 rounded-[3px]" style={{ background: top.includes(b) ? color(b) : "var(--line-hover)" }} aria-hidden="true" />
-                    <BrandMark id={b.brand_id} name={b.name} />
-                    {b.name}
+                    <span className="hidden sm:inline-flex"><BrandMark id={b.brand_id} name={b.name} /></span>
+                    <span className="min-w-0 [overflow-wrap:anywhere]">{b.name}</span>
                     {b.kind === "self" && <Badge>You</Badge>}
                   </span>
                 </td>
@@ -150,7 +150,7 @@ function Heatmap({ data }: { data: Data }) {
   if (data.columns.length === 0) return null;
   return (
     <Card>
-      <CardHeader title="Named by each AI app" description="Each cell is the share of that AI app's answers naming the brand, on the scale below. Tap or focus a cell for the count, or open a column for that AI app." />
+      <CardHeader title="Named by each AI app" description="The percentage of each app’s answers that named a brand. Tap or focus a cell for the count, or select an app to explore its answers." />
       <div className="px-4 pb-4">
         <ScrollX label="brands by AI app">
           <table className="w-full table-fixed border-separate border-spacing-0.5 text-xs" style={{ minWidth: `calc(7.5rem + ${data.columns.length} * 5.5rem)` }}>
@@ -162,12 +162,12 @@ function Heatmap({ data }: { data: Data }) {
             </colgroup>
             <thead>
               <tr>
-                <th className="sticky left-0 z-[1] bg-surface" />
+                <th scope="col" className="sticky left-0 z-[1] bg-surface text-left font-medium text-muted">Brand</th>
                 {data.columns.map((c) => (
                   <th key={lineKey(c)} scope="col" className="px-0.5 pb-1 text-left align-bottom font-medium text-muted">
-                    <button type="button" onClick={() => openEngine(c)} title={`${c.models.length ? `${c.models.join(", ")}. ` : ""}Open ${labels.line(c.pair, c.models)}`} className="block w-full rounded-control px-1 py-0.5 text-left hover:bg-subtle">
-                      <span className="line-clamp-2 h-8 text-fg underline decoration-line-hover underline-offset-2">{labels.surfaceTitle(c.pair.surface)}</span>
-                      <span className={cx("block h-4 truncate", c.fidelity === "approximation" ? "text-warn" : "font-normal")}>
+                    <button type="button" onClick={() => openEngine(c)} title={`${c.models.length ? `${c.models.join(", ")}. ` : ""}Open ${labels.line(c.pair, c.models)}`} className="block min-h-11 w-full rounded-control px-1 py-0.5 text-left hover:bg-subtle">
+                      <span className="line-clamp-2 text-fg underline decoration-line-hover underline-offset-2">{labels.surfaceTitle(c.pair.surface)}</span>
+                      <span className={cx("block truncate empty:hidden", c.fidelity === "approximation" ? "text-warn" : "font-normal")}>
                         {c.pair.model || (c.models.length > 1 ? `${c.models.length} models` : c.fidelity === "approximation" ? "Stand-in" : "")}
                       </span>
                     </button>

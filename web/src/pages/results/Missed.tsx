@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api, type Gap, type GapPair, type PageCheck, type ResultsFilter, type SourcePage } from "../../api";
 import { andList, shortUrl, useLabels } from "../../lines";
 import { keys, useAnsweredRuns, useSettings, useSurfaces } from "../../queries";
-import { Badge, Button, Card, CardHeader, cx, EmptyState, ErrorNote, Icon, Pending, scrollArea, ScrollX, useLoading } from "../../ui";
+import { Badge, Button, Card, CardHeader, cx, EmptyState, ErrorNote, Icon, Pending, reportBody, ScrollX, Totals, useLoading, useWide } from "../../ui";
 import { useFilter, useView } from "../../view";
 import { AgentPromptButton } from "./AgentPrompt";
 import { HandledList, MarkedPages, MarkHandled } from "./Handled";
@@ -54,8 +54,8 @@ export function Missed() {
         range={false}
         scope={tab === "questions"}
       />
-      <div className={cx("relative min-h-0 flex-1 px-3 py-4 md:px-5 md:py-5", scrollArea)}>
-        <div className="mx-auto max-w-6xl space-y-4">
+      <div className={reportBody}>
+        <div className="report-width space-y-4">
           <Tabs label="Missed questions views" tabs={tabs} current={tab} />
           {body}
         </div>
@@ -69,8 +69,8 @@ export function SourcesPage() {
   return (
     <>
       <ViewHeader title="Sources" />
-      <div className={cx("relative min-h-0 flex-1 px-3 py-4 md:px-6 md:py-5", scrollArea)}>
-        <div className="mx-auto max-w-6xl">{ready ? <LinkedPages filter={filter} /> : <Pending />}</div>
+      <div className={reportBody}>
+        <div className="report-width">{ready ? <LinkedPages filter={filter} /> : <Pending />}</div>
       </div>
     </>
   );
@@ -290,64 +290,97 @@ const firstPages = 25;
 function LinkedPages({ filter }: { filter: ResultsFilter }) {
   const view = useView();
   const [all, setAll] = useState(false);
+  const wide = useWide();
   const sources = useQuery({ queryKey: keys.sources(filter), queryFn: () => api.sources(filter) });
   if (sources.isPending) return <Pending />;
   if (sources.isError) return <ErrorNote error={sources.error} />;
   const s = sources.data;
   if (s.citations === 0) return <Card className="px-4 py-10 text-center text-sm text-muted">No answer in this range linked to a page.</Card>;
+  const sites = s.domains.slice(0, 15);
+  const most = Math.max(1, ...sites.map((d) => d.citations));
   const pitchOnly = view.get("only") === "outreach";
   const pitchCount = s.pages.filter((p) => p.outreach).length;
   const pages = pitchOnly ? s.pages.filter((p) => p.outreach) : s.pages;
 
   return (
     <div className={cx("space-y-4", sources.isPlaceholderData && "opacity-60")}>
-      <p className="text-xs text-muted">
-        {s.citations} links in {s.citing} of {s.answered} answers, to {s.domain_count} {s.domain_count === 1 ? "site" : "sites"} and {s.page_count} pages. Byname reads each page after a check to see who it names. A page that
-        builds itself in the browser can read as not naming you.
-      </p>
-      <Card>
-        <CardHeader title="Sites AI links to most" description={s.domain_count > s.domains.length ? `The ${s.domains.length} most linked of ${s.domain_count}.` : undefined} />
-        <ScrollX label="linked sites">
-          <table className="w-full min-w-max text-sm">
-            <thead className="border-y border-line text-xs text-muted">
-              <tr>
-                <th scope="col" className="px-4 py-2 text-left font-medium">Site</th>
-                <th scope="col" className="px-3 py-2 text-right font-medium">Links</th>
-                <th scope="col" className="px-3 py-2 text-right font-medium">Answers</th>
-                <th scope="col" className="px-3 py-2 text-right font-medium">Pages</th>
-                <th scope="col" className="px-4 py-2 text-right font-medium">Pages to pitch</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              {s.domains.slice(0, 15).map((d) => (
-                <tr key={d.domain}>
-                  <td className="px-4 py-2">
-                    <span className="flex items-center gap-2">
-                      <span className={cx(d.is_self && "font-semibold")}>{d.domain || "unknown"}</span>
-                      {d.is_self && <Badge>You</Badge>}
-                    </span>
-                  </td>
-                  <td className="px-3 py-2 text-right tabular-nums">{d.citations}</td>
-                  <td className="px-3 py-2 text-right tabular-nums">{d.answers}</td>
-                  <td className="px-3 py-2 text-right tabular-nums">{d.pages}</td>
-                  <td className="px-4 py-2 text-right tabular-nums">{d.outreach || <span className="text-faint">–</span>}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </ScrollX>
+      <Card className="px-4 py-4 md:px-5 md:py-5">
+        <Totals items={[
+          { label: "Links", value: s.citations.toLocaleString(), icon: "link" },
+          { label: "Answers with links", value: s.citing.toLocaleString(), detail: `of ${s.answered.toLocaleString()}`, icon: "message" },
+          { label: "Sites", value: s.domain_count.toLocaleString(), icon: "globe" },
+          { label: "Pages", value: s.page_count.toLocaleString(), icon: "layers" },
+        ]} />
       </Card>
       <Card>
-        <CardHeader title="Pages AI links to most" description="A page to pitch names a competitor and never you, on a site that is neither yours nor a competitor's. Ask the site to include you.">
+        <CardHeader title="Sites AI links to most" description={s.domain_count > sites.length ? `The top ${sites.length} of ${s.domain_count.toLocaleString()} linked sites.` : undefined} />
+        {!wide ? (
+          <ol className="divide-y divide-line border-t border-line">
+            {sites.map((d) => (
+              <li key={d.domain} className="space-y-1.5 px-4 py-3 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="min-w-0 truncate text-sm font-medium">{d.domain || "Unknown"} {d.is_self && <Badge>You</Badge>}</span>
+                  <span className="shrink-0 font-medium tabular-nums">{d.citations.toLocaleString()} {d.citations === 1 ? "link" : "links"}</span>
+                </div>
+                <CitationBar count={d.citations} max={most} self={d.is_self} />
+                <p className="text-muted">
+                  {d.answers.toLocaleString()} {d.answers === 1 ? "answer" : "answers"} · {d.pages} {d.pages === 1 ? "page" : "pages"}
+                  {d.outreach > 0 && <span className="text-warn"> · {d.outreach} to pitch</span>}
+                </p>
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <ScrollX label="linked sites">
+            <table className="w-full min-w-max text-sm">
+              <thead className="border-y border-line text-xs text-muted">
+                <tr>
+                  <th scope="col" className="px-4 py-2 text-left font-medium">Site</th>
+                  <th scope="col" className="px-3 py-2 text-right font-medium">Links</th>
+                  <th scope="col" className="px-3 py-2 text-right font-medium">Answers</th>
+                  <th scope="col" className="px-3 py-2 text-right font-medium">Pages</th>
+                  <th scope="col" className="px-4 py-2 text-right font-medium">Pages to pitch</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {sites.map((d) => (
+                  <tr key={d.domain}>
+                    <td className="px-4 py-2">
+                      <span className="flex items-center gap-2">
+                        <span className={cx(d.is_self && "font-semibold")}>{d.domain || "unknown"}</span>
+                        {d.is_self && <Badge>You</Badge>}
+                      </span>
+                    </td>
+                    <td className="w-[32%] px-3 py-2 text-right tabular-nums">
+                      <div className="flex items-center justify-end gap-3">
+                        <CitationBar count={d.citations} max={most} self={d.is_self} />
+                        <span className="min-w-12">{d.citations.toLocaleString()}</span>
+                      </div>
+                    </td>
+                    <td className="px-3 py-2 text-right tabular-nums">{d.answers.toLocaleString()}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{d.pages}</td>
+                    <td className="px-4 py-2 text-right tabular-nums">{d.outreach || <span className="text-faint">–</span>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </ScrollX>
+        )}
+      </Card>
+      <Card>
+        <CardHeader compactActions title="Pages AI links to most" description="A page to pitch is a third-party page that names a competitor and leaves your brand out.">
           <AnalyticsActions page="sources" scope={`${filter.since ? `Since ${filter.since}` : "All time"} · ${filter.surface ?? "All apps"} · ${filter.model ?? "All models"}${pitchOnly ? " · Outreach" : ""}`} csv={{
             headers: ["Page", "Domain", "Links", "Answers", "Your site", "Outreach"],
             rows: pages.map((p) => [p.url, p.domain, p.citations, p.answers, p.is_self, p.outreach]),
           }} />
-          <label className="inline-flex h-11 items-center gap-2 text-xs text-muted md:h-auto">
-            <input type="checkbox" checked={pitchOnly} onChange={(e) => view.set({ only: e.target.checked ? "outreach" : null })} className="size-3.5 accent-[var(--fg)]" />
+        </CardHeader>
+        <div className="flex flex-wrap items-center justify-between gap-x-4 border-t border-line bg-header px-4 py-2 text-xs">
+          <label className="inline-flex min-h-11 items-center gap-2 font-medium md:min-h-7">
+            <input type="checkbox" checked={pitchOnly} onChange={(e) => view.set({ only: e.target.checked ? "outreach" : null })} className="size-4 accent-accent" />
             Pages to pitch only ({pitchCount})
           </label>
-        </CardHeader>
+          <span className="max-w-xl text-muted">Byname checks who each page names. It can miss brands on pages that load their text with JavaScript.</span>
+        </div>
         {pages.length === 0 ? (
           <p className="border-t border-line px-4 py-8 text-center text-sm text-muted">No linked page names a competitor without naming you.</p>
         ) : (
@@ -365,6 +398,14 @@ function LinkedPages({ filter }: { filter: ResultsFilter }) {
           </div>
         )}
       </Card>
+    </div>
+  );
+}
+
+function CitationBar({ count, max, self }: { count: number; max: number; self: boolean }) {
+  return (
+    <div aria-hidden="true" className="h-1.5 flex-1 overflow-hidden rounded-full bg-subtle">
+      <div className={cx("h-full rounded-full", self ? "bg-fg" : "bg-accent/75")} style={{ width: `${count / max * 100}%` }} />
     </div>
   );
 }

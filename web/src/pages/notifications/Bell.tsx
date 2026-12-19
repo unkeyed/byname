@@ -22,7 +22,7 @@ export function Bell({ onClick, className }: { onClick?: () => void; className?:
       <span
         aria-hidden="true"
         className={cx(
-          "absolute top-1 right-0.5 grid h-4 w-5 place-items-center rounded-full bg-danger text-[0.625rem] leading-none font-semibold text-surface tabular-nums ring-2 ring-bg md:-top-1.5 md:-right-2",
+          "absolute top-0.5 right-0 grid h-4 min-w-4 place-items-center rounded-full bg-accent px-1 text-[0.625rem] leading-none font-semibold text-primary-fg tabular-nums ring-2 ring-bg md:-top-1 md:-right-1 md:ring-sidebar",
           unread === 0 && "invisible",
         )}
       >

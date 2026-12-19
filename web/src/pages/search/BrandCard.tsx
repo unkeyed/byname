@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, type BrandPoint, type Day, type SearchStatus } from "../../api";
-import { LineChart, LineKey, niceTicks, type ChartLine } from "../../charts";
+import { LineChart, LineKey, niceTicks, TableToggle, type ChartLine } from "../../charts";
 import { keys, useSettings } from "../../queries";
 import { Badge, Button, Card, CardHeader, cx, Dialog, DialogBody, ErrorNote, Icon, inputClass, Pending, scrollArea, ScrollX } from "../../ui";
 import { compact, count, day, figureInfo, longDay, useSearchBrand } from "./model";
@@ -63,8 +63,8 @@ export function BrandCard({ status, from, canEdit }: { status: SearchStatus; fro
               </Badge>
             ))}
           </div>
-          <details>
-            <summary className="cursor-pointer py-3.5 text-muted hover:text-fg md:py-0">Show as a table</summary>
+          <details className="group/table text-xs">
+            <TableToggle />
             <div className={cx("mt-2 max-h-72", scrollArea)}>
               <ScrollX label="brand table">
                 <table className="w-full min-w-max text-left tabular-nums">

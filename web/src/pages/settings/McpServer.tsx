@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useIsMutating, useMutation, useMutationState, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router";
 import { api, ApiError, type McpCategory, type McpGrade, type McpReview, type McpServer as Server, type McpTool } from "../../api";
@@ -29,7 +29,13 @@ import { useReauthMutation } from "./Reauth";
 import { Banner } from "./SearchEngines";
 import { SettingsSubhead } from "./Settings";
 
-const gradingHint = "Grading reads the server's metadata and tool list, never calls a tool, and takes up to 30 seconds.";
+const gradingHint = "Byname reads the metadata and tool list without calling any tools. This takes up to 30 seconds.";
+
+const areas = [
+  { icon: "plug", title: "Connection", detail: "Can an agent reach the server and sign in?" },
+  { icon: "search", title: "Discovery", detail: "Can agents find the server and identify what it does?" },
+  { icon: "layers", title: "Tools", detail: "Are the tools and their inputs clearly defined and documented?" },
+] as const;
 
 export function McpServer() {
   const server = useMcpServer();
@@ -56,32 +62,61 @@ function useGrade() {
 function Page({ s, canEdit }: { s: Server; canEdit: boolean }) {
   if (!s.url) {
     return (
-      <div className="space-y-6">
-        <EmptyState icon="plug" title="Grade your MCP server">
-          Add the URL of your MCP server and Byname scores it from 0 to 100 against the MCP spec essentials: connection, sign-in, server metadata, tool definitions, tool documentation and how agents find it. Every check that falls short says how to fix it.
-        </EmptyState>
-        {canEdit && <UrlForm url="" />}
-      </div>
+      <Card className="grid overflow-hidden xl:grid-cols-[1.5fr_1fr]">
+        <div className="min-w-0 px-5 py-6 md:p-8 xl:p-10">
+          <h2 className="font-display text-3xl font-medium tracking-tight">Grade your MCP server</h2>
+          <p className="mt-2 mb-6 max-w-lg text-sm leading-relaxed text-muted">
+            Get a score from 0 to 100 and a list of fixes to help agents connect and use your tools.
+          </p>
+          {canEdit ? <UrlForm url="" /> : <p className="text-sm">Ask an admin or editor to add the server URL.</p>}
+        </div>
+        <div className="border-line bg-header px-5 py-6 max-xl:border-t md:p-8 xl:border-l xl:p-10">
+          <h3 className="mb-5 text-sm font-semibold">What Byname checks</h3>
+          <ul className="grid gap-5 md:max-xl:grid-cols-3">
+            {areas.map((area) => (
+              <li key={area.title} className="flex gap-3">
+                <span className="grid size-9 shrink-0 place-items-center rounded-control bg-accent-soft text-accent"><Icon name={area.icon} className="size-[18px]" /></span>
+                <div>
+                  <p className="text-sm font-medium">{area.title}</p>
+                  <p className="mt-0.5 text-xs text-pretty text-muted">{area.detail}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </Card>
     );
   }
   const g = s.latest;
   return (
-    <div className="space-y-10">
-      <section className="space-y-6">
-        {canEdit ? (
-          <UrlForm key={s.url} url={s.url} />
-        ) : (
-          <p className="text-sm">
-            <span className="text-muted">Server </span>
-            <span className="font-mono text-xs [overflow-wrap:anywhere]">{s.url}</span>
-          </p>
-        )}
-        <SignInRow s={s} />
-      </section>
+    <div className="space-y-5">
+      <details className="group/server rounded-surface border border-line bg-surface shadow-raised"
+        open={!g || g.partial === "needs_sign_in" || g.url !== s.url}>
+        <summary className="flex min-h-13 cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm md:gap-3">
+          <Icon name="plug" className="size-4 text-muted" />
+          <h2 className="font-medium">{canEdit ? "Server settings" : "Server details"}</h2>
+          <span className="hidden min-w-0 truncate text-xs text-muted md:block">{s.url}</span>
+          <span className="ml-auto shrink-0"><Badge tone={s.signed_in ? "success" : "outline"}>{s.signed_in ? "Signed in" : "Not signed in"}</Badge></span>
+          <Icon name="down" className="size-4 text-muted transition-transform group-open/server:rotate-180" />
+        </summary>
+        <div className="grid items-start gap-5 border-t border-line p-4 md:p-5 xl:grid-cols-2">
+          {canEdit ? (
+            <UrlForm key={s.url} url={s.url} />
+          ) : (
+            <p className="text-sm">
+              <span className="text-muted">Server </span>
+              <span className="font-mono text-xs [overflow-wrap:anywhere]">{s.url}</span>
+            </p>
+          )}
+          <SignInRow s={s} />
+        </div>
+      </details>
       {g ? (
         <>
-          <ScoreCard g={g} current={s.url} />
-          <NeedsAttention categories={g.categories} />
+          <div className="grid gap-4 xl:grid-cols-[1.15fr_1fr]">
+            <ScoreCard g={g} current={s.url} />
+            <NeedsAttention categories={g.categories} />
+          </div>
           <CategoryTiles categories={g.categories} review={s.review} />
           {g.categories.map((c) => (
             <CategoryCard key={c.id} c={c} />
@@ -105,7 +140,7 @@ function GradeButton({ label = "Grade again" }: { label?: string }) {
   const grade = useGrade();
   if (!useCan("runs:write")) return null;
   return (
-    <Button onClick={grade.run} disabled={grade.pending}>
+    <Button variant="primary" onClick={grade.run} disabled={grade.pending}>
       <Icon name="refresh" className={cx("size-3.5", grade.pending && "animate-spin")} />
       {grade.pending ? "Grading…" : label}
     </Button>
@@ -144,12 +179,13 @@ function UrlForm({ url }: { url: string }) {
   const busy = save.isPending || grade.pending;
   return (
     <form onSubmit={submit} className="space-y-3">
-      <Field label="Server URL" hint="The Streamable HTTP endpoint agents connect to, such as https://mcp.example.com/mcp. A URL on another host signs out of the server.">
+      <Field label="Server URL" hint={url ? "Use the Streamable HTTP endpoint. Changing the host signs you out of the server." : "Use the Streamable HTTP endpoint that agents connect to."}>
         <input className={cx(inputClass, "font-mono text-[16px] md:text-xs")} value={value} onChange={(e) => setValue(e.target.value)} placeholder="https://mcp.example.com/mcp" type="url" autoCapitalize="none" spellCheck={false} />
       </Field>
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" variant="primary" disabled={!trimmed || busy}>
           {save.isPending ? "Saving…" : grade.pending ? "Grading…" : canRun ? "Save and grade" : "Save"}
+          {!busy && canRun && <Icon name="arrow" />}
         </Button>
         {url && (
           <ConfirmButton label="Remove server" confirmLabel="Remove the server and sign out?" onConfirm={() => save.mutate("")} disabled={busy} className="ml-auto">
@@ -158,6 +194,7 @@ function UrlForm({ url }: { url: string }) {
           </ConfirmButton>
         )}
       </div>
+      {!url && canRun && <p className="max-w-md pt-1 text-xs text-muted">{gradingHint}</p>}
       <ErrorNote error={save.error} />
     </form>
   );
@@ -177,23 +214,18 @@ function SignInRow({ s }: { s: Server }) {
     onSuccess: ({ url }) => window.location.assign(url),
   });
   const signOut = useMutation({ mutationFn: api.mcpServer.signOut, onSuccess: (st) => qc.setQueryData(keys.mcpServer, st) });
-  const status = s.signed_in ? <Badge tone="success">Signed in</Badge> : <Badge tone="outline">Not signed in</Badge>;
   if (!admin) {
     return (
       <p className="flex flex-wrap items-center gap-2 text-sm text-muted">
-        {status}
         <span>Only an admin can sign in to a server that asks for sign-in.</span>
       </p>
     );
   }
   return (
     <div className="rounded-surface border border-line p-3">
-      <div className="mb-2 flex flex-wrap items-center gap-2">
-        <h3 className="text-sm font-semibold">Sign-in</h3>
-        {status}
-      </div>
+      <h3 className="mb-2 text-sm font-semibold">Sign-in</h3>
       <p className="mb-3 text-xs text-muted">
-        For a server that asks for sign-in. Byname signs in through the server's own login, as an MCP client does, so grades see the tools you see. It stores the sign-in encrypted and sends its token to the server URL and nowhere else.
+        Sign in through the server to grade the tools you can access. Byname encrypts your sign-in details and sends the token only to the server URL.
       </p>
       <div className="flex flex-wrap gap-2">
         <Button onClick={() => start.mutate(s.url)} disabled={start.isPending || signOut.isPending}>
@@ -239,19 +271,16 @@ function SignInReturn() {
 function ScoreCard({ g, current }: { g: McpGrade; current: string }) {
   const grade = useGrade();
   const note = partialNote(g.partial);
-  const rows: [string, ReactNode][] = [
-    ["Server", <span className="font-mono text-xs [overflow-wrap:anywhere]">{g.url}</span>],
-    ["Graded", <RelativeTime iso={g.graded_at} />],
-    ["Name", g.server.title || g.server.name || <span className="text-muted">Not given</span>],
-    ["Protocol", g.server.protocol_version || <span className="text-muted">No session</span>],
+  const rows = [
+    ["Protocol", g.server.protocol_version || "No session"],
     ["Transport", transportLabel[g.server.transport]],
     ["Session start", duration(g.server.negotiate_ms)],
   ];
   return (
-    <Card>
-      <div className="flex flex-col items-center gap-6 p-4 sm:flex-row sm:items-start">
+    <Card className="flex flex-col only:col-span-full">
+      <div className="flex flex-1 flex-wrap items-center gap-4 p-4 md:gap-6 md:p-5">
         <Donut
-          size={144}
+          size={116}
           label={`Score ${g.score} of 100, grade ${g.grade}`}
           segments={[
             { key: "score", label: `Score ${g.score}`, value: g.score, color: letterColor(g.grade) },
@@ -263,17 +292,20 @@ function ScoreCard({ g, current }: { g: McpGrade; current: string }) {
             <div className="text-xs text-muted tabular-nums">{g.score} / 100</div>
           </div>
         </Donut>
-        <div className="w-full min-w-0 flex-1">
-          <dl className="divide-y divide-line text-sm">
-            {rows.map(([k, v]) => (
-              <div key={k} className="grid grid-cols-[7rem_minmax(0,1fr)] gap-3 py-1.5">
-                <dt className="text-muted">{k}</dt>
-                <dd className="min-w-0">{v}</dd>
-              </div>
-            ))}
-          </dl>
+        <div className="min-w-0 flex-[1_1_7rem] space-y-1.5 [overflow-wrap:anywhere]">
+          <h2 className="text-xl font-semibold tracking-tight">{g.server.title || g.server.name || "Server grade"}</h2>
+          <p className="text-xs text-muted md:text-sm">{g.url}</p>
+          <p className="text-xs text-muted">Graded <RelativeTime iso={g.graded_at} /> · {toolCount(g.tools.length)}</p>
         </div>
       </div>
+      <dl className="grid grid-cols-3 gap-3 px-4 pb-4 text-xs max-[360px]:grid-cols-2 md:px-5">
+        {rows.map(([k, v]) => (
+          <div key={k} className="min-w-0 [overflow-wrap:anywhere]">
+            <dt className="text-muted">{k}</dt>
+            <dd className="mt-1 font-medium tabular-nums">{v}</dd>
+          </div>
+        ))}
+      </dl>
       <div className="space-y-3 border-t border-line px-4 py-3">
         {note && (
           <p role="note" className="flex items-start gap-2 rounded-control bg-warn-soft px-3 py-2 text-sm text-warn">
@@ -284,7 +316,7 @@ function ScoreCard({ g, current }: { g: McpGrade; current: string }) {
         {g.url !== current && <p className="text-sm text-muted">This grade is for the URL above. Grade again to grade the one you saved.</p>}
         <div className="flex flex-wrap items-center gap-3">
           <GradeButton />
-          <span className="text-xs text-muted">{grade.pending ? "Grading. This takes up to 30 seconds." : gradingHint}</span>
+          <span className="flex-[1_1_14rem] text-xs text-muted">{grade.pending ? "Grading. This takes up to 30 seconds." : gradingHint}</span>
         </div>
         <ErrorNote error={grade.error} />
       </div>
@@ -304,10 +336,10 @@ function NeedsAttention({ categories }: { categories: McpCategory[] }) {
       <ul className="divide-y divide-line border-t border-line">
         {issues.map(({ category, count }) => (
           <li key={category.id}>
-            <a href={`#${category.id}`} className="flex items-center gap-3 px-4 py-3 text-sm hover:bg-subtle">
+            <a href={`#${category.id}`} className="flex min-h-12 items-center gap-2 px-4 py-2.5 text-sm hover:bg-subtle">
               <Icon name="alert" className="size-4 shrink-0 text-warn" />
-              <span className="flex-1 font-medium">{category.title}</span>
-              <span className="text-muted">{count} {count === 1 ? "check" : "checks"} to improve</span>
+              <span className="min-w-0 flex-1 font-medium [overflow-wrap:anywhere]">{category.title}</span>
+              <span className="text-xs text-muted">{count} {count === 1 ? "check" : "checks"}</span>
               <Icon name="right" className="size-4 shrink-0 text-faint" />
             </a>
           </li>
@@ -322,9 +354,9 @@ function CategoryTiles({ categories, review }: { categories: McpCategory[]; revi
     <section>
       <SettingsSubhead>Categories</SettingsSubhead>
       <p className="mb-3 text-sm text-muted">The score is the mean of the categories that count. Sign-in and discoverability are left out when there is nothing to assess.</p>
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         {categories.map((c) => (
-          <a key={c.id} href={`#${c.id}`} className="flex flex-col gap-1 rounded-surface border border-line px-3 py-3 transition-colors hover:border-line-hover">
+          <a key={c.id} href={`#${c.id}`} className="flex min-w-0 flex-col gap-1 rounded-surface border border-line bg-surface p-3 shadow-raised transition-colors [overflow-wrap:anywhere] hover:border-line-hover">
             <span className="text-xs font-medium text-muted">{c.title}</span>
             {c.score == null ? (
               <span className="text-lg font-semibold text-faint">Left out</span>
@@ -334,6 +366,13 @@ function CategoryTiles({ categories, review }: { categories: McpCategory[]; revi
               <span className="text-2xl font-semibold tabular-nums">{c.score}</span>
             )}
             {c.note && <span className="text-xs text-muted">{c.note}</span>}
+            {c.score != null && (
+              <span aria-hidden="true" className="mt-auto pt-2">
+                <span className="block h-1.5 overflow-hidden rounded-full bg-subtle-strong">
+                  <span className="block h-full rounded-full bg-accent/80" style={{ width: `${c.score}%` }} />
+                </span>
+              </span>
+            )}
           </a>
         ))}
       </div>

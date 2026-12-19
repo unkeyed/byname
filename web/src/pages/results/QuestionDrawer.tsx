@@ -3,11 +3,11 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { api, type Answer, type BrandEntry, type HistoryPoint, type HistorySeries } from "../../api";
 import { BrandMark } from "../../brandmark";
-import { fidelityInfo, lineKey, shortDay, useLabels } from "../../lines";
+import { fidelityInfo, lineKey, shortDay, shortUrl, useLabels } from "../../lines";
 import { money } from "../../money";
 import { keys, useBrands, useSettings, useSurfaces } from "../../queries";
 import { Markdown } from "../../markdown";
-import { Badge, Button, cx, ErrorNote, Icon, LoadBoundary, Pending, scrollArea, ScrollX, selectClass, useModal } from "../../ui";
+import { Badge, Button, CopyButton, cx, ErrorNote, Icon, LoadBoundary, Pending, scrollArea, ScrollX, selectClass, useModal, useWide } from "../../ui";
 import { useFilter, useView } from "../../view";
 import { AgentPromptButton } from "./AgentPrompt";
 import { MarkedPages, MarkHandled, useMarkedPages } from "./Handled";
@@ -62,7 +62,7 @@ function AnswerComparison({ onClose }: { onClose: () => void }) {
         {[{ label: "Before", id: before, check: view.get("before"), data: first.data }, { label: "After", id: after, check: view.get("after"), data: last.data }].map(({ label, id, check, data }) => (
           <section key={label} className="min-w-0 rounded-surface border border-line bg-surface p-4">
             <h3 className="mb-3 border-b border-line pb-2 text-sm font-semibold">{label}{data ? ` · Check #${data.run_id}` : check ? ` · Check #${check}` : ""}{data && <span className="ml-2 font-normal text-muted">{shortDay(data.answered_at)}</span>}</h3>
-            {id > 0 ? <AnswerView id={id} /> : <p className="text-sm text-muted">No answer for this check.</p>}
+            {id > 0 ? <AnswerView id={id} comparing /> : <p className="text-sm text-muted">No answer for this check.</p>}
           </section>
         ))}
       </div>
@@ -108,6 +108,7 @@ function Body({ question, onClose }: { question: number; onClose: () => void }) 
   const since = qa ? undefined : filter.since;
   const history = useQuery({ queryKey: keys.history(question, since), queryFn: () => api.history(question, since) });
   const marked = useMarkedPages(question);
+  const wide = useWide();
 
   if (history.isPending) return <Pending />;
   if (history.isError)
@@ -128,14 +129,19 @@ function Body({ question, onClose }: { question: number; onClose: () => void }) 
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex shrink-0 items-start gap-3 border-b border-line px-4 py-3">
+      <div className={cx("flex max-h-[40dvh] shrink-0 items-start gap-3 border-b border-line bg-surface px-4 pt-3 md:px-5 md:py-4", scrollArea)}>
         <div className="min-w-0 flex-1">
           <div className="text-xs text-muted">{history.data.question.group || "Question"}</div>
-          <h2 className="text-base font-semibold">{history.data.question.text}</h2>
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            {selPoint && <AgentPromptButton question={selPoint.question_id} run={selPoint.run_id} filter={filter} />}
-            <MarkHandled question={question} marked={marked.length > 0} />
-          </div>
+          <h2 className="mt-1 text-lg leading-snug font-semibold tracking-tight [overflow-wrap:anywhere]">{history.data.question.text}</h2>
+          <details open={wide || undefined} className="group/actions">
+            <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 text-xs font-medium text-accent md:hidden">
+              Question actions <Icon name="down" className="size-3.5 group-open/actions:rotate-180" />
+            </summary>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              {selPoint && <AgentPromptButton question={selPoint.question_id} run={selPoint.run_id} filter={filter} />}
+              <MarkHandled question={question} marked={marked.length > 0} />
+            </div>
+          </details>
           {marked.length > 0 && (
             <div className="mt-2">
               <MarkedPages pages={marked} />
@@ -156,10 +162,10 @@ function Body({ question, onClose }: { question: number; onClose: () => void }) 
         </Button>
       </div>
       {selSeries && selPoint && (
-        <div className="flex shrink-0 flex-col gap-2 border-b border-line px-4 py-2.5 sm:flex-row sm:items-center">
+        <div className="grid shrink-0 grid-cols-2 items-center gap-2 border-b border-line bg-surface px-4 py-2.5 md:flex md:flex-wrap md:px-5">
           <select
             aria-label="AI app and model"
-            className={cx(selectClass, "w-full min-w-0 text-xs sm:w-auto sm:flex-1")}
+            className={cx(selectClass, "w-full text-sm md:w-auto md:min-w-36 md:flex-1")}
             value={lineKey(selSeries)}
             onChange={(e) => {
               const s = series.find((x) => lineKey(x) === e.target.value)!;
@@ -168,26 +174,26 @@ function Body({ question, onClose }: { question: number; onClose: () => void }) 
           >
             {series.map((s) => (
               <option key={lineKey(s)} value={lineKey(s)}>
-                {labels.line(s.pair)} ({fidelityInfo[s.fidelity].label})
+                {labels.line(s.pair)}{(wide || s.fidelity === "approximation") && ` (${fidelityInfo[s.fidelity].label})`}
               </option>
             ))}
           </select>
-          <select aria-label="Check" className={cx(selectClass, "max-w-full text-xs")} value={selPoint.answer_id} onChange={(e) => pick(Number(e.target.value))}>
-            {[...selSeries.points].reverse().map((p) => <option key={p.answer_id} value={p.answer_id}>Check #{p.run_id} · {shortDay(p.run_started_at)}</option>)}
+          <select aria-label="Check" className={cx(selectClass, "w-full text-sm md:w-auto")} value={selPoint.answer_id} onChange={(e) => pick(Number(e.target.value))}>
+            {[...selSeries.points].reverse().map((p) => <option key={p.answer_id} value={p.answer_id}>{wide && "Check "}#{p.run_id} · {shortDay(p.run_started_at)}</option>)}
           </select>
           {selPoint.answer_ids.length > 1 && (
             <Segmented
-              className="self-start sm:self-auto"
+              compact
               label="Answer"
               value={String(selAnswer)}
               options={selPoint.answer_ids.map((id, i) => ({ id: String(id), label: `Answer ${i + 1}` }))}
               onChange={(v) => pick(Number(v))}
             />
           )}
-          <Segmented className="self-start sm:self-auto" label="View" value={raw ? "raw" : "analysis"} options={[{ id: "analysis", label: "Summary" }, { id: "raw", label: "Full answer" }]} onChange={(v) => view.set({ qv: v === "raw" ? "raw" : null })} />
+          <Segmented compact={selPoint.answer_ids.length > 1} className="col-span-full max-md:[&_label]:flex-1" label="View" value={raw ? "raw" : "analysis"} options={[{ id: "analysis", label: "Summary" }, { id: "raw", label: "Full answer" }]} onChange={(v) => view.set({ qv: v === "raw" ? "raw" : null })} />
         </div>
       )}
-      <div className={cx("min-h-0 flex-1 space-y-6 px-4 py-4", scrollArea)}>
+      <div key={raw || (qa && !exact) ? `answer-${qa || selAnswer}` : "analysis"} className={cx("min-h-0 flex-1 space-y-6 p-4 md:p-5", scrollArea)}>
         {qa && !exact ? <AnswerView id={qa} /> : !selSeries || !selPoint ? (
           <p className="text-sm text-muted">No answers to this question in this range.</p>
         ) : raw ? (
@@ -305,7 +311,7 @@ function Analysis({ series: s, point, answerID, label, onRaw }: { series: Histor
             </div>
           )}
         </div>
-        <div className="col-span-2 rounded-surface border border-line bg-surface px-3 py-2 sm:col-span-1">
+        <div className="col-span-2 rounded-surface border border-line bg-surface px-3 py-2 max-sm:flex max-sm:items-center max-sm:justify-between sm:col-span-1">
           <div className="text-xs text-muted">Best position</div>
           <div className="text-lg font-semibold tabular-nums">{s.best_position ? `#${s.best_position}` : "–"}</div>
         </div>
@@ -421,7 +427,7 @@ const markClass = {
   other: "bg-transparent text-fg underline decoration-dashed decoration-line-strong underline-offset-2",
 };
 
-function AnswerView({ id }: { id: number }) {
+function AnswerView({ id, comparing }: { id: number; comparing?: boolean }) {
   const answer = useQuery({ queryKey: keys.answer(id), queryFn: () => api.answer(id) });
   const brands = useBrands();
   const settings = useSettings();
@@ -450,11 +456,12 @@ function AnswerView({ id }: { id: number }) {
       : text;
 
   return (
-    <div className="rounded-surface border border-line bg-surface">
-      <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2 text-xs text-muted">
-        {a.mentioned ? <Badge tone="success">Named you at #{a.position}</Badge> : <Badge>Not named</Badge>}
+    <div className="min-w-0 rounded-surface border border-line bg-surface shadow-raised">
+      {!comparing && <h3 className="sr-only">Full answer</h3>}
+      <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3 text-xs text-muted">
+        {a.mentioned ? <Badge tone="success">Named you{a.position != null && ` at #${a.position}`}</Badge> : <Badge>Not named</Badge>}
         {a.cited && <Badge tone="info">Linked to your site</Badge>}
-        {a.reported_model && <span>Model {a.reported_model}</span>}
+        {a.reported_model && <span className="[overflow-wrap:anywhere]">Model {a.reported_model}</span>}
         <span>{a.cost_usd == null ? <span className="text-warn">No price reported</span> : money(a.cost_usd)}</span>
         <span className="ml-auto flex items-center gap-2">
           <mark className="rounded-inner bg-you px-1 font-semibold text-you-fg">You</mark>
@@ -467,19 +474,20 @@ function AnswerView({ id }: { id: number }) {
       ) : a.status === "no_answer" ? (
         <p className="px-3 py-3 text-sm text-muted">This AI app showed no AI answer for this question.</p>
       ) : (
-        <div className={cx("max-h-[28rem] px-3 py-3 text-sm leading-relaxed [overflow-wrap:anywhere]", scrollArea)}>
+        <div className={cx("p-4 text-base leading-relaxed [overflow-wrap:anywhere] md:p-5", comparing && "md:max-h-[55dvh]", comparing && scrollArea)}>
           <Markdown text={a.text} mark={mark} />
         </div>
       )}
       {a.citations.length > 0 && (
-        <div className="border-t border-line px-3 py-2">
-          <h4 className="mb-1 text-xs font-medium text-muted">Links</h4>
-          <ol className="space-y-0.5 text-xs">
+        <div className="border-t border-line px-4 py-3">
+          <h4 className="mb-1 text-xs font-semibold">Links</h4>
+          <ol className="divide-y divide-line text-xs">
             {a.citations.map((c, i) => (
               <li key={i} className="flex items-center gap-2">
                 <span className="text-faint tabular-nums">{i + 1}</span>
-                <a href={c.url} target="_blank" rel="noreferrer noopener" className={cx("min-w-0 truncate py-3.5 hover:underline md:py-0", c.is_self && "font-semibold")}>
-                  {c.url}
+                <a href={c.url} target="_blank" rel="noreferrer noopener" title={c.url} className={cx("inline-flex min-h-11 min-w-0 items-center gap-1.5 py-1.5 text-accent underline-offset-2 hover:underline md:min-h-8", c.is_self && "font-semibold")}>
+                  <span className="line-clamp-2 [overflow-wrap:anywhere]">{shortUrl(c.url)}</span>
+                  <Icon name="external" className="size-3" />
                 </a>
                 {c.is_self && <Badge tone="info">Yours</Badge>}
               </li>
@@ -488,13 +496,18 @@ function AnswerView({ id }: { id: number }) {
         </div>
       )}
       {a.fan_out && a.fan_out.length > 0 && (
-        <div className="border-t border-line px-3 py-2 text-xs">
+        <div className="border-t border-line px-4 py-3 text-xs [overflow-wrap:anywhere]">
           <span className="text-muted">The AI searched Google for </span>
           {a.fan_out.map((f, i) => (
             <span key={i}>
               {i > 0 && ", "}“{f}”
             </span>
           ))}
+        </div>
+      )}
+      {a.status === "ok" && a.text && (
+        <div className="flex items-center justify-end rounded-b-surface border-t border-line bg-header px-2 py-1">
+          <CopyButton text={a.text} label="Copy answer" />
         </div>
       )}
     </div>

@@ -3,7 +3,7 @@ import { Link, useLocation, useSearchParams } from "react-router";
 import type { Costs, LeftOut, SocialDigest, SocialMention, SocialSettings } from "../../api";
 import { money } from "../../money";
 import { useCan, useCosts, useIsAdmin, useLeftOut, useSocialDigest, useSocialMentions, useSocialSettings } from "../../queries";
-import { Badge, Button, buttonClass, Card, CardHeader, cx, EmptyState, ErrorNote, Icon, inputClass, Pending, RelativeTime, scrollArea, selectClass, useLoading } from "../../ui";
+import { Badge, Button, buttonClass, Card, CardHeader, cx, EmptyState, ErrorNote, Icon, inputClass, Pending, RelativeTime, reportBody, selectClass, Totals, useLoading } from "../../ui";
 import { AnalyticsActions } from "../results/AnalyticsActions";
 import { useView } from "../../view";
 import { ViewHeader } from "../results/Header";
@@ -32,8 +32,8 @@ export function Social() {
           </Link>
         }
       />
-      <div className={cx("relative min-h-0 flex-1 px-3 py-4 md:px-5 md:py-5", scrollArea)}>
-        <div className="mx-auto max-w-4xl space-y-4">
+      <div className={reportBody}>
+        <div className="report-width space-y-4">
           {settings.isPending || costs.isPending || leftOut.isPending ? (
             <Pending />
           ) : settings.isError ? (
@@ -148,26 +148,28 @@ function DigestCard() {
   return (
     <Card>
       <CardHeader
-        title={`${day ? "Digest" : "Latest digest"}: ${d.cadence === "weekly" ? "week of " : ""}${periodLabel(d.from, d.to)}`}
-        description={
-          <>
-            New mentions first seen {d.cadence === "weekly" ? "that week" : "that day"}, the most engaged first. {searchCost(d)}
-          </>
-        }
+        compactActions
+        title={`${day ? "Digest" : "Latest digest"} · ${periodLabel(d.from, d.to)}`}
+        description={`Posts first seen ${d.cadence === "weekly" ? "that week" : "that day"}. ${searchCost(d)}`}
       >
-        {!day && <Button size="sm" variant="ghost" onClick={() => setExpanded(!expanded)} aria-expanded={expanded}>{expanded ? "Hide digest" : "View digest"}</Button>}
+        {!day && (
+          <Button size="sm" variant="ghost" onClick={() => setExpanded(!expanded)} aria-expanded={expanded}>
+            {expanded ? "Hide digest" : "View digest"}
+            <Icon name={expanded ? "up" : "down"} className="size-3.5" />
+          </Button>
+        )}
         {day && (
           <Link to="/social" className={buttonClass({ size: "sm" })}>
             Latest digest
           </Link>
         )}
       </CardHeader>
-      <div className="space-y-4 border-t border-line px-4 py-3">
-        <div className="flex flex-wrap items-baseline gap-x-6 gap-y-2">
-          <Stat value={d.mentions} label={d.mentions === 1 ? "new mention" : "new mentions"} />
-          <Stat value={d.new_authors.length} label={d.new_authors.length === 1 ? "new person" : "new people"} />
-          {d.hidden > 0 && <Stat value={d.hidden} label="from people you left out" muted />}
-        </div>
+      <div className="space-y-4 border-t border-line p-4">
+        <Totals items={[
+          { label: "New mentions", value: formatCount(d.mentions), icon: "message" },
+          { label: "New people", value: formatCount(d.new_authors.length), icon: "users" },
+          { label: "Hidden posts", value: formatCount(d.hidden), icon: "filter" },
+        ]} />
         {showDetails && <>
           {d.networks.length > 0 && (
             <ul aria-label="Mentions by network" className="flex flex-wrap gap-2">
@@ -213,17 +215,8 @@ function DigestCard() {
 }
 
 function searchCost(d: SocialDigest): string {
-  const cost = `Its ${d.calls} searches cost ${money(d.spend_usd)}`;
-  return d.spend_missing_calls > 0 ? `${cost}, plus ${d.spend_missing_calls} that reported no cost.` : `${cost}.`;
-}
-
-function Stat({ value, label, muted }: { value: number; label: string; muted?: boolean }) {
-  return (
-    <span className={cx("flex items-baseline gap-1.5", muted && "text-muted")}>
-      <span className="text-2xl font-semibold tabular-nums">{formatCount(value)}</span>
-      <span className="text-sm text-muted">{label}</span>
-    </span>
-  );
+  const cost = `${formatCount(d.calls)} ${d.calls === 1 ? "search" : "searches"} cost ${money(d.spend_usd)}`;
+  return d.spend_missing_calls > 0 ? `${cost}, excluding ${d.spend_missing_calls} with no reported cost.` : `${cost}.`;
 }
 
 function MentionsCard({ s }: { s: SocialSettings }) {
@@ -264,7 +257,7 @@ function MentionsCard({ s }: { s: SocialSettings }) {
     body = (
       <ul aria-label="Mentions" className="divide-y divide-line border-t border-line">
         {l!.mentions.map((m) => (
-          <li key={m.id} className={cx("px-4 py-3", m.hidden && "bg-subtle/50")}>
+          <li key={m.id} className={cx("px-4 py-4", m.hidden && "bg-subtle/50")}>
             <MentionLine m={m} full canFilter={canEdit} />
           </li>
         ))}
@@ -274,29 +267,29 @@ function MentionsCard({ s }: { s: SocialSettings }) {
   return (
     <section id="mentions">
       <Card>
-        <CardHeader title="Mentions" description={l ? `${formatCount(total)} matching posts. ${nextFetch(s)}` : nextFetch(s)}>
+        <CardHeader compactActions title="Mentions" description={l ? `${formatCount(total)} matching posts. ${nextFetch(s)}` : nextFetch(s)}>
           <AnalyticsActions page="social-mentions" exportLabel="Export this page" scope={`${since ? `Since ${since}` : "All time"} · ${network || "All networks"} · ${sort} · Page ${page}`} csv={l ? {
             headers: ["Date", "Network", "Author", "Post", "URL", "Engagement", "Hidden"],
             rows: l.mentions.map((m) => [m.posted_at, m.network, m.author_handle, m.text, m.url, m.engagement.total, m.hidden]),
           } : undefined} />
         </CardHeader>
-        <div className="flex flex-wrap items-center gap-2 border-t border-line px-4 py-3">
-          <select aria-label="Mention date range" className={selectClass} value={period?.value ?? ""} onChange={(e) => view.set({ since: e.target.value, page: null })}>
+        <div className="grid grid-cols-2 items-center gap-2 border-t border-line bg-header px-4 py-3 md:flex md:flex-wrap">
+          <select aria-label="Mention date range" className={cx(selectClass, "max-md:text-sm max-[360px]:pl-2 max-[360px]:text-xs")} value={period?.value ?? ""} onChange={(e) => view.set({ since: e.target.value, page: null })}>
             <option value="">All time</option>
             {periods.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
           </select>
-          <select aria-label="Network" className={selectClass} value={network} onChange={(e) => view.set({ network: e.target.value, page: null })}>
+          <select aria-label="Network" className={cx(selectClass, "max-md:text-sm max-[360px]:pl-2 max-[360px]:text-xs")} value={network} onChange={(e) => view.set({ network: e.target.value, page: null })}>
             <option value="">All networks</option>
             {networkOrder.map((n) => <option key={n} value={n}>{networks[n].title}</option>)}
           </select>
-          <select aria-label="Sort mentions" className={selectClass} value={sort} onChange={(e) => view.set({ sort: e.target.value === "engagement" ? "engagement" : null, page: null })}>
+          <select aria-label="Sort mentions" className={cx(selectClass, "max-md:text-sm max-[360px]:pl-2 max-[360px]:text-xs")} value={sort} onChange={(e) => view.set({ sort: e.target.value === "engagement" ? "engagement" : null, page: null })}>
             <option value="newest">Newest</option><option value="engagement">Most engaged</option>
           </select>
           {l && (l.hidden > 0 || showHidden) && <label className="flex h-11 items-center gap-1.5 text-xs text-muted md:h-8">
-            <input type="checkbox" checked={showHidden} onChange={(e) => view.set({ hidden: e.target.checked ? "yes" : null, page: null })} className="size-3.5 accent-[var(--primary)]" />
+            <input type="checkbox" checked={showHidden} onChange={(e) => view.set({ hidden: e.target.checked ? "yes" : null, page: null })} />
             Show {l.hidden} hidden
           </label>}
-          {canEdit && <Link to={filtersPath} className={buttonClass({ size: "sm", variant: "ghost" })}>Manage exclusions</Link>}
+          {canEdit && <Link to={filtersPath} className={cx(buttonClass({ size: "sm", variant: "ghost" }), "col-span-2 justify-self-start md:ml-auto")}>Manage exclusions<Icon name="right" className="size-3.5" /></Link>}
         </div>
         {body}
         {l && (page > 1 || total > pageSize) && <div className="flex items-center justify-between gap-2 border-t border-line px-4 py-2">
@@ -366,10 +359,10 @@ function MentionLine({ m, full, canFilter }: { m: SocialMention; full?: boolean;
   const [filtering, setFiltering] = useState<string | null>(null);
   return (
     <div className="flex items-start gap-3">
-      <NetworkMark network={m.network} className="mt-0.5" />
+      <NetworkMark network={m.network} className="size-8" />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
-          <span className="font-medium text-fg [overflow-wrap:anywhere]">{authorLabel(m.network, m.author_handle, m.author_name)}</span>
+          <span className="text-sm font-semibold text-fg [overflow-wrap:anywhere]">{authorLabel(m.network, m.author_handle, m.author_name)}</span>
           {m.author_name && !networks[m.network].byName && m.author_handle && <span className="text-muted [overflow-wrap:anywhere]">{m.author_name}</span>}
           <span className="text-faint" title={m.posted_approx ? `${networks[m.network].title} gives only the age, so this time is approximate` : undefined}>
             <RelativeTime iso={m.posted_at} />
@@ -379,17 +372,17 @@ function MentionLine({ m, full, canFilter }: { m: SocialMention; full?: boolean;
           {m.filtered_by && <Badge tone="outline">Filtered: {m.filtered_by}</Badge>}
           {m.subreddit && <span className="text-faint">r/{m.subreddit}</span>}
         </div>
-        <p className={cx("mt-1 text-sm whitespace-pre-line [overflow-wrap:anywhere]", full ? "line-clamp-4" : "line-clamp-2", m.hidden && "text-muted")}>{m.text || "(no text)"}</p>
-        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
+        <p className={cx("mt-1 max-w-[85ch] text-sm leading-relaxed whitespace-pre-line [overflow-wrap:anywhere]", full ? "line-clamp-4" : "line-clamp-2", m.hidden && "text-muted")}>{m.text || "(no text)"}</p>
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
           {parts.length > 0 && <span className="tabular-nums">{parts.join(" · ")}</span>}
-          <a href={link.href} target="_blank" rel="noreferrer" className="inline-flex h-11 items-center gap-1 font-medium text-fg hover:underline md:h-auto">
+          <a href={link.href} target="_blank" rel="noreferrer" className="inline-flex h-11 items-center gap-1 font-medium text-accent hover:underline md:h-6">
             {link.label}
             <Icon name="external" className="size-3" />
           </a>
           {canFilter && !m.hidden && filtering === null && (
             <button
               type="button"
-              className="inline-flex h-11 items-center gap-1 hover:text-fg hover:underline md:h-auto"
+              className="inline-flex h-11 items-center gap-1 hover:text-fg hover:underline md:h-6"
               onClick={() => setFiltering(selectedText())}
             >
               <Icon name="filter" className="size-3" />

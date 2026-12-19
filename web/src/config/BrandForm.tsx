@@ -11,12 +11,12 @@ const matchModes: { mode: MatchMode; title: string; detail: string }[] = [
   {
     mode: "whole_word",
     title: "Whole word, case-sensitive",
-    detail: "Counts “Northwind” and your other names as whole words, written as you wrote them. “northwinds” or “NORTHWIND” do not count.",
+    detail: "Matches your name and aliases exactly. “Northwind” must appear as a whole word with that capitalization.",
   },
   {
     mode: "self_anywhere",
-    title: "Also anywhere, ignoring case",
-    detail: "Also counts your brand name inside other words and in any case, such as “northwind-cli”. Use it when answers write your name in many ways. It applies to your own brand only, never to competitors.",
+    title: "Include partial matches",
+    detail: "Also counts your brand inside other words, ignoring case, as in “northwind-cli”. Competitors still use exact matches.",
   },
 ];
 
@@ -139,7 +139,7 @@ function BrandFormBody({ initial, retention, footer, onSaved, submitLabel }: { i
               as naming you. Use a longer form, such as “{common[0]} by {name.trim() || "Northwind"}”, or remove it.
             </FieldNote>
           ) : (
-            <FieldNote tone="info">Comma separated. Short names or product names an answer might use for you, such as “Northwind Cloud”. Each counts as naming you.</FieldNote>
+            <FieldNote tone="info">Include short names or product names that count as a mention. Separate them with commas.</FieldNote>
           )}
         </div>
 
@@ -169,11 +169,11 @@ function BrandFormBody({ initial, retention, footer, onSaved, submitLabel }: { i
               <label
                 key={m.mode}
                 className={cx(
-                  "flex cursor-pointer gap-2.5 rounded-surface border p-3 transition-colors has-disabled:cursor-default",
-                  matchMode === m.mode ? "border-fg bg-subtle" : "border-line-strong hover:border-line-hover",
+                  "flex cursor-pointer items-start gap-2.5 rounded-surface border p-3 transition-colors has-disabled:cursor-default",
+                  matchMode === m.mode ? "border-accent bg-accent-soft" : "border-line-strong bg-surface hover:border-line-hover",
                 )}
               >
-                <input type="radio" name="match_mode" className="mt-0.5" checked={matchMode === m.mode} onChange={() => setMatchMode(m.mode)} />
+                <input type="radio" name="match_mode" value={m.mode} className="mt-0.5 size-4 shrink-0 accent-accent" checked={matchMode === m.mode} onChange={() => setMatchMode(m.mode)} />
                 <span className="min-w-0">
                   <span className="block text-sm font-medium">{m.title}</span>
                   <span className="mt-0.5 block text-xs text-muted">{m.detail}</span>
@@ -184,7 +184,7 @@ function BrandFormBody({ initial, retention, footer, onSaved, submitLabel }: { i
         </fieldset>
 
         <div>
-          <Field label="Other domains" hint={!("error" in othersParse) && !repeated && "Comma separated. Docs or regional sites, such as northwind.dev or northwind.co.uk."}>
+          <Field label="Other domains" hint={!("error" in othersParse) && !repeated && "Separate documentation and regional domains with commas."}>
             <input
               className={inputClass}
               value={others}
@@ -205,7 +205,7 @@ function BrandFormBody({ initial, retention, footer, onSaved, submitLabel }: { i
         </div>
 
         <div className="grid gap-5 sm:grid-cols-3">
-          <Field label="Market" hint="AI apps that take a location ask as if from here.">
+          <Field label="Market" hint="Used by apps that support location.">
             <select className={cx(selectClass, "w-full")} value={market} onChange={(e) => setMarket(e.target.value)}>
               {markets(market).map((m) => (
                 <option key={m.code} value={m.code}>
@@ -214,7 +214,7 @@ function BrandFormBody({ initial, retention, footer, onSaved, submitLabel }: { i
               ))}
             </select>
           </Field>
-          <Field label="Language" hint="For AI apps that take one.">
+          <Field label="Language" hint="Used where supported.">
             <select className={cx(selectClass, "w-full")} value={language} onChange={(e) => setLanguage(e.target.value)}>
               {languages(language).map((l) => (
                 <option key={l.code} value={l.code}>

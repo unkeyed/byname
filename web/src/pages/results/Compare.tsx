@@ -4,7 +4,7 @@ import { chance, pct, shortDay, useLabels } from "../../lines";
 import { keys, useAnsweredRuns, useSettings, useSurfaces } from "../../queries";
 import { nextCheckDay } from "../../checks";
 import { Link } from "react-router";
-import { buttonClass, Card, CardHeader, cx, EmptyState, ErrorNote, Icon, Pending, scrollArea, selectClass, useLoading } from "../../ui";
+import { buttonClass, Card, CardHeader, cx, EmptyState, ErrorNote, Icon, Pending, reportBody, selectClass, useLoading } from "../../ui";
 import { runTime, useView } from "../../view";
 import { AnalyticsActions } from "./AnalyticsActions";
 import { Segmented, ViewHeader } from "./Header";
@@ -266,8 +266,8 @@ export function Compare() {
         range={false}
         scope={false}
       />
-      <div className={cx("relative min-h-0 flex-1 px-3 py-4 md:px-5 md:py-5", scrollArea)}>
-        <div className="mx-auto max-w-6xl">{body}</div>
+      <div className={reportBody}>
+        <div className="report-width">{body}</div>
       </div>
     </>
   );

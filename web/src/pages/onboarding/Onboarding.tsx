@@ -5,7 +5,7 @@ import { api, ApiError, type OnboardingStep, type StepKey } from "../../api";
 import { keys, useCan, useMe, useOnboarding } from "../../queries";
 import { go, useEntity } from "../../routing";
 import { useTheme } from "../../theme";
-import { Button, buttonClass, cx, Dialog, EmptyState, ErrorNote, Icon, LoadBoundary, Logo, scrollArea, Spinner, useWide } from "../../ui";
+import { Button, buttonClass, cx, Dialog, DialogBody, EmptyState, ErrorNote, Icon, LoadBoundary, Logo, scrollArea, Spinner, useWide } from "../../ui";
 import { NotificationsSlot } from "../../config/NotificationsSlot";
 import { BrandForm } from "../../config/BrandForm";
 import { BrandTable } from "../../config/BrandTable";
@@ -54,12 +54,12 @@ const continueLabel = "Save and continue";
 
 const views: Record<StepKey, { intro: string; render: (nav: StepNav) => ReactNode }> = {
   brand: {
-    intro: "Who you are, so Byname can tell when an AI answer names you or links to your site. You can change all of this later in Settings.",
+    intro: "Tell Byname which names and links count as a match. You can edit these in Settings.",
     render: (nav) => <BrandForm onSaved={nav.done} submitLabel={continueLabel} footer={(submit) => <StepFooter nav={nav}>{submit}</StepFooter>} />,
   },
   competitors: {
     intro:
-      "The brands buyers pick instead of you. Add the ones you lose deals to, so you see how often AI names them next to you, or instead of you. Byname tracks only the brands you list here, and you can add more any time.",
+      "Add the brands buyers compare you with. Byname tracks only the ones you list here.",
     render: (nav) => (
       <div className="space-y-5">
         <BrandTable />
@@ -72,7 +72,7 @@ const views: Record<StepKey, { intro: string; render: (nav: StepNav) => ReactNod
     ),
   },
   questions: {
-    intro: "What a buyer might ask an AI before they've heard of you. Each check asks every question in every AI app you pick, so more questions cost more.",
+    intro: "Ask what a buyer would ask before hearing about you. Each selected AI app answers every question, so adding questions increases the cost.",
     render: (nav) => <QuestionEditor onSaved={nav.done} submitLabel={continueLabel} footer={(submit) => <StepFooter nav={nav}>{submit}</StepFooter>} />,
   },
   surfaces: {
@@ -82,7 +82,7 @@ const views: Record<StepKey, { intro: string; render: (nav: StepNav) => ReactNod
   },
   search: {
     intro:
-      "Google Search Console and Bing Webmaster Tools are free reports of how often your site shows up in their results and how many people click. Connect one or both to see that next to your AI results. It's optional, and you can connect them later.",
+      "Connect Google Search Console or Bing Webmaster Tools to see search traffic alongside your AI results. You can add either one later.",
     render: (nav) => (
       <SearchStep
         footer={(picked) => (
@@ -125,7 +125,7 @@ export function NotSetUp() {
 }
 
 /**
- * Seven steps on a page of their own. Opening it resumes at the first step
+ * Setup steps have their own page. Opening it resumes at the first step
  * not saved yet; any step can be opened again from the list.
  */
 export function Onboarding() {
@@ -169,13 +169,12 @@ function Shell({ children, aside, header }: { children: ReactNode; aside?: React
   const { slug, current } = useEntity();
   return (
     <div className="flex h-full flex-col bg-bg">
-      <header className="flex h-12 shrink-0 items-center gap-2 border-b border-line px-3 md:px-5">
-        <Logo />
-        <span className="text-sm font-semibold">Byname</span>
-        <span className="text-sm text-faint">/</span>
-        <span className="min-w-0 truncate text-sm font-medium">{current?.name ?? slug}</span>
-        <span className="text-sm text-faint">/</span>
-        <span className="text-sm text-muted">Setup</span>
+      <header className="flex h-16 shrink-0 items-center gap-3 border-b border-line bg-surface px-4 md:px-6">
+        <Logo className="text-2xl md:text-3xl" />
+        <span aria-hidden="true" className="mx-1 hidden h-5 w-px bg-line-strong sm:block" />
+        <span className="hidden min-w-0 truncate text-sm font-medium sm:block">{current?.name ?? slug}</span>
+        <span className="hidden text-sm text-faint sm:inline">/</span>
+        <h1 className="text-sm text-muted max-sm:sr-only">Setup<span className="sr-only"> for {current?.name ?? slug}</span></h1>
         <div className="ml-auto flex min-w-0 items-center gap-2">{header}</div>
       </header>
       <div className="flex min-h-0 flex-1">
@@ -225,22 +224,33 @@ function Wizard({ steps, finished }: { steps: OnboardingStep[]; finished: boolea
   };
   const closeSteps = () => setMenu(false);
   const list = <>
+    <div className="mb-4 px-2">
+      <p className="flex items-baseline justify-between gap-2 text-xs font-medium">
+        <span>Required steps</span>
+        <span className="text-muted tabular-nums">{required.filter((s) => s.saved).length} of {required.length} complete</span>
+      </p>
+      <div className="mt-3 flex gap-1" aria-hidden="true">
+        {required.map((s) => <span key={s.key} className={cx("h-1 flex-1 rounded-full", s.saved ? "bg-accent" : s.key === step.key ? "bg-accent/40" : "bg-subtle-strong")} />)}
+      </div>
+    </div>
     <StepList steps={required} current={step.key} onPick={closeSteps} />
     <details className="mt-5 border-t border-line pt-4" open={!step.required || undefined}>
-      <summary className="cursor-pointer px-2 text-sm font-medium text-muted">Optional setup</summary>
+      <summary className="cursor-pointer px-2 py-3 text-sm font-medium text-muted hover:text-fg md:py-1.5">Optional setup</summary>
       <div className="mt-2"><StepList steps={optional} current={step.key} onPick={closeSteps} /></div>
     </details>
   </>;
 
   return (
     <Shell
+      key={step.key}
       header={
         <>
           {!wide && (
-            <Button size="sm" variant="ghost" onClick={() => setMenu(true)} aria-label="All steps" className="min-w-0">
+            <Button size="sm" variant="ghost" onClick={() => setMenu(true)} aria-haspopup="dialog" className="min-w-0">
               <span className="truncate">
                 {index < 0 ? "Optional setup" : `Step ${index + 1} of ${required.length}`}
               </span>
+              <span className="sr-only">All steps</span>
               <Icon name="down" className="size-3.5" />
             </Button>
           )}
@@ -251,19 +261,25 @@ function Wizard({ steps, finished }: { steps: OnboardingStep[]; finished: boolea
           )}
         </>
       }
-      aside={wide && <aside className={cx("w-60 shrink-0 border-r border-line px-3 py-6 lg:w-64", scrollArea)}>{list}</aside>}
+      aside={wide && (
+        <aside className={cx("flex w-60 shrink-0 flex-col border-r border-line bg-sidebar lg:w-68", scrollArea)}>
+          <div className="px-3 py-6 lg:px-4">{list}</div>
+          <div aria-hidden="true" className="mt-auto h-64 shrink-0 observatory-backdrop opacity-80 [mask-image:linear-gradient(transparent,#000_65%)] dark:opacity-55" />
+        </aside>
+      )}
     >
-      <div className="mx-auto max-w-3xl px-4 py-6 pb-16 md:px-8 md:py-8">
-        <p className="text-xs font-medium text-muted">
-          {index < 0 ? "Optional setup" : `Step ${index + 1} of ${required.length}`}
+      <div className="mx-auto max-w-[52rem] px-4 py-6 pb-16 md:px-8 md:py-8 lg:py-10">
+        <p className="text-xs font-medium text-accent">
+          <span className="md:hidden">{here?.name ?? "Setup"}</span>
+          <span className="hidden md:inline">{index < 0 ? "Optional setup" : `Step ${index + 1} of ${required.length}`}</span>
         </p>
-        <h1 className="mt-1 text-3xl font-semibold tracking-tight">{step.title}</h1>
-        <p className="mt-1 mb-6 text-sm text-muted">{view.intro}</p>
+        <h2 className="mt-2 font-display text-[2rem] leading-tight font-medium tracking-tight text-balance lg:text-[2.5rem]">{step.title}</h2>
+        <p className="mb-6 max-w-2xl text-sm leading-relaxed text-pretty text-muted">{view.intro}</p>
         <LoadBoundary key={step.key}>{view.render(nav)}</LoadBoundary>
       </div>
       {!wide && (
         <Dialog open={menu} onClose={() => setMenu(false)} title="Setup steps">
-          <div className="p-3">{list}</div>
+          <DialogBody>{list}</DialogBody>
         </Dialog>
       )}
     </Shell>
@@ -272,7 +288,7 @@ function Wizard({ steps, finished }: { steps: OnboardingStep[]; finished: boolea
 
 function StepList({ steps, current, onPick }: { steps: OnboardingStep[]; current: StepKey; onPick: () => void }) {
   return (
-    <nav aria-label="Setup steps">
+    <nav aria-label={steps[0]?.required ? "Required steps" : "Optional steps"}>
       <ol className="space-y-0.5">
         {steps.map((s, i) => {
           const active = s.key === current;
@@ -282,7 +298,7 @@ function StepList({ steps, current, onPick }: { steps: OnboardingStep[]; current
                 to={`/onboarding/${s.key}`}
                 onClick={onPick}
                 aria-current={active ? "step" : undefined}
-                className={cx("flex items-center gap-2.5 rounded-surface px-2 py-3 text-sm transition-colors md:py-1.5", active ? "bg-accent-soft text-accent" : "text-muted hover:bg-subtle hover:text-fg")}
+                className={cx("flex items-center gap-3 rounded-control px-2.5 py-3 text-sm transition-colors md:py-2.5", active ? "bg-surface text-accent shadow-raised" : "text-muted hover:bg-subtle hover:text-fg")}
               >
                 <span
                   className={cx(
@@ -294,7 +310,6 @@ function StepList({ steps, current, onPick }: { steps: OnboardingStep[]; current
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className={cx("block truncate", active && "font-medium")}>{s.title}</span>
-                  {!s.required && <span className="block text-xs text-faint">Optional</span>}
                 </span>
               </Link>
             </li>

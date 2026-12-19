@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useMe } from "../../queries";
 import { useEntity } from "../../routing";
-import { Button, Dialog, DialogBody, Field, inputClass } from "../../ui";
+import { Button, Dialog, DialogBody, Field, Icon, inputClass } from "../../ui";
 
 type Csv = { headers: string[]; rows: (string | number | boolean | null)[][] };
 type SavedView = { name: string; search: string };
@@ -59,8 +59,12 @@ function Actions({ storageKey, slug, brand, page, scope, csv, exportLabel = "Exp
   };
   return (
     <>
-      <Button size="sm" variant="ghost" onClick={() => setOpen(true)}>Saved views</Button>
-      {csv && <Button size="sm" disabled={csv.rows.length === 0} onClick={() => exportCsv(csv, slug, brand, scope ?? params.toString(), page)}>{exportLabel}</Button>}
+      <Button size="sm" variant="ghost" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+        <Icon name="bookmark" /><span className="max-md:sr-only">Saved views</span>
+      </Button>
+      {csv && <Button size="sm" disabled={csv.rows.length === 0} onClick={() => exportCsv(csv, slug, brand, scope ?? params.toString(), page)}>
+        <Icon name="download" /><span className="max-md:sr-only">{exportLabel}</span>
+      </Button>}
       <Dialog open={open} onClose={() => setOpen(false)} title="Saved views">
         <DialogBody>
           <p className="mb-3 text-sm text-muted">Save the current filters for {brand} in this browser.</p>

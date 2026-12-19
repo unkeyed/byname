@@ -51,9 +51,9 @@ export function EngineDrawer() {
 
 function Kpi({ label, value, detail }: { label: string; value: string; detail: ReactNode }) {
   return (
-    <Card className="flex flex-col gap-1 px-3 py-3">
+    <Card className="grid grid-cols-[1fr_auto] items-center gap-x-2 gap-y-1 px-4 py-3 sm:flex sm:flex-col sm:items-start">
       <h3 className="text-xs font-medium text-muted">{label}</h3>
-      <span className="text-2xl font-semibold tabular-nums">{value}</span>
+      <span className="row-span-2 col-start-2 row-start-1 text-2xl font-medium tracking-tight tabular-nums">{value}</span>
       <span className="text-xs text-muted">{detail}</span>
     </Card>
   );
@@ -83,7 +83,7 @@ function Body({ line, onClose }: { line: Line; onClose: () => void }) {
     const max = Math.max(...top.map((b) => b.mentions), 1);
     body = (
       <div className="space-y-6">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-3">
           <Kpi label="Named you" value={pct(e.visibility)} detail={`${e.named} of ${e.answered} answers named you in check #${e.latest_run_id}`} />
           <Kpi label="Questions" value={`${e.visible_prompts} of ${e.prompts}`} detail="questions where it named you" />
           <Kpi label="Average position" value={e.average_position == null ? "–" : `#${e.average_position.toFixed(1)}`} detail={e.average_position == null ? "It did not name you in the latest check" : "Among the brands it named. #1 is first."} />
@@ -153,10 +153,10 @@ function Body({ line, onClose }: { line: Line; onClose: () => void }) {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex shrink-0 items-start gap-3 border-b border-line px-4 py-3">
+      <div className={cx("flex max-h-[42dvh] shrink-0 items-start gap-3 border-b border-line bg-surface px-5 py-4", scrollArea)}>
         <div className="min-w-0 flex-1">
           <div className="text-xs text-muted">{line.pair ? "AI app and model" : "AI app"}</div>
-          <h2 className="text-base font-semibold [overflow-wrap:anywhere]">{title}</h2>
+          <h2 className="mt-1 font-display text-3xl font-medium tracking-tight [overflow-wrap:anywhere]">{title}</h2>
           <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted">
             <Badge tone={line.fidelity === "approximation" ? "warn" : "outline"}>{fidelityInfo[line.fidelity].label}</Badge>
             <span>{fidelityInfo[line.fidelity].detail}</span>

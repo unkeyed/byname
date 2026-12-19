@@ -183,7 +183,7 @@ function CheckSchedule() {
       <CardHeader
         title={
           <span className="flex items-center gap-2">
-            AI checks {s.checks_paused ? <Badge tone="warn">Paused</Badge> : <Badge tone="success">On schedule</Badge>}
+            AI checks {s.checks_paused ? <Badge tone="warn">Paused</Badge> : s.next_check && <Badge tone="success">On schedule</Badge>}
           </span>
         }
         description={
@@ -206,7 +206,7 @@ function CheckSchedule() {
         {canRun && (
           <>
             <Button size="sm" onClick={() => toggle.mutate(!s.checks_paused)} disabled={toggle.isPending}>
-              <Icon name={s.checks_paused ? "refresh" : "x"} className="size-3.5" />
+              <Icon name={s.checks_paused ? "play" : "pause"} className="size-3.5" />
               <SteadyLabel labels={["Pause", "Resume"]} current={s.checks_paused ? "Resume" : "Pause"} />
             </Button>
             <RunNowButton variant="secondary" />

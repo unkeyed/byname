@@ -61,7 +61,7 @@ function Form({ s }: { s: Settings }) {
           </p>
         )}
         <label className="flex items-start gap-3">
-          <input type="checkbox" className="mt-1 size-3.5 accent-[var(--fg)]" checked={find} disabled={!canEdit} onChange={(e) => setFind(e.target.checked)} />
+          <input type="checkbox" className="mt-0.5" checked={find} disabled={!canEdit} onChange={(e) => setFind(e.target.checked)} />
           <span>
             <span className="font-medium">Find other brands in answers</span>
             <span className="mt-0.5 block text-muted">
@@ -83,7 +83,7 @@ function Form({ s }: { s: Settings }) {
           </NoteSlot>
         </div>
         <label className="flex items-start gap-3">
-          <input type="checkbox" className="mt-1 size-3.5 accent-[var(--fg)]" checked={logos} disabled={!canEdit} onChange={(e) => setLogos(e.target.checked)} />
+          <input type="checkbox" className="mt-0.5" checked={logos} disabled={!canEdit} onChange={(e) => setLogos(e.target.checked)} />
           <span>
             <span className="font-medium">Show logos</span>
             <span className="mt-0.5 block text-muted">

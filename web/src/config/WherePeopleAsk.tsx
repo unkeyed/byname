@@ -299,9 +299,10 @@ function Body({
 
       {groups.map(({ g, list }) => (
         <section key={g} aria-labelledby={`group-${g}`}>
-          <h3 id={`group-${g}`} className="text-sm font-semibold">
-            {groupInfo[g].title}
-          </h3>
+          <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-3">
+            <h3 id={`group-${g}`} className="text-sm font-semibold">{groupInfo[g].title}</h3>
+            <span className="text-xs text-muted tabular-nums">{list.filter((s) => draftOf(s).enabled).length} of {list.length} selected</span>
+          </div>
           <p className="mb-2 text-xs text-muted">
             {groupInfo[g].detail}
             {g === "developer_tools" && ratio && ` Each answer costs about ${ratio} times more than an AI app's.`}
@@ -484,16 +485,16 @@ function SurfaceRow({
   const pairs = !dirty ? testable(s) : [];
   const id = `surface-${s.key}`;
   return (
-    <li className="px-4 py-3">
-      <div className="flex items-start gap-3">
-        <label className="-m-4 flex p-4 md:m-0 md:p-0">
-          <input id={id} type="checkbox" className="mt-1" checked={draft.enabled} disabled={!canEdit} onChange={(e) => onChange({ enabled: e.target.checked })} />
-        </label>
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <label htmlFor={id} className="font-medium">
+    <li className={cx("px-4 py-3 transition-colors first:rounded-t-surface last:rounded-b-surface",
+      draft.enabled ? "bg-accent-soft/50" : canEdit && "hover:bg-header")}>
+      <label className="-mx-4 -my-3 flex items-start gap-3 px-4 py-3">
+        <input id={id} type="checkbox" className="mt-0.5" aria-labelledby={`${id}-title`} aria-describedby={`${id}-detail`}
+          checked={draft.enabled} disabled={!canEdit} onChange={(e) => onChange({ enabled: e.target.checked })} />
+        <span className="min-w-0 flex-1">
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span id={`${id}-title`} className="font-medium">
               {s.title}
-            </label>
+            </span>
             <FidelityBadge fidelity={opt.fidelity} />
             {draft.route !== "treg" && <Badge tone="outline">{opt.provider || routeInfo[draft.route].title}</Badge>}
             {dirty && !onboarding && <Badge tone="info">Unsaved</Badge>}
@@ -502,10 +503,10 @@ function SurfaceRow({
                 {cost}{opt.takes_model && " per model"}
               </span>
             )}
-          </div>
-          <p className="mt-0.5 text-xs text-muted">{fidelityInfo[opt.fidelity].detail}</p>
-        </div>
-      </div>
+          </span>
+          <span id={`${id}-detail`} className="mt-0.5 block text-xs text-muted">{fidelityInfo[opt.fidelity].detail}</span>
+        </span>
+      </label>
 
       {draft.enabled && (
         <div className="mt-3 space-y-3 sm:pl-7">

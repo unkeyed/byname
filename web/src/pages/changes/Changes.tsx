@@ -3,12 +3,14 @@ import { Link } from "react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, type Change, type ChangeKind, type RepoStatus, type SearchStatus } from "../../api";
 import { keys, useChanges, useChangeSettings, useMe, useRepo, useSearchProviders } from "../../queries";
-import { Badge, Button, buttonClass, Card, CardHeader, cx, Dialog, DialogBody, EmptyState, ErrorNote, Field, Icon, inputClass, Pending, RelativeTime, RowButton, scrollArea, ScrollX, selectClass, useLoading, useWide, type Tone } from "../../ui";
+import { Badge, Button, buttonClass, Card, CardHeader, cx, Dialog, DialogBody, EmptyState, ErrorNote, Field, Icon, inputClass, Pending, RelativeTime, RowButton, reportBody, ScrollX, selectClass, useLoading, useWide, type Tone } from "../../ui";
+import { useView } from "../../view";
 import { ViewHeader } from "../results/Header";
 import { fullDay } from "../search/model";
 import { Note, settingsPath as searchEnginesPath } from "../search/Search";
 import { ChangeDrawer, ChangeSource, useOpenChange } from "./ChangeDrawer";
 import { ControlPagesCard } from "./ControlPages";
+import { filterChanges } from "./filter";
 import { changeKinds, changeStatus, feed, kindInfo, outcomeInfo, pagePath, siteChangesPath, stageInfo, todayIn, useZone, type Feed, type Zone } from "./model";
 
 export function Changes() {
@@ -32,13 +34,13 @@ export function Changes() {
           canEdit && (
             <Button size="sm" variant="primary" onClick={() => setLogging(true)}>
               <Icon name="plus" className="size-3.5" />
-              Log a change
+              <span className="max-md:sr-only">Log a change</span>
             </Button>
           )
         }
       />
-      <div className={cx("relative min-h-0 flex-1 px-3 py-4 md:px-5 md:py-5", scrollArea)}>
-        <div className="mx-auto max-w-6xl space-y-4">
+      <div className={reportBody}>
+        <div className="report-width space-y-4">
           <Notices google={google} repo={repo.data} admin={admin} zone={zone} />
           <ChangesCard changes={changes.data} error={changes.error ?? repo.error} repo={repo.data} admin={admin} canEdit={canEdit} zone={zone} onLog={() => setLogging(true)} />
           <ControlPagesCard canEdit={canEdit} />
@@ -120,7 +122,6 @@ function ChangesCard({
   zone: Zone;
   onLog: () => void;
 }) {
-  const wide = useWide();
   const settings = useChangeSettings();
   const s = settings.data;
   useLoading(settings.isPending);
@@ -159,10 +160,7 @@ function ChangesCard({
     );
   } else
     body = (
-      <>
-        {wide ? <ChangeTable changes={changes} zone={zone} interimDays={s?.interim_days} verdictDays={s?.verdict_days} /> : <ChangeList changes={changes} zone={zone} />}
-        <ResultKey />
-      </>
+      <ChangeResults changes={changes} zone={zone} interimDays={s?.interim_days} verdictDays={s?.verdict_days} />
     );
 
   return (
@@ -173,24 +171,63 @@ function ChangesCard({
           <>
             {source === "watching" && repo ? (
               <>
-                Merges into {repo.repo}
-                {repo.default_branch && <> ({repo.default_branch})</>}, looked at every hour
+                Watching {repo.repo}
+                {repo.default_branch && <> ({repo.default_branch})</>} hourly
                 {repo.last_poll_at && (
                   <>
-                    , last <RelativeTime iso={repo.last_poll_at} />
+                     · Last checked <RelativeTime iso={repo.last_poll_at} />
                   </>
                 )}
                 .{" "}
               </>
             ) : null}
-            {s && `The first result comes ${s.interim_days} days after Google saw the change, the final result ${s.verdict_days} days after. `}
-            Results are experimental: check a surprising one against Traffic before acting on it.{" "}
-            Times are in {zone.zone}.
+            {s && `Results come ${s.interim_days} and ${s.verdict_days} days after Google sees each change. `}
+            Times in {zone.zone}.
           </>
         }
       />
       {body}
+      {!!changes?.length && (
+        <div className="border-t border-line px-4 py-3 text-xs text-muted">
+          Results are experimental. Check surprising results against <Link to="/search/traffic?provider=google" className="font-medium text-accent hover:underline">Google traffic</Link> before acting.
+        </div>
+      )}
     </Card>
+  );
+}
+
+function ChangeResults({ changes, zone, interimDays, verdictDays }: { changes: Change[]; zone: Zone; interimDays?: number; verdictDays?: number }) {
+  const wide = useWide();
+  const view = useView();
+  const search = view.get("search");
+  const filters = [
+    { id: "", label: "All results", count: changes.length },
+    { id: "pending", label: "In progress", count: changes.filter((c) => !c.verdict).length },
+    ...Object.entries(outcomeInfo).map(([id, { label }]) => ({ id, label, count: changes.filter((c) => c.verdict === id).length })),
+  ];
+  const result = filters.find((item) => item.id === view.get("result"))?.id ?? "";
+  const shown = filterChanges(changes, search, result);
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-2 border-t border-line bg-header px-4 py-3">
+        <label className="relative min-w-0 flex-[1_1_14rem] md:max-w-80">
+          <Icon name="search" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-faint" />
+          <input type="search" aria-label="Search changes" placeholder="Find a page or change" value={search} onChange={(e) => view.set({ search: e.target.value })} className={cx(inputClass, "pl-9")} />
+        </label>
+        <select aria-label="Change result" className={cx(selectClass, "max-md:w-full")} value={result} onChange={(e) => view.set({ result: e.target.value })}>
+          {filters.map((item) => <option key={item.id} value={item.id}>{item.label} ({item.count})</option>)}
+        </select>
+        {(result || search) && <Button size="sm" variant="ghost" onClick={() => view.set({ search: null, result: null })}>Clear filters</Button>}
+        <span role="status" className="ml-auto text-xs text-muted">{shown.length} of {changes.length} {changes.length === 1 ? "change" : "changes"}</span>
+      </div>
+      {shown.length === 0 ? <p className="border-t border-line px-4 py-8 text-center text-sm text-muted">No changes match these filters.</p> : wide
+        ? <ChangeTable changes={shown} zone={zone} interimDays={interimDays} verdictDays={verdictDays} />
+        : <ChangeList changes={shown} zone={zone} />}
+      <details className="border-t border-line">
+        <summary className="cursor-pointer px-4 py-3.5 text-xs font-medium text-muted hover:text-fg">What the results mean</summary>
+        <ResultKey />
+      </details>
+    </>
   );
 }
 
@@ -221,41 +258,38 @@ const after = (days: number | undefined) => (days ? ` (${days} days)` : "");
 function ChangeTable({ changes, zone, interimDays, verdictDays }: { changes: Change[]; zone: Zone; interimDays?: number; verdictDays?: number }) {
   const open = useOpenChange();
   const th = "py-1.5 pr-3 font-medium";
-  const td = "py-2 pr-3 align-top whitespace-nowrap";
+  const td = "py-3 pr-3 align-top whitespace-nowrap";
   return (
     <ScrollX label="site changes">
-      <table className="w-full min-w-[60rem] text-left text-sm">
+      <table className="w-full min-w-[51rem] text-left text-sm">
         <thead className="text-xs text-muted">
           <tr className="border-y border-line">
-            <th className={cx(th, "pl-4")}>Page</th>
-            <th className={th}>Change</th>
+            <th className={cx(th, "pl-4")}>Page and change</th>
+            <th className={th}>Result</th>
             <th className={th}>Went live</th>
             <th className={th}>Google saw it</th>
             <th className={th}>First result{after(interimDays)}</th>
-            <th className={th}>Final result{after(verdictDays)}</th>
-            <th className={cx(th, "pr-4")}>Result</th>
+            <th className={cx(th, "pr-4")}>Final result{after(verdictDays)}</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-line">
           {changes.map((c) => (
             <tr key={c.id} className="group relative hover:bg-subtle">
-              <td className="max-w-72 py-2 pr-3 pl-4 align-top">
+              <td className="max-w-72 py-3 pr-4 pl-4 align-top">
                 <RowButton label={pagePath(c.url)} onClick={() => open(c.id)} />
-                <span className="block max-w-full truncate font-medium group-hover:underline">{pagePath(c.url)}</span>
-                <span className="text-xs text-faint">{kindInfo[c.kind]}</span>
+                <span className="block truncate font-medium group-hover:underline">{pagePath(c.url)}</span>
+                <span className="mt-1 flex items-center gap-1 text-xs text-muted">
+                  <span className="shrink-0">{kindInfo[c.kind]} ·</span>
+                  <ChangeSource c={c} className="relative z-[3] -my-1 truncate py-1" />
+                </span>
               </td>
-              <td className="max-w-64 py-2 pr-3 align-top">
-                <ChangeSource c={c} className="relative z-[3] -my-1 block truncate py-1" />
-              </td>
+              <td className={td}><StatusBadge c={c} /></td>
               <td className={td}>{zone.date(c.merged_at)}</td>
               <td className={td}>{c.first_crawl_at ? zone.at(c.first_crawl_at) : <span className="text-muted">Not yet</span>}</td>
               <td className={td}>
                 <InterimCell c={c} />
               </td>
-              <td className={td}>{c.verdict_on ? fullDay(c.verdict_on) : <span className="text-faint">–</span>}</td>
-              <td className={cx(td, "pr-4")}>
-                <StatusBadge c={c} />
-              </td>
+              <td className={cx(td, "pr-4")}>{c.verdict_on ? fullDay(c.verdict_on) : <span className="text-faint">–</span>}</td>
             </tr>
           ))}
         </tbody>
@@ -280,7 +314,7 @@ function ChangeList({ changes, zone }: { changes: Change[]; zone: Zone }) {
             <span className="flex items-start gap-2">
               <span className="min-w-0 flex-1">
                 <span className="block font-medium [overflow-wrap:anywhere]">{pagePath(c.url)}</span>
-                <span className="block text-xs text-faint">
+                <span className="mt-1 block text-xs text-faint [overflow-wrap:anywhere]">
                   {kindInfo[c.kind]} · {c.source === "manual" ? "Logged by hand" : `#${c.pr_number} ${c.pr_title}`}
                 </span>
               </span>

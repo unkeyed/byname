@@ -3,14 +3,14 @@ import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClie
 import { api, type Crawler, type CrawlerSummary, type CrawlerToken } from "../../api";
 import { LineChart, LineKey, niceTicks, Sparkline } from "../../charts";
 import { keys, useIsAdmin } from "../../queries";
-import { Badge, Button, Card, CardHeader, CodeBlock, ConfirmButton, CopyField, cx, Dialog, DialogBody, EmptyState, ErrorNote, Icon, Pending, RelativeTime, ScrollX, scrollArea } from "../../ui";
+import { Badge, Button, Card, CardHeader, CodeBlock, ConfirmButton, CopyField, cx, Dialog, DialogBody, EmptyState, ErrorNote, Icon, MetricHeading, Pending, RelativeTime, ScrollX, reportBody } from "../../ui";
 import { useView } from "../../view";
 import { Segmented, ViewHeader } from "../results/Header";
 import { Note } from "../search/Search";
 import { compact, count, day, longDay } from "../search/model";
 import { platforms, purposeLabel, purposes, receiving, snippet, spans, trend, type Platform } from "./model";
 
-const caveat = "Identified by user agent. Byname does not yet check a crawler's IP address, and anyone can send a fake user agent.";
+const caveat = "Byname identifies crawlers by user agent alone. User agents can be faked and IP addresses are unverified.";
 
 export function AiCrawlers() {
   const view = useView();
@@ -42,10 +42,10 @@ export function AiCrawlers() {
         title="AI crawlers"
         range={false}
         scope={false}
-        action={summary.data?.status.connected && !token ? <Segmented label="Days" value={String(days)} options={spans.map((s) => ({ id: s.id, label: s.label }))} onChange={(v) => view.set({ days: v })} /> : null}
+        action={summary.data?.status.connected && !token ? <Segmented compact label="Days" value={String(days)} options={spans.map((s) => ({ id: s.id, label: s.label }))} onChange={(v) => view.set({ days: v })} /> : null}
       />
-      <div className={cx("relative min-h-0 flex-1 px-3 py-4 md:px-5 md:py-5", scrollArea)}>
-        <div className="mx-auto max-w-6xl">{body}</div>
+      <div className={reportBody}>
+        <div className="report-width">{body}</div>
       </div>
     </>
   );
@@ -152,7 +152,7 @@ function Status({ summary, onConnect }: { summary: CrawlerSummary; onConnect: ()
           </Note>
         ) : (
           <Note tone="info" icon="note">
-            Receiving logs: {count(status.lines)} lines so far, the last <RelativeTime iso={status.last_received_at!} />.
+            {count(status.lines)} log lines received · Last update <RelativeTime iso={status.last_received_at!} />
             {state === "no_ai" && ` None came from an AI crawler in the last ${summary.days} days.`}
           </Note>
         )}
@@ -169,24 +169,23 @@ function Status({ summary, onConnect }: { summary: CrawlerSummary; onConnect: ()
 function PurposeCards({ summary }: { summary: CrawlerSummary }) {
   return (
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <h2 className="sr-only">Crawler requests by purpose</h2>
       {purposes.map((p) => {
         const totals = summary.purposes.find((x) => x.purpose === p.id) ?? { hits: 0, previous: 0 };
         const t = trend(totals.hits, totals.previous);
         return (
-          <Card key={p.id} className="flex flex-col gap-1 px-4 py-3">
-            <h3 className="flex items-center gap-1.5 text-xs font-medium text-muted">
-              <LineKey color={p.color} />
-              {p.label}
-            </h3>
-            <div className="flex items-end justify-between gap-2">
-              <span className="text-3xl font-semibold tabular-nums">{count(totals.hits)}</span>
-              <Sparkline values={summary.daily.map((d) => d[p.id])} />
+          <Card key={p.id} className="group relative flex flex-col gap-2 px-4 py-3 transition-colors hover:border-line-hover hover:bg-header md:py-4">
+            <MetricHeading label={p.label}>
+              <p className="text-sm text-muted">{p.hint}</p>
+              <p className="mt-4 text-sm">{count(totals.hits)} hits in the last {summary.days} days, compared with {count(totals.previous)} in the previous {summary.days} days.</p>
+            </MetricHeading>
+            <div className="mt-auto flex items-end justify-between gap-2">
+              <span className="text-3xl font-medium tracking-[-0.04em] tabular-nums">{count(totals.hits)}</span>
+              <Sparkline values={summary.daily.map((d) => d[p.id])} color={p.color} className="h-9 w-auto max-w-[43%]" />
             </div>
             <div className="text-xs text-muted">
-              Hits in the last {summary.days} days.{" "}
-              {t === "new" ? `None in the ${summary.days} days before.` : t ? `${t} on the ${summary.days} days before.` : ""}
+              {t === "new" ? `No hits in the previous ${summary.days} days` : t ? `${t} vs. the previous ${summary.days} days` : `Hits in the last ${summary.days} days`}
             </div>
-            <p className="mt-auto pt-1 text-xs text-faint">{p.hint}</p>
           </Card>
         );
       })}
@@ -199,7 +198,7 @@ function DailyCard({ summary }: { summary: CrawlerSummary }) {
   const max = Math.max(0, ...daily.flatMap((d) => [d.user, d.search, d.training]));
   return (
     <Card>
-      <CardHeader title="Hits per day" description="Every request a known AI crawler made, by why it came, in the instance's time zone." />
+      <CardHeader title="Hits per day" description="Requests by purpose, in the instance’s time zone." />
       <div className="px-4 pb-4">
         <LineChart
           xs={daily.map((d) => ({ key: d.date, label: day(d.date), title: longDay(d.date) }))}

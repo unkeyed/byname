@@ -1,6 +1,16 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { axisLabels } from "./lines";
-import { cx } from "./ui";
+import { cx, Icon, useMedia } from "./ui";
+
+export function TableToggle() {
+  return (
+    <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-inner font-medium text-muted hover:text-fg md:min-h-6">
+      <Icon name="table" className="size-3.5" />
+      <span className="group-open/table:hidden">Show as a table</span>
+      <span className="hidden group-open/table:inline">Hide table</span>
+    </summary>
+  );
+}
 
 export function useWidth<T extends HTMLElement>() {
   const ref = useRef<T>(null);
@@ -74,12 +84,13 @@ export function LineChart({
   xs,
   lines,
   format,
-  height = 240,
+  height: preferredHeight = 240,
   label,
   ticks = rateTicks,
   partialFrom,
   partialNote = "Partial: may still change",
   markers = [],
+  highlighted,
 }: {
   xs: ChartX[];
   lines: ChartLine[];
@@ -90,10 +101,15 @@ export function LineChart({
   partialFrom?: number;
   partialNote?: string;
   markers?: ChartMarker[];
+  highlighted?: string;
 }) {
   const [ref, width] = useWidth<HTMLDivElement>();
-  const [hover, setHover] = useState<number | null>(null);
-  const w = Math.max(width, 200);
+  const fillId = useId();
+  const height = useMedia("(height < 32rem)") ? Math.min(preferredHeight, 180) : preferredHeight;
+  const [cursor, setHover] = useState<number | null>(null);
+  const hover = cursor != null && cursor >= 0 && cursor < xs.length ? cursor : null;
+  const active = lines.find((line) => line.key === highlighted);
+  const w = Math.max(width, 160);
   const iw = w - M.left - M.right;
   const ih = height - M.top - M.bottom;
   const lo = ticks[0];
@@ -137,18 +153,38 @@ export function LineChart({
         role="img"
         aria-label={label}
         tabIndex={0}
-        className="block touch-pan-y outline-none focus-visible:outline-2 focus-visible:outline-ring"
+        className="block max-w-full touch-pan-y rounded-inner outline-none focus-visible:outline-2 focus-visible:outline-ring"
+        onPointerDown={(e) => {
+          if (e.pointerType === "touch") {
+            e.currentTarget.focus({ preventScroll: true });
+            pick(e.clientX, e.currentTarget);
+          }
+        }}
         onPointerMove={(e) => pick(e.clientX, e.currentTarget)}
-        onPointerLeave={() => setHover(null)}
+        onPointerLeave={(e) => { if (e.pointerType !== "touch") setHover(null); }}
+        onPointerCancel={() => setHover(null)}
         onBlur={() => setHover(null)}
         onKeyDown={(e) => {
-          if (e.key === "ArrowRight") setHover((h) => Math.min(xs.length - 1, (h ?? -1) + 1));
-          else if (e.key === "ArrowLeft") setHover((h) => Math.max(0, (h ?? xs.length) - 1));
+          if (e.key === "ArrowRight") setHover(Math.min(xs.length - 1, (hover ?? -1) + 1));
+          else if (e.key === "ArrowLeft") setHover(Math.max(0, (hover ?? xs.length) - 1));
+          else if (e.key === "Home") setHover(0);
+          else if (e.key === "End") setHover(xs.length - 1);
           else if (e.key === "Escape") setHover(null);
           else return;
           e.preventDefault();
         }}
       >
+        {lines.length === 1 && xs.length > 1 && lines[0].values.every((v) => v != null) && (
+          <>
+            <defs>
+              <linearGradient id={fillId} x1="0" x2="0" y1="0" y2="1">
+                <stop stopColor={lines[0].color} stopOpacity=".12" />
+                <stop offset="1" stopColor={lines[0].color} stopOpacity=".01" />
+              </linearGradient>
+            </defs>
+            <path d={`${path(lines[0].values)} L${x(xs.length - 1)},${y(lo)} L${x(0)},${y(lo)} Z`} fill={`url(#${fillId})`} />
+          </>
+        )}
         {partial != null && (
           <g>
             <rect x={bandLeft} y={M.top} width={w - M.right - bandLeft} height={ih} fill="var(--subtle)" />
@@ -161,7 +197,7 @@ export function LineChart({
         )}
         {ticks.map((t) => (
           <g key={t}>
-            <line x1={M.left} x2={w - M.right} y1={y(t)} y2={y(t)} stroke={t === lo ? "var(--line-strong)" : "var(--line)"} strokeWidth="1" />
+            <line x1={M.left} x2={w - M.right} y1={y(t)} y2={y(t)} stroke={t === lo ? "var(--line-strong)" : "var(--line)"} strokeWidth="1" strokeDasharray={t === lo ? undefined : "3 4"} />
             <text x={M.left - 8} y={y(t)} dy="0.32em" textAnchor="end" className="fill-faint text-2xs tabular-nums">
               {format(t)}
             </text>
@@ -182,24 +218,24 @@ export function LineChart({
             </circle>
           </g>
         ))}
-        {hover != null && <line x1={tipLeft} x2={tipLeft} y1={M.top} y2={M.top + ih} stroke="var(--line-hover)" strokeWidth="1" />}
+        {hover != null && <line x1={tipLeft} x2={tipLeft} y1={M.top} y2={M.top + ih} stroke="var(--faint)" strokeWidth="1" strokeDasharray="3 3" />}
         {lines.map((l) => {
           const last = l.values.reduce<number>((at, v, i) => (v == null ? at : i), -1);
           const dash = l.approx ? "5 4" : undefined;
           return (
-            <g key={l.key}>
+            <g key={l.key} className="transition-opacity" opacity={active && active !== l ? 0.16 : 1}>
               {partial == null ? (
-                <path d={path(l.values)} fill="none" stroke={l.color} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" strokeDasharray={dash} />
+                <path d={path(l.values)} fill="none" stroke={l.color} strokeWidth={active === l ? 3 : 2.25} strokeLinejoin="round" strokeLinecap="round" strokeDasharray={dash} />
               ) : (
                 <>
-                  <path d={path(l.values, 0, partial - 1)} fill="none" stroke={l.color} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" strokeDasharray={dash} />
+                  <path d={path(l.values, 0, partial - 1)} fill="none" stroke={l.color} strokeWidth={active === l ? 3 : 2.25} strokeLinejoin="round" strokeLinecap="round" strokeDasharray={dash} />
                   <path d={path(l.values, Math.max(0, partial - 1))} fill="none" stroke={l.color} strokeOpacity="0.55" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" strokeDasharray="2 4" />
                 </>
               )}
               {l.values.map((v, i) => {
                 const isolated = v != null && l.values[i - 1] == null && l.values[i + 1] == null;
                 return v != null && (i === last || isolated || i === hover) ? (
-                  <circle key={i} cx={x(i)} cy={y(v)} r="4" fill={l.color} fillOpacity={partial != null && i >= partial ? 0.55 : 1} stroke="var(--surface)" strokeWidth="2" />
+                  <circle key={i} cx={x(i)} cy={y(v)} r={i === hover ? 5 : 4.25} fill={l.color} fillOpacity={partial != null && i >= partial ? 0.55 : 1} stroke="var(--surface)" strokeWidth="2" />
                 ) : null;
               })}
             </g>
@@ -222,8 +258,8 @@ export function LineChart({
       {hover != null && (rows.length > 0 || here.length > 0) && (
         <div
           role="status"
-          className="pointer-events-none absolute top-1 z-10 max-w-64 min-w-44 rounded-surface bg-surface px-3 py-2 text-xs shadow-floating"
-          style={tipLeft > w / 2 ? { right: w - tipLeft + 12 } : { left: tipLeft + 12 }}
+          className="pointer-events-none absolute top-1 z-10 w-56 max-w-full rounded-control bg-surface px-3 py-2.5 text-xs shadow-floating"
+          style={tipLeft > w / 2 ? { right: Math.max(0, Math.min(w - 224, w - tipLeft + 12)) } : { left: Math.max(0, Math.min(w - 224, tipLeft + 12)) }}
         >
           <div className="mb-1.5 text-muted">{xs[hover].title}</div>
           <ul className="space-y-1">
@@ -251,19 +287,36 @@ export function LineChart({
   );
 }
 
-export function Sparkline({ values, className }: { values: (number | null)[]; className?: string }) {
-  const w = 96;
-  const h = 28;
-  const pts = values.map((v, i) => [values.length === 1 ? w / 2 : 3 + (i / (values.length - 1)) * (w - 6), v] as const).filter((p): p is readonly [number, number] => p[1] != null);
-  if (pts.length === 0) return null;
-  const lo = Math.min(...pts.map((p) => p[1]));
-  const hi = Math.max(...pts.map((p) => p[1]));
-  const yy = (v: number) => (hi === lo ? h / 2 : 3 + (1 - (v - lo) / (hi - lo)) * (h - 6));
-  const [lx, lv] = pts[pts.length - 1];
+/** Preserve gaps in the series and draw an isolated observation as one dot. */
+export function Sparkline({ values, className, color = "var(--accent)" }: { values: (number | null)[]; className?: string; color?: string }) {
+  const id = useId();
+  const w = 120;
+  const h = 44;
+  const present = values.filter((v): v is number => v != null);
+  if (!present.length) return null;
+  const lo = Math.min(...present);
+  const hi = Math.max(...present);
+  const x = (i: number) => values.length === 1 ? w / 2 : 4 + i / (values.length - 1) * (w - 9);
+  const y = (v: number) => hi === lo ? h / 2 : 5 + (hi - v) / (hi - lo) * (h - 13);
+  const last = values.lastIndexOf(present[present.length - 1]);
+  const path = values.map((v, i) => v == null ? "" : `${values[i - 1] == null ? "M" : "L"}${x(i)},${y(v)}`).join("");
   return (
-    <svg viewBox={`0 0 ${w} ${h}`} width={w} height={h} className={className} aria-hidden="true">
-      <polyline points={pts.map(([px, v]) => `${px.toFixed(1)},${yy(v).toFixed(1)}`).join(" ")} fill="none" stroke="var(--line-hover)" strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round" />
-      <circle cx={lx} cy={yy(lv)} r="3" fill="var(--you)" stroke="var(--surface)" strokeWidth="1.5" />
+    <svg viewBox={`0 0 ${w} ${h}`} width={96} height={36} className={className} aria-hidden="true">
+      {present.length === values.length && (
+        <>
+          <defs>
+            <linearGradient id={id} x1="0" x2="0" y1="0" y2="1">
+              <stop stopColor={color} stopOpacity=".22" />
+              <stop offset="1" stopColor={color} stopOpacity=".01" />
+            </linearGradient>
+          </defs>
+          <path d={`${path} L${x(last)},${h} L${x(0)},${h} Z`} fill={`url(#${id})`} />
+        </>
+      )}
+      <path d={path} fill="none" stroke={color} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+      {values.map((v, i) => v != null && (i === last || (values[i - 1] == null && values[i + 1] == null)) && (
+        <circle key={i} cx={x(i)} cy={y(v)} r="3.5" fill={color} stroke="var(--surface)" strokeWidth="1.5" />
+      ))}
     </svg>
   );
 }

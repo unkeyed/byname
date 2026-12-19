@@ -100,7 +100,7 @@ export function Notifications() {
         {admin && (
           <Link to="/settings/notifications" className={buttonClass({ size: "sm" })}>
             <Icon name="settings" className="size-3.5" />
-            Delivery settings
+            <span className="max-md:sr-only">Delivery settings</span>
           </Link>
         )}
       </PageHeader>
@@ -116,11 +116,11 @@ export function Notifications() {
                 { id: "all", label: "All" },
               ]}
             />
-            <select aria-label="Notification type" className={selectClass} value={type} onChange={(e) => setType(e.target.value)}>
+            <select aria-label="Notification type" className={cx(selectClass, "max-sm:order-last max-sm:w-full")} value={type} onChange={(e) => setType(e.target.value)}>
               <option value="">All event types</option>
               {eventGroups.map((g) => <option key={g.label} value={g.label}>{g.label}</option>)}
             </select>
-            <Button className="sm:ml-auto" size="sm" onClick={() => read.mutate({ all: true })} disabled={unread === 0}>
+            <Button className="ml-auto" size="sm" onClick={() => read.mutate({ all: true })} disabled={unread === 0}>
               <Icon name="check" className="size-3.5" />
               Mark all read
             </Button>

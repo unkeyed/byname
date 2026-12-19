@@ -1,8 +1,9 @@
+import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, type Cell, type Outcome, type QuestionRow, type ResultsFilter, type Run, type Series } from "../../api";
 import { fidelityInfo, shortDay, useLabels } from "../../lines";
 import { keys, useSurfaces } from "../../queries";
-import { cx, ErrorNote, Icon, inputClass, Pending, RowButton, ScrollX, selectClass, useWide } from "../../ui";
+import { Button, cx, Dialog, DialogBody, ErrorNote, Icon, inputClass, Pending, RowButton, ScrollX, selectClass, useWide } from "../../ui";
 import { runTime, useView } from "../../view";
 import { CountAnyway, LeftOutBadge } from "./Scoring";
 
@@ -129,6 +130,88 @@ function SortHead({ k, by, children, className }: { k: string; by: Sorting; chil
   );
 }
 
+/** Both question views keep search on screen and tuck the extra controls into a sheet on phones. */
+export function QuestionToolbar({ groups, outcomes, sorts, columnSort, children }: {
+  groups: string[];
+  outcomes: readonly { id: string; label: string }[];
+  sorts: { id: string; label: string }[];
+  columnSort?: boolean;
+  children?: ReactNode;
+}) {
+  const view = useView();
+  const wide = useWide();
+  const [open, setOpen] = useState(false);
+  const group = view.get("group");
+  const result = view.get("result");
+  const sort = view.get("sort");
+  const order = columnSort && sort ? `${sort}:${view.get("dir")}` : sort;
+  const active = [group, result && outcomes.find((o) => o.id === result)?.label, order && sorts.find((o) => o.id === order)?.label].filter(Boolean);
+  const reset = () => view.set({ search: null, group: null, result: null, sort: null, dir: null });
+  const fields = (
+    <>
+      <label className="grid min-w-0 gap-1.5">
+        <span className="text-xs font-medium text-muted md:sr-only">Group</span>
+        <select className={cx(selectClass, "w-full", group ? "md:max-w-52" : "md:w-32")} value={group} title={group || undefined} onChange={(e) => view.set({ group: e.target.value })}>
+          <option value="">All groups</option>
+          {group && !groups.includes(group) && <option value={group}>{group}</option>}
+          {groups.map((g) => <option key={g} value={g}>{g}</option>)}
+        </select>
+      </label>
+      <label className="grid min-w-0 gap-1.5">
+        <span className="text-xs font-medium text-muted md:sr-only">Result</span>
+        <select className={cx(selectClass, "w-full", !result && "md:w-32")} value={result} onChange={(e) => view.set({ result: e.target.value })}>
+          {outcomes.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+        </select>
+      </label>
+      {(!columnSort || !wide) && (
+        <label className="grid min-w-0 gap-1.5">
+          <span className="text-xs font-medium text-muted md:sr-only">Sort questions</span>
+          <select className={cx(selectClass, "w-full")} value={sorts.some((s) => s.id === order) ? order : ""} onChange={(e) => {
+            const [key, direction] = e.target.value.split(":");
+            view.set({ sort: key, dir: direction || null });
+          }}>
+            {sorts.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+          </select>
+        </label>
+      )}
+    </>
+  );
+  const clear = <Button size="sm" variant="ghost" disabled={!(view.get("search") || group || result || sort)} onClick={reset}>Clear table filters</Button>;
+  return (
+    <div className="flex flex-wrap items-center gap-2 px-3 py-3 md:px-4">
+      <label className="relative min-w-0 flex-1 md:min-w-48 md:max-w-72">
+        <Icon name="search" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-faint" />
+        <input type="search" aria-label="Search questions" placeholder="Search questions" value={view.get("search")} onChange={(e) => view.set({ search: e.target.value })} className={cx(inputClass, "pl-9")} />
+      </label>
+      {wide ? (
+        <>
+          {fields}
+          {(view.get("search") || group || result || sort) && clear}
+        </>
+      ) : (
+        <>
+          <Button onClick={() => setOpen(true)} aria-haspopup="dialog" variant={active.length ? "primary" : "secondary"} aria-label="Filter and sort questions" icon><Icon name="settings" /></Button>
+          {active.length > 0 && (
+            <button type="button" onClick={() => setOpen(true)} className="w-full rounded-control bg-accent-soft px-3 py-2 text-left text-xs font-medium break-words text-accent">
+              {active.join(" · ")}
+            </button>
+          )}
+          <Dialog open={open} onClose={() => setOpen(false)} title="Filter and sort questions">
+            <DialogBody>
+              <div className="grid gap-4">{fields}</div>
+              <div className="mt-5 flex items-center justify-between gap-2">
+                {clear}
+                <Button variant="primary" onClick={() => setOpen(false)}>Done</Button>
+              </div>
+            </DialogBody>
+          </Dialog>
+        </>
+      )}
+      {children}
+    </div>
+  );
+}
+
 export function QuestionsTable({ run, filter }: { run: Run; filter: ResultsFilter }) {
   const view = useView();
   const wide = useWide();
@@ -158,43 +241,21 @@ export function QuestionsTable({ run, filter }: { run: Run; filter: ResultsFilte
 
   return (
     <div>
-      <div className="flex flex-col gap-2 border-y border-line px-4 py-3 sm:flex-row sm:flex-wrap sm:items-center">
-        <input type="search" aria-label="Search questions" placeholder="Search questions" value={view.get("search")} onChange={(e) => view.set({ search: e.target.value })} className={cx(inputClass, "sm:max-w-64")} />
-        <div className="grid grid-cols-2 gap-2 sm:flex">
-          <select aria-label="Group" className={cx(selectClass, "text-xs")} value={group} onChange={(e) => view.set({ group: e.target.value })}>
-            <option value="">All groups</option>
-            {groups.map((g) => (
-              <option key={g} value={g}>
-                {g}
-              </option>
-            ))}
-          </select>
-          <select aria-label="Result" className={cx(selectClass, "text-xs")} value={result} onChange={(e) => view.set({ result: e.target.value })}>
-            {results.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.label}
-              </option>
-            ))}
-          </select>
-          {!wide && (
-            <select aria-label="Sort" className={cx(selectClass, "col-span-2 text-xs")} value={sort in sorters ? `${sort}:${desc ? "desc" : ""}` : ""} onChange={(e) => {
-              const [k, d] = e.target.value.split(":");
-              view.set({ sort: k || null, dir: d || null });
-            }}>
-              <option value="">In question order</option>
-              <option value="best:">Best position first</option>
-              <option value="named:desc">Named you most first</option>
-              <option value="named:">Named you least first</option>
-              <option value="change:">Biggest losses first</option>
-              <option value="change:desc">Biggest gains first</option>
-              <option value="question:">By question, A to Z</option>
-            </select>
-          )}
-        </div>
-        <p className="text-xs text-faint sm:ml-auto">
-          Check #{run.id}, {shortDay(runTime(run))}
-          {previous_run_id ? `, changes since #${previous_run_id}` : ", the first check"}
-        </p>
+      <div className="border-y border-line">
+        <QuestionToolbar columnSort groups={groups} outcomes={results} sorts={[
+          { id: "", label: "In question order" },
+          { id: "best:", label: "Best position first" },
+          { id: "named:desc", label: "Named you most first" },
+          { id: "named:", label: "Named you least first" },
+          { id: "change:", label: "Biggest losses first" },
+          { id: "change:desc", label: "Biggest gains first" },
+          { id: "question:", label: "By question, A to Z" },
+        ]}>
+          <p className="text-xs text-faint max-md:w-full md:ml-auto">
+            Check #{run.id}, {shortDay(runTime(run))}
+            {previous_run_id ? `, changes since #${previous_run_id}` : ", the first check"}
+          </p>
+        </QuestionToolbar>
       </div>
       {wide ? (
         <ScrollX label="questions table">

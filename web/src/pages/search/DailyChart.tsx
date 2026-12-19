@@ -1,10 +1,10 @@
 import type { Day, SearchDay } from "../../api";
-import { LineChart, LineKey, niceTicks, type ChartMarker } from "../../charts";
+import { LineChart, LineKey, niceTicks, TableToggle, type ChartMarker } from "../../charts";
 import { cx, scrollArea, ScrollX } from "../../ui";
 import { compact, count, ctr, day, figureInfo, fillDays, longDay, position } from "./model";
 
 type Measure = "clicks" | "impressions";
-const colors: Record<Measure, string> = { clicks: "var(--series-1)", impressions: "var(--series-7)" };
+const colors: Record<Measure, string> = { clicks: "var(--series-1)", impressions: "var(--series-3)" };
 
 /** A dated event to mark on the chart, such as a merged change. */
 export interface DayMarker {
@@ -52,9 +52,9 @@ export function DailyChart({
           <div key={m}>
             <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-2 text-xs">
               <span>
-                <span className="font-medium">{measure.label} per day</span> <span className="text-faint">{measure.hint}</span>
+                <span className="inline-flex items-center gap-1.5 font-medium"><LineKey color={measure.color} dashed={false} />{measure.label} per day</span>
               </span>
-              <span className="text-muted tabular-nums">{count(total)} in total, counted days only</span>
+              <span className="text-muted tabular-nums">{count(total)} total{firstPartial >= 0 && " on completed days"}</span>
             </div>
             <LineChart
               xs={xs}
@@ -88,8 +88,8 @@ export function DailyChart({
           )}
         </ul>
       )}
-      <details className="text-xs">
-        <summary className="cursor-pointer py-3.5 text-muted hover:text-fg md:py-0">Show as a table</summary>
+      <details className="group/table text-xs">
+        <TableToggle />
         <div className={cx("mt-2 max-h-72", scrollArea)}>
           <ScrollX label="daily table">
             <table className="w-full min-w-max text-left tabular-nums">

@@ -1,11 +1,24 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { createContext, lazy, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type ComponentType, type ReactNode } from "react";
 import { Link } from "react-router";
 import { ApiError } from "./api";
+import observatory from "./assets/observatory.webp";
+import observatorySmall from "./assets/observatory-512.webp";
 import { absoluteTime, initials, relativeTime } from "./format";
 
 export const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(" ");
 
 const paths = {
+  info: <><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 7.5h.01" /></>,
+  command: <path d="M9 9H6a3 3 0 1 1 3-3v12a3 3 0 1 1-3-3h12a3 3 0 1 1-3 3V6a3 3 0 1 1 3 3H9" />,
+  play: <path d="M6 4v16l13-8z" />,
+  pause: <path d="M8 5v14M16 5v14" strokeWidth="3" />,
+  clock: <><circle cx="12" cy="12" r="9.25" /><path d="M12 6.5V12l3.5 2" /></>,
+  bookmark: <path d="M6 4.5A1.5 1.5 0 0 1 7.5 3h9A1.5 1.5 0 0 1 18 4.5V21l-6-4-6 4z" />,
+  download: <path d="M12 3v12m-5-5 5 5 5-5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" />,
+  table: <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 10h18M3 15h18M10 10v10" /></>,
+  arrow: <path d="M4 12h16m-6-6 6 6-6 6" />,
+  rising: <path d="m4 16 6-6 4 4 6-7m-6 0h6v6" />,
+  falling: <path d="m4 8 6 6 4-4 6 7m-6 0h6v-6" />,
   chart: <><path d="M3 3v18h18" /><path d="M8 16v-3M12 16V8M16 16v-6" /></>,
   message: <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />,
   search: <><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>,
@@ -35,7 +48,7 @@ const paths = {
   bot: <><rect x="3" y="11" width="18" height="10" rx="2" /><circle cx="12" cy="5" r="2" /><path d="M12 7v4M8 16h.01M16 16h.01" /></>,
   plug: <path d="M12 22v-5M9 8V2M15 8V2M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z" />,
   layers: <><path d="m12 2 10 5-10 5L2 7z" /><path d="m2 17 10 5 10-5M2 12l10 5 10-5" /></>,
-  sparkles: <path d="M12 3l1.9 5.8L20 10.5l-6.1 1.7L12 18l-1.9-5.8L4 10.5l6.1-1.7z" />,
+  sparkles: <path d="M10 4c.8 6.4 2.6 8.3 9 9-6.4.8-8.2 2.7-9 9-.8-6.3-2.6-8.2-9-9 6.4-.7 8.2-2.6 9-9ZM19 2v6m-3-3h6" />,
   alert: <><circle cx="12" cy="12" r="10" /><path d="M12 8v4M12 16h.01" /></>,
   note: <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />,
   mail: <><rect x="2" y="4" width="20" height="16" rx="2" /><path d="m22 7-10 5L2 7" /></>,
@@ -69,15 +82,15 @@ export function Icon({ name, className = "size-4" }: { name: IconName; className
 const buttonStyles = {
   primary:
     "border-transparent bg-primary text-primary-fg shadow-button hover:bg-primary-hover disabled:bg-subtle disabled:text-faint disabled:shadow-none",
-  secondary: "border-line-strong bg-surface text-fg hover:border-line-hover hover:bg-subtle disabled:text-faint",
+  secondary: "border-line-strong bg-surface text-fg shadow-raised hover:border-line-hover hover:bg-header disabled:text-faint disabled:shadow-none",
   ghost: "border-transparent text-muted hover:bg-subtle hover:text-fg disabled:text-faint",
   danger: "border-line-strong bg-surface text-danger hover:bg-danger-soft disabled:opacity-60",
 };
 
 /** Below md every control is at least 44px, the smallest target a finger hits reliably. From md up the desktop sizes apply. */
 const buttonSizes = {
-  sm: { label: "h-11 min-w-11 px-2 text-xs md:h-7 md:min-w-0", icon: "size-11 md:size-7" },
-  md: { label: "h-11 min-w-11 px-3 text-sm md:h-8 md:min-w-0", icon: "size-11 md:size-8" },
+  sm: { label: "min-h-11 min-w-11 px-2.5 text-xs md:min-h-8 md:min-w-0", icon: "size-11 md:size-8" },
+  md: { label: "min-h-11 min-w-11 px-3.5 text-sm md:min-h-9 md:min-w-0", icon: "size-11 md:size-9" },
 };
 
 /** icon makes the button square, for one that shows only an icon. */
@@ -85,7 +98,7 @@ type ButtonLook = { variant?: keyof typeof buttonStyles; size?: keyof typeof but
 
 export function buttonClass({ variant = "secondary", size = "md", icon }: ButtonLook = {}) {
   return cx(
-    "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-control border font-medium whitespace-nowrap transition-colors active:translate-y-px disabled:pointer-events-none",
+    "inline-flex max-w-full shrink-0 items-center justify-center gap-1.5 rounded-control border font-medium text-balance transition-colors active:translate-y-px disabled:pointer-events-none",
     icon ? buttonSizes[size].icon : buttonSizes[size].label,
     buttonStyles[variant],
   );
@@ -108,16 +121,33 @@ export function SteadyLabel({ labels, current }: { labels: string[]; current: st
   );
 }
 
-export function Logo({ className = "size-6 text-xs" }: { className?: string }) {
+/** The same ink circle around “name” as the Byname masthead. */
+export function Logo({ className = "text-3xl" }: { className?: string }) {
   return (
-    <span aria-hidden="true" className={cx("grid shrink-0 place-items-center rounded-control bg-primary font-bold text-primary-fg", className)}>
-      B
+    <span className={cx("inline-flex shrink-0 items-baseline pr-[0.2em] pt-[0.16em] font-display leading-none font-medium tracking-[-0.045em] select-none", className)}>
+      by<span className="relative ml-[0.035em] text-accent">name
+        <svg aria-hidden="true" viewBox="0 0 80 34" preserveAspectRatio="none" className="pointer-events-none absolute -inset-x-[8%] -top-[13%] h-[113%] w-[116%] overflow-visible fill-none stroke-current">
+          <path d="M12 7C27 -1 73 -2 78 12C84 29 34 37 11 29C-4 24 -1 12 18 6C29 2 48 2 57 4" strokeWidth="1.85" strokeLinecap="round" />
+        </svg>
+      </span>
     </span>
   );
 }
 
+export function Observatory({ sizes, className }: { sizes: string; className: string }) {
+  return (
+    <img
+      src={observatory}
+      srcSet={`${observatorySmall} 512w, ${observatory} 1122w`}
+      sizes={sizes}
+      alt=""
+      className={cx("absolute inset-0 size-full object-cover", className)}
+    />
+  );
+}
+
 const fieldBase =
-  "h-11 md:h-8 min-w-0 rounded-control border border-line-strong bg-surface px-2.5 text-[16px] md:text-sm text-fg transition-colors placeholder:text-faint hover:border-line-hover focus-within:border-fg focus-within:ring-3 focus-within:ring-halo focus:outline-none focus-visible:outline-none disabled:opacity-60";
+  "h-11 md:h-9 min-w-0 max-w-full rounded-control border border-line-strong bg-surface px-3 text-[16px] md:text-sm text-fg shadow-raised transition-colors placeholder:text-faint hover:border-line-hover focus-within:border-accent focus-within:ring-3 focus-within:ring-halo focus:outline-none focus-visible:outline-none disabled:opacity-60";
 export const inputClass = cx(fieldBase, "w-full");
 export const selectClass = cx(fieldBase, "select-chevron pr-7");
 export const labelClass = "mb-1.5 block text-xs font-medium text-muted";
@@ -180,27 +210,26 @@ export function ConfirmButton({
   );
 }
 
-export function useCopy(): [boolean, (text: string) => void] {
-  const [copied, setCopied] = useState(false);
+export function CopyButton({ text, label = "Copy", className }: { text: string; label?: string; className?: string }) {
+  const [status, setStatus] = useState<"Copied" | "Failed">();
   const timer = useRef<number>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
-  const copy = (text: string) => {
-    void navigator.clipboard.writeText(text).then(() => {
-      setCopied(true);
-      window.clearTimeout(timer.current);
-      timer.current = window.setTimeout(() => setCopied(false), 1500);
-    });
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setStatus("Copied");
+    } catch {
+      setStatus("Failed");
+    }
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setStatus(undefined), 2000);
   };
-  return [copied, copy];
-}
-
-export function CopyButton({ text, label = "Copy", className }: { text: string; label?: string; className?: string }) {
-  const [copied, copy] = useCopy();
   return (
-    <Button size="sm" variant="ghost" onClick={() => copy(text)} className={className} aria-label={copied ? "Copied" : label}>
-      <Icon name={copied ? "check" : "copy"} className={cx("size-3.5", copied && "text-success")} />
+    <Button size="sm" variant="ghost" onClick={copy} className={className} aria-label={status || label}
+      title={status === "Failed" ? "Clipboard unavailable. Select the text to copy it manually." : undefined}>
+      <Icon name={status === "Copied" ? "check" : status === "Failed" ? "alert" : "copy"} className={cx("size-3.5", status === "Copied" && "text-success", status === "Failed" && "text-danger")} />
       <span aria-live="polite">
-        <SteadyLabel labels={[label, "Copied"]} current={copied ? "Copied" : label} />
+        <SteadyLabel labels={[label, "Copied", "Failed"]} current={status || label} />
       </span>
     </Button>
   );
@@ -242,15 +271,15 @@ export function CodeBlock({ code, label }: { code: string; label?: string }) {
   );
 }
 
-export function Initials({ label, size, className }: { label: string; size: number; className?: string }) {
+export function Initials({ label, size, className, strong }: { label: string; size: number; className?: string; strong?: boolean }) {
   return (
     <span
       aria-hidden="true"
-      className={cx("inline-flex shrink-0 items-center justify-center bg-subtle font-medium tracking-normal text-muted ring-1 ring-line ring-inset select-none", className)}
+      data-initials={initials(label)}
+      className={cx("inline-flex shrink-0 items-center justify-center tracking-normal ring-1 ring-line ring-inset select-none before:content-[attr(data-initials)]",
+        strong ? "bg-fg font-semibold text-surface" : "bg-subtle font-medium text-muted", className)}
       style={{ width: size, height: size, fontSize: Math.max(10, Math.round(size * 0.38)) }}
-    >
-      {initials(label)}
-    </span>
+    />
   );
 }
 
@@ -319,6 +348,26 @@ export function RelativeTime({ iso, className }: { iso: string; className?: stri
     <time dateTime={iso} title={absoluteTime(iso)} className={className}>
       {relativeTime(iso)}
     </time>
+  );
+}
+
+/** An open tab can outlive a deployment and ask for a chunk that no longer exists. */
+export function lazyPage<P extends object>(load: () => Promise<ComponentType<P>>) {
+  return lazy(async () => {
+    try {
+      return { default: await load() };
+    } catch {
+      return { default: ReloadPage };
+    }
+  });
+}
+
+function ReloadPage() {
+  return (
+    <div className="grid h-full place-content-center justify-items-center gap-4 px-6 text-center">
+      <p role="alert">Byname couldn’t load this page. Check your connection and try again.</p>
+      <Button onClick={() => window.location.reload()}>Reload page</Button>
+    </div>
   );
 }
 
@@ -476,25 +525,55 @@ export function Dialog({ open, onClose, title, children, wide }: { open: boolean
  * page that grows past the window, or a switch to a longer one, does not
  * move the content sideways. make lint refuses overflow-auto anywhere else.
  */
-export const scrollArea = "overflow-auto [scrollbar-gutter:stable]";
+export const scrollArea = "overflow-auto [scrollbar-gutter:stable] [scrollbar-width:thin]";
+export const reportBody = cx(scrollArea, "report-inset relative min-h-0 flex-1 py-4 pb-10 md:py-6 md:pb-12");
 
 export function DialogBody({ children }: { children: ReactNode }) {
   return <div className={cx("relative min-h-0 p-4", scrollArea)}>{children}</div>;
 }
 
 export function Card({ children, className }: { children: ReactNode; className?: string }) {
-  return <section className={cx("rounded-surface border border-line bg-surface", className)}>{children}</section>;
+  return <section className={cx("min-w-0 rounded-surface border border-line bg-surface shadow-raised", className)}>{children}</section>;
+}
+
+/** A short summary of related counts. Values stay next to their labels even when the row wraps. */
+export function Totals({ items }: { items: { label: string; value: string; icon: IconName; detail?: string }[] }) {
+  return (
+    <dl className={cx("grid gap-x-3 gap-y-4 sm:gap-x-6", items.length === 4 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3 items-end")}>
+      {items.map((item) => (
+        <div key={item.label} className="min-w-0">
+          <dt className="flex items-center gap-1.5 text-xs font-medium text-muted">
+            <Icon name={item.icon} className="hidden size-4 shrink-0 sm:block" />
+            {item.label}
+          </dt>
+          <dd className="mt-1.5 flex flex-wrap items-baseline gap-x-1.5 tabular-nums">
+            <span className="text-2xl leading-tight font-medium tracking-[-0.04em] [overflow-wrap:anywhere] md:text-3xl">{item.value}</span>
+            {item.detail && <span className="text-xs text-muted">{item.detail}</span>}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
 }
 
 /** A card's title and description, with its controls beside them on wide screens and beneath them on phones. */
-export function CardHeader({ title, description, children }: { title: ReactNode; description?: ReactNode; children?: ReactNode }) {
-  return (
-    <div className="flex flex-col gap-2 px-4 py-3 md:flex-row md:items-center md:gap-4">
-      <div className="min-w-0 flex-1">
-        <h2 className="text-sm font-semibold">{title}</h2>
-        {description && <p className="text-xs text-muted">{description}</p>}
+export function CardHeader({ title, description, children, compactActions }: { title: ReactNode; description?: ReactNode; children?: ReactNode; compactActions?: boolean }) {
+  if (compactActions) {
+    return (
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 px-4 py-3.5">
+        <h2 className="text-base font-semibold tracking-tight">{title}</h2>
+        <div className="flex items-center gap-1 md:row-span-2">{children}</div>
+        {description && <p className="mt-0.5 text-xs text-muted max-md:col-span-2">{description}</p>}
       </div>
-      {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
+    );
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-4">
+      <div className="min-w-0 flex-[1_1_14rem] [overflow-wrap:anywhere]">
+        <h2 className="text-base font-semibold tracking-tight">{title}</h2>
+        {description && <p className="mt-0.5 text-xs text-muted">{description}</p>}
+      </div>
+      {children && <div className="flex max-w-full flex-wrap items-center gap-2">{children}</div>}
     </div>
   );
 }
@@ -573,11 +652,43 @@ export function RowButton({ label, onClick }: { label: string; onClick: () => vo
   );
 }
 
-export function EmptyState({ icon, title, children, action }: { icon?: IconName; title: string; children?: ReactNode; action?: ReactNode }) {
+/** Place in a relative tile so the whole metric opens its explanation. */
+export function MetricHeading({ label, children }: { label: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
   return (
-    <div className="flex flex-col items-center gap-2 rounded-surface border border-dashed border-line-strong px-4 py-10 text-center">
-      {icon && <Icon name={icon} className="mb-1 size-5 text-faint" />}
-      <p className="text-base font-semibold">{title}</p>
+    <>
+      <h3 className="text-sm font-medium">
+        <button type="button" onClick={() => setOpen(true)} aria-haspopup="dialog" className="inline-flex items-center gap-1.5 text-left after:absolute after:inset-0 after:rounded-surface focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-ring">
+          {label}
+          <Icon name="info" className="size-3.5 shrink-0 text-faint transition-colors group-hover:text-accent" />
+        </button>
+      </h3>
+      <Dialog open={open} onClose={() => setOpen(false)} title={label}>
+        <DialogBody>{children}</DialogBody>
+      </Dialog>
+    </>
+  );
+}
+
+export function EmptyState({ icon, title, children, action, illustrated }: { icon?: IconName; title: string; children?: ReactNode; action?: ReactNode; illustrated?: boolean }) {
+  if (illustrated) {
+    return (
+      <section className="grid overflow-hidden rounded-surface border border-line bg-surface shadow-raised md:grid-cols-[1.35fr_1fr]">
+        <div className="flex flex-col items-start justify-center px-6 py-8 md:py-12 lg:px-12">
+          <h2 className="font-display text-3xl leading-tight font-medium tracking-tight text-balance md:text-4xl">{title}</h2>
+          <p className="mt-2 max-w-sm text-sm leading-relaxed text-pretty text-muted [overflow-wrap:anywhere]">{children}</p>
+          {action && <div className="mt-6">{action}</div>}
+        </div>
+        <div className="relative -order-1 h-44 md:order-last md:h-auto md:min-h-80 lg:min-h-96">
+          <Observatory sizes="(min-width: 48rem) min(42vw, 32rem), 100vw" className="object-[center_55%]" />
+        </div>
+      </section>
+    );
+  }
+  return (
+    <div className="flex flex-col items-center gap-2 rounded-surface border border-line bg-surface px-5 py-12 text-center shadow-raised md:py-16">
+      {icon && <span className="mb-2 grid size-12 place-items-center rounded-surface bg-accent-soft text-accent"><Icon name={icon} className="size-6" /></span>}
+      <p className="font-display text-2xl leading-tight font-medium tracking-tight">{title}</p>
       {children && <p className="max-w-sm text-sm text-balance text-muted">{children}</p>}
       {action && <div className="mt-2">{action}</div>}
     </div>
@@ -587,21 +698,23 @@ export function EmptyState({ icon, title, children, action }: { icon?: IconName;
 /** Set by the app shell on phones, where the page header carries the menu button and, at its end, the notifications bell. */
 export const NavMenu = createContext<{ open: () => void; end: ReactNode } | null>(null);
 
-export function PageHeader({ title, context, children }: { title: ReactNode; context?: string; children?: ReactNode }) {
+export function PageHeader({ title, context, children, tabs }: { title: ReactNode; context?: string; children?: ReactNode; tabs?: boolean }) {
   const nav = useContext(NavMenu);
   return (
-    <header data-load-visible className="flex min-h-16 shrink-0 items-center gap-3 border-b border-line bg-surface px-3 py-2 md:px-6">
-      {nav && (
-        <Button variant="ghost" size="sm" onClick={nav.open} aria-label="Open menu" icon className="-ml-1">
-          <Icon name="menu" />
-        </Button>
-      )}
-      <div className="min-w-0 flex-1">
-        {context && <p className="truncate text-xs font-medium text-muted">{context}</p>}
-        <h1 className="truncate text-lg font-semibold tracking-tight md:text-xl">{title}</h1>
+    <header data-load-visible className={cx("report-inset shrink-0 bg-bg", nav && "max-md:px-2", !tabs && "border-b border-line")}>
+      <div className={cx("report-width flex min-h-17 flex-wrap items-center gap-x-1 gap-y-2 py-2 max-[360px]:gap-x-0 md:gap-x-4", tabs ? "md:pt-5 md:pb-1" : "md:[@media(min-height:32rem)]:min-h-22 md:[@media(min-height:32rem)]:py-4")}>
+        {nav && (
+          <Button variant="ghost" size="sm" onClick={nav.open} aria-label="Open menu" icon>
+            <Icon name="menu" className="size-5" />
+          </Button>
+        )}
+        <div className="min-w-0 flex-1">
+          {context && <p className="mb-0.5 truncate text-xs font-medium text-muted">{context}</p>}
+          <h1 className="pt-0.5 font-display text-[1.5rem] leading-none font-medium tracking-tight [overflow-wrap:anywhere] max-[360px]:text-[1.25rem] md:pt-1 md:text-[clamp(1.625rem,5.5dvh,2.25rem)]">{title}</h1>
+        </div>
+        {children && <div className="flex max-w-full flex-wrap items-center gap-2">{children}</div>}
+        {nav?.end && <div className="flex shrink-0">{nav.end}</div>}
       </div>
-      {children && <div className="flex shrink-0 items-center gap-1.5">{children}</div>}
-      {nav?.end && <div className="-mr-1 -ml-2 flex shrink-0">{nav.end}</div>}
     </header>
   );
 }

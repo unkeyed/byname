@@ -45,16 +45,22 @@ export function socialCost(s: SocialSettings, c: Costs["social"]): string {
   return `Searching costs ${month} at these settings, billed by Treg, the service that carries out each search. Bluesky is free.`;
 }
 
-export function NetworkMark({ network, className }: { network: SocialNetwork; className?: string }) {
+export function NetworkMark({ network, className = "size-6" }: { network: SocialNetwork; className?: string }) {
   const n = networks[network];
   return (
     <span
       title={n.title}
       aria-label={n.title}
       role="img"
-      className={cx("inline-grid size-6 shrink-0 place-items-center rounded-control border border-line bg-bg text-[0.625rem] leading-none font-semibold text-muted", className)}
+      className={cx(
+        "inline-grid shrink-0 place-items-center rounded-control text-2xs leading-none font-semibold",
+        network === "reddit" || network === "hackernews" ? "bg-warn-soft text-warn"
+          : network === "linkedin" || network === "bluesky" ? "bg-halo text-accent"
+          : network === "youtube" ? "bg-danger-soft text-danger" : "bg-subtle text-fg",
+        className,
+      )}
     >
-      {n.icon ? <Icon name={n.icon} className="size-3" /> : n.mark}
+      {n.icon ? <Icon name={n.icon} className="size-1/2" /> : n.mark}
     </span>
   );
 }
