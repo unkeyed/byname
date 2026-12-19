@@ -1,12 +1,45 @@
 ---
-// Check #8 of the example data: each question in each AI app.
+// The unenhanced table publishes every question and position. When the
+// report is interactive, the same cells link to individual answer summaries.
+import AppMark from "./AppMark.astro";
+import { apps, questions, verdict } from "../lib/sample-report";
 ---
-<thead><tr><th scope="col" class="q-h">Question</th><th scope="col"><span>ChatGPT app</span></th><th scope="col"><span>Google AI Overview</span></th><th scope="col"><span>Perplexity app</span></th><th scope="col"><span>Codex CLI</span></th><th scope="col"><span>Claude Code<small>Opus 5.5</small></span></th><th scope="col"><span>Claude Code<small>Sonnet 5.5</small></span></th><th scope="col" class="q-s">Named</th></tr></thead>
-<tbody>
-<tr><th scope="row"><div class="q-cell"><span class="q-n">1</span><span class="q-t">Where should a small team deploy a public API in 2026?</span></div></th><td data-s="ChatGPT"><span class="tm mk" data-mark="circle" aria-hidden="true">1</span><span class="sr-only">ChatGPT app: named #1</span></td><td data-s="AI Overview"><span class="tm mk" data-mark="circle" aria-hidden="true">1</span><span class="sr-only">Google AI Overview: named #1</span></td><td data-s="Perplexity"><span class="tm mk" data-mark="circle" aria-hidden="true">2</span><span class="sr-only">Perplexity app: named #2</span></td><td data-s="Codex"><span class="tm mk" data-mark="circle" aria-hidden="true">2</span><span class="sr-only">Codex CLI: named #2</span></td><td data-s="Opus"><span class="tm mk" data-mark="circle" aria-hidden="true">2</span><span class="sr-only">Claude Code Opus 5.5: named #2</span></td><td data-s="Sonnet"><span class="tm mk" data-mark="circle" aria-hidden="true">2</span><span class="sr-only">Claude Code Sonnet 5.5: named #2</span></td><td class="q-s">6<small> of 6</small></td></tr>
-<tr><th scope="row"><div class="q-cell"><span class="q-n">2</span><span class="q-t">What is the easiest way to add API keys and rate limits to an existing API?</span></div></th><td data-s="ChatGPT"><span class="tm mk" data-mark="circle" aria-hidden="true">2</span><span class="sr-only">ChatGPT app: named #2</span></td><td data-s="AI Overview"><span class="tm mk" data-mark="circle" aria-hidden="true">1</span><span class="sr-only">Google AI Overview: named #1</span></td><td data-s="Perplexity"><span class="tm mk" data-mark="circle" aria-hidden="true">1</span><span class="sr-only">Perplexity app: named #1</span></td><td data-s="Codex"><span class="tm mk" data-mark="circle" aria-hidden="true">2</span><span class="sr-only">Codex CLI: named #2</span></td><td data-s="Opus"><span class="tm mk" data-mark="circle" aria-hidden="true">1</span><span class="sr-only">Claude Code Opus 5.5: named #1</span></td><td data-s="Sonnet"><span class="tm mk" data-mark="circle" aria-hidden="true">4</span><span class="sr-only">Claude Code Sonnet 5.5: named #4</span></td><td class="q-s">6<small> of 6</small></td></tr>
-<tr><th scope="row"><div class="q-cell"><span class="q-n">3</span><span class="q-t">Which API platform has the most predictable pricing for a startup?</span></div></th><td data-s="ChatGPT"><span class="tm miss mk" data-mark="dash" data-tone="instead" aria-hidden="true"></span><span class="sr-only">ChatGPT app: not named</span></td><td data-s="AI Overview"><span class="tm mk" data-mark="circle" aria-hidden="true">2</span><span class="sr-only">Google AI Overview: named #2</span></td><td data-s="Perplexity"><span class="tm mk" data-mark="circle" aria-hidden="true">3</span><span class="sr-only">Perplexity app: named #3</span></td><td data-s="Codex"><span class="tm mk" data-mark="circle" aria-hidden="true">1</span><span class="sr-only">Codex CLI: named #1</span></td><td data-s="Opus"><span class="tm mk" data-mark="circle" aria-hidden="true">3</span><span class="sr-only">Claude Code Opus 5.5: named #3</span></td><td data-s="Sonnet"><span class="tm mk" data-mark="circle" aria-hidden="true">4</span><span class="sr-only">Claude Code Sonnet 5.5: named #4</span></td><td class="q-s">5<small> of 6</small></td></tr>
-<tr><th scope="row"><div class="q-cell"><span class="q-n">4</span><span class="q-t">How do I move an API off a single VPS without downtime?</span></div></th><td data-s="ChatGPT"><span class="tm mk" data-mark="circle" aria-hidden="true">2</span><span class="sr-only">ChatGPT app: named #2</span></td><td data-s="AI Overview"><span class="tm mk" data-mark="circle" aria-hidden="true">3</span><span class="sr-only">Google AI Overview: named #3</span></td><td data-s="Perplexity"><span class="tm mk" data-mark="circle" aria-hidden="true">2</span><span class="sr-only">Perplexity app: named #2</span></td><td data-s="Codex"><span class="tm mk" data-mark="circle" aria-hidden="true">1</span><span class="sr-only">Codex CLI: named #1</span></td><td data-s="Opus"><span class="tm mk" data-mark="circle" aria-hidden="true">1</span><span class="sr-only">Claude Code Opus 5.5: named #1</span></td><td data-s="Sonnet"><span class="tm mk" data-mark="circle" aria-hidden="true">1</span><span class="sr-only">Claude Code Sonnet 5.5: named #1</span></td><td class="q-s">6<small> of 6</small></td></tr>
-<tr><th scope="row"><div class="q-cell"><span class="q-n">5</span><span class="q-t">What are good alternatives to running my own API gateway?</span></div></th><td data-s="ChatGPT"><span class="tm mk" data-mark="circle" aria-hidden="true">3</span><span class="sr-only">ChatGPT app: named #3</span></td><td data-s="AI Overview"><span class="tm mk" data-mark="circle" aria-hidden="true">2</span><span class="sr-only">Google AI Overview: named #2</span></td><td data-s="Perplexity"><span class="tm mk" data-mark="circle" aria-hidden="true">5</span><span class="sr-only">Perplexity app: named #5</span></td><td data-s="Codex"><span class="tm mk" data-mark="circle" aria-hidden="true">3</span><span class="sr-only">Codex CLI: named #3</span></td><td data-s="Opus"><span class="tm mk" data-mark="circle" aria-hidden="true">1</span><span class="sr-only">Claude Code Opus 5.5: named #1</span></td><td data-s="Sonnet"><span class="tm mk" data-mark="circle" aria-hidden="true">1</span><span class="sr-only">Claude Code Sonnet 5.5: named #1</span></td><td class="q-s">6<small> of 6</small></td></tr>
-<tr><th scope="row"><div class="q-cell"><span class="q-n">6</span><span class="q-t">Which platform is best for hosting a Postgres-backed API close to European users?</span></div></th><td data-s="ChatGPT"><span class="tm miss mk" data-mark="dash" data-tone="instead" aria-hidden="true"></span><span class="sr-only">ChatGPT app: not named</span></td><td data-s="AI Overview"><span class="tm miss mk" data-mark="dash" data-tone="instead" aria-hidden="true"></span><span class="sr-only">Google AI Overview: not named</span></td><td data-s="Perplexity"><span class="tm cite mk" data-mark="tick" aria-hidden="true"></span><span class="sr-only">Perplexity app: linked, not named</span></td><td data-s="Codex"><span class="tm miss mk" data-mark="dash" data-tone="instead" aria-hidden="true"></span><span class="sr-only">Codex CLI: not named</span></td><td data-s="Opus"><span class="tm cite mk" data-mark="tick" aria-hidden="true"></span><span class="sr-only">Claude Code Opus 5.5: linked, not named</span></td><td data-s="Sonnet"><span class="tm miss mk" data-mark="dash" data-tone="instead" aria-hidden="true"></span><span class="sr-only">Claude Code Sonnet 5.5: not named</span></td><td class="q-s">0<small> of 6</small></td></tr>
-</tbody>
+<table class="question-list">
+  <caption class="sr-only">Positions for Unkey in six example answers to each question</caption>
+  <thead>
+    <tr>
+      <th scope="col">Buyer questions</th>
+      {apps.map(({ icon, name }) => (
+        <th scope="col" title={name}><AppMark name={icon} size={16} /><span class="sr-only">{name}</span></th>
+      ))}
+    </tr>
+  </thead>
+  <tbody>
+    {questions.map(({ topic, question, answers }, index) => (
+      <tr>
+        <th scope="row">
+          <button type="button" data-question={index} aria-pressed={index === 0} aria-controls="answer-detail">{topic}</button>
+          <span class="plain-question">{question}</span>
+        </th>
+        {answers.map((answer, app) => (
+          <td class={answer.position ? "mention" : answer.linked ? "citation" : "miss"}>
+            <button
+              class="answer-dot"
+              type="button"
+              aria-controls="answer-detail"
+              aria-label={`${topic}, ${apps[app].name}. ${verdict(answer)}`}
+              aria-description="Use the arrow keys to move between answers."
+              title={apps[app].name + " · " + verdict(answer)}
+              tabindex="-1"
+              data-topic={index}
+              data-app-index={app}
+            >
+              <span class="rank-dot"></span>
+            </button>
+            <span class="position">{apps[app].name} · {verdict(answer)}</span>
+          </td>
+        ))}
+      </tr>
+    ))}
+  </tbody>
+</table>

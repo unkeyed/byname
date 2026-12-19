@@ -1,0 +1,144 @@
+---
+import QuestionsTable from "./QuestionsTable.astro";
+import { apps, questions, verdict } from "../lib/sample-report";
+import AppMark from "./AppMark.astro";
+
+const icons = [...new Set(apps.map(a => a.icon))];
+const answers = questions.flatMap(q => q.answers);
+const named = answers.filter(a => a.position).length;
+const first = questions[0];
+const initial = first.answers[0];
+---
+<section class="wrap chapter" id="questions" aria-labelledby="questions-title">
+  <div class="chapter-intro">
+    <h2 id="questions-title">Who makes <em>the shortlist?</em></h2>
+    <p class="report-instructions">Choose a buyer question, then switch apps to compare recommendations and the pages each answer cites.</p>
+    <noscript><p>Compare Unkey’s position across six example answers for each buyer question.</p></noscript>
+  </div>
+  <div class="report" data-report>
+    <div class="report-head">
+      <span class="report-brand"><span aria-hidden="true">U</span>Unkey</span>
+      <span class="sample-label">Example report · Check #8</span>
+      <span class="report-total"><b>{named} of {answers.length}</b> answers named Unkey</span>
+    </div>
+    <div class="report-content">
+      <div class="report-index">
+        <QuestionsTable />
+        <div class="rank-key">
+          <span class="mention">Named</span>
+          <span class="citation">Linked only</span>
+          <span class="miss">Not named</span>
+        </div>
+      </div>
+      <article class="answer-preview" id="answer-detail" aria-label="Example answer summary">
+        <label class="picker question-picker">
+          <span class="sr-only">Buyer question</span>
+          <select data-topics>
+            {questions.map(({ topic }) => <option>{topic}</option>)}
+          </select>
+        </label>
+        <div class="answer-filter">
+          <label class="picker app-picker">
+            {icons.map(key => <span data-icon={key} hidden={key !== apps[0].icon} aria-hidden="true"><AppMark name={key} /></span>)}
+            <span class="sr-only">AI app</span>
+            <select data-app>
+              {apps.map(({ name }) => <option>{name}</option>)}
+            </select>
+          </label>
+          <a href="/docs/engines/surfaces" class="link accuracy">{apps[0].kind}</a>
+        </div>
+        <h3 data-prompt>{first.question}</h3>
+        <div class="answer-outcome" aria-live="polite" aria-atomic="true">
+          <span class="sr-only" data-context>{apps[0].name}, {first.topic}. </span>
+          <span data-verdict>{verdict(initial)}</span>
+        </div>
+        <ol class="picks">
+          {initial.ranking.map(brand => <li class:list={{ ours: brand === "Unkey" }}><b>{brand}</b> {first.reasons[brand]}</li>)}
+        </ol>
+        <p class="cited">Sources <span>{initial.sources.join(" · ")}</span></p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<script>
+  import { apps, questions, verdict } from "../lib/sample-report";
+
+  const report = document.querySelector<HTMLElement>("[data-report]")!;
+  const topics = report.querySelector<HTMLSelectElement>("[data-topics]")!;
+  const app = report.querySelector<HTMLSelectElement>("[data-app]")!;
+  const buttons = report.querySelectorAll<HTMLButtonElement>("[data-question]");
+
+  const table = report.querySelector("table")!;
+  const dots = table.querySelectorAll<HTMLButtonElement>(".answer-dot");
+  const columns = table.querySelectorAll("thead th[title]");
+
+  function update() {
+    const question = questions[topics.selectedIndex];
+    const provider = apps[app.selectedIndex];
+    const result = question.answers[app.selectedIndex];
+
+    buttons.forEach((button, i) => button.setAttribute("aria-pressed", String(i === topics.selectedIndex)));
+    columns.forEach((column, i) => column.classList.toggle("current", i === app.selectedIndex));
+    dots.forEach(dot => {
+      const current = Number(dot.dataset.appIndex) === app.selectedIndex;
+      const selected = current && Number(dot.dataset.topic) === topics.selectedIndex;
+      dot.classList.toggle("current", current);
+      dot.setAttribute("aria-pressed", String(selected));
+      dot.tabIndex = selected ? 0 : -1;
+    });
+    report.querySelectorAll<HTMLElement>("[data-icon]").forEach(icon => {
+      icon.hidden = icon.dataset.icon !== provider.icon;
+    });
+    report.querySelector(".accuracy")!.textContent = provider.kind;
+    report.querySelector("[data-prompt]")!.textContent = question.question;
+    report.querySelector("[data-context]")!.textContent = provider.name + ", " + question.topic + ". ";
+    report.querySelector("[data-verdict]")!.textContent = verdict(result);
+    report.querySelector(".answer-outcome")!.classList.toggle("absent", !result.position && !result.linked);
+    report.querySelector(".picks")!.replaceChildren(...result.ranking.map(name => {
+      const row = document.createElement("li");
+      const brand = document.createElement("b");
+      brand.textContent = name;
+      row.append(brand, " " + question.reasons[name]);
+      if (name === "Unkey") row.className = "ours";
+      return row;
+    }));
+    report.querySelector(".cited span")!.textContent = result.sources.join(" · ");
+  }
+
+  buttons.forEach((button, index) => button.addEventListener("click", () => {
+    topics.selectedIndex = index;
+    update();
+  }));
+  // A single tab stop for the matrix. Arrow keys explore adjacent answers.
+  // The two selectors offer the same choices on narrow screens.
+  table.addEventListener("click", event => {
+    const dot = (event.target as Element).closest<HTMLButtonElement>(".answer-dot");
+    if (!dot) return;
+    topics.selectedIndex = Number(dot.dataset.topic);
+    app.selectedIndex = Number(dot.dataset.appIndex);
+    update();
+  });
+  table.addEventListener("keydown", event => {
+    const dot = event.target as HTMLElement;
+    if (!dot.matches(".answer-dot")) return;
+    const row = Number(dot.dataset.topic);
+    const column = Number(dot.dataset.appIndex);
+    const next = {
+      ArrowLeft: [row, column - 1], ArrowRight: [row, column + 1],
+      ArrowUp: [row - 1, column], ArrowDown: [row + 1, column],
+      Home: [row, 0], End: [row, apps.length - 1],
+    }[event.key];
+    if (!next) return;
+    event.preventDefault();
+    if (!questions[next[0]]?.answers[next[1]]) return;
+    const target = dots[next[0] * apps.length + next[1]];
+    target.focus();
+    target.click();
+  });
+
+  topics.addEventListener("change", update);
+  app.addEventListener("change", update);
+  update();
+  report.classList.add("interactive");
+</script>

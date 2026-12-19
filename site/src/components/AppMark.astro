@@ -1,0 +1,14 @@
+---
+import OpenAI from "../assets/apps/openai.svg";
+import Google from "../assets/apps/google.svg";
+import Claude from "../assets/apps/claude.svg";
+import Perplexity from "../assets/apps/perplexity.svg";
+import Codex from "../assets/apps/codex.svg";
+import Gemini from "../assets/apps/gemini.svg";
+
+const icons = { openai: OpenAI, google: Google, claude: Claude, perplexity: Perplexity, codex: Codex, gemini: Gemini };
+interface Props { name: keyof typeof icons; size?: number }
+const { name, size = 19 } = Astro.props;
+const Icon = icons[name];
+---
+<Icon width={size} height={size} aria-hidden="true" />

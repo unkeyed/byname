@@ -1,424 +1,118 @@
 ---
 import Base from "../layouts/Base.astro";
-import QuestionsTable from "../components/QuestionsTable.astro";
-import SearchChart from "../components/SearchChart.astro";
-import "../styles/home.css";
-import { deployPrompt } from "../lib/prompt";
+import AppCoverage from "../components/AppCoverage.astro";
+import AnswerReport from "../components/AnswerReport.astro";
+import CheckExamples from "../components/CheckExamples.astro";
+import ProductTour from "../components/ProductTour.astro";
+import Install from "../components/Install.astro";
+import night from "../assets/observatory-night.avif";
+import portrait from "../assets/observatory-portrait.avif";
+import smallPortrait from "../assets/observatory-portrait-small.avif";
+import nightFallback from "../assets/observatory-night.webp";
+import portraitFallback from "../assets/observatory-portrait.webp";
+import "../styles/landing.css";
 import { repo, summary, title } from "../lib/site";
+
+// Short landscape viewports use the wide composition, even on a phone.
+const portraitSet = `${smallPortrait.src} ${smallPortrait.width}w, ${portrait.src} ${portrait.width}w`;
+const portraitSizes = "max(100vw, 54vh)";
+const narrow = "(max-width: 559px), (max-width: 759px) and (min-height: 521px)";
+const wide = "(min-width: 760px), (min-width: 560px) and (max-height: 520px)";
 ---
-<Base title={title} description={summary} path="/" markdown="/llms.txt">
+<Base title={title} description={summary} path="/" markdown="/llms.txt" bodyClass="home">
+<Fragment slot="head">
+  <link rel="preload" as="image" type="image/avif" media={narrow} imagesrcset={portraitSet} imagesizes={portraitSizes} fetchpriority="high" />
+  <link rel="preload" as="image" type="image/avif" media={wide} href={night.src} fetchpriority="high" />
+</Fragment>
 <main id="main">
-  <section class="hero wrap" id="top" aria-labelledby="hero-title">
-    <div class="hero-copy">
-      <h1 id="hero-title">When buyers ask AI, does it say <span class="mk" data-mark="circle" data-pad="0.16em 0.05em" data-sw="3">your name</span>?</h1>
-      <p class="hero-lede">Byname is an open source AI visibility tracker (AEO / GEO). See when ChatGPT, Google and Claude recommend you, and who they pick instead.</p>
-      <div class="hero-acts">
-        <a class="btn" href="#deploy">Deploy on Unkey</a>
-        <a class="go" href={repo}>View on GitHub</a>
-      </div>
-      <p class="hero-meta">Open source · Self-hosted · MIT licensed</p>
+  <section class="night" id="top" aria-labelledby="hero-title">
+    <picture class="sky">
+      <source media={narrow} type="image/avif" srcset={portraitSet} sizes={portraitSizes} width={portrait.width} height={portrait.height} />
+      <source media={narrow} type="image/webp" srcset={portraitFallback.src} width={portraitFallback.width} height={portraitFallback.height} />
+      <source type="image/avif" srcset={night.src} />
+      <img src={nightFallback.src} width={night.width} height={night.height} alt="" fetchpriority="high" />
+    </picture>
+    <div class="night-lights" aria-hidden="true">
+      <i></i><i></i><i></i><i></i>
     </div>
-
-    <div class="desk">
-      <div class="ghost" aria-hidden="true"></div>
-      <div class="ghost" aria-hidden="true"></div>
-      <div class="sheet answer" data-hero>
-        <article class="pane" id="pane-0" role="tabpanel" aria-labelledby="tab-0" data-stamp="Named #2" data-stamp-tone="you">
-          <header class="sheet-head"><span>Asked in <b>ChatGPT app</b></span><span>App answer</span></header>
-          <p class="q">Where should a small team deploy a public API in 2026?</p>
-          <div class="ans">
-            <p>It depends on your stack, but three providers come up again and again.</p>
-            <ol>
-              <li><span class="li-t"><b class="mk" data-mark="underline" data-tone="instead">AWS</b> for API Gateway, Lambda and every region under one contract.</span><span class="note instead">#1, named instead</span></li>
-              <li><span class="li-t"><b class="mk" data-mark="circle">Unkey</b> for API keys, rate limits and compute in one place.</span><span class="note you">you, #2 · linked</span></li>
-              <li><span class="li-t"><b class="mk" data-mark="underline" data-tone="instead">Fly.io</b> for long-running containers close to your users.</span><span class="note instead">#3</span></li>
-            </ol>
-          </div>
-          <footer class="sheet-foot"><span>Linked: unkey.com, aws.amazon.com, github.com</span><span class="cost">under $0.01</span></footer>
-        </article>
-        <article class="pane" id="pane-1" role="tabpanel" aria-labelledby="tab-1" data-stamp="Named #1" data-stamp-tone="you" hidden>
-          <header class="sheet-head"><span>Asked in <b>Google AI Mode</b></span><span>App answer</span></header>
-          <p class="q">What is the easiest way to add API keys and rate limits to an existing API?</p>
-          <div class="ans">
-            <p>Use a service that issues the keys and enforces the limits for you, so your API only checks one response.</p>
-            <ol>
-              <li><span class="li-t"><b class="mk" data-mark="circle">Unkey</b> issues and verifies keys, with a rate limit on each key, in one call.</span><span class="note you">you, #1 · linked</span></li>
-              <li><span class="li-t"><b class="mk" data-mark="underline" data-tone="instead">Zuplo</b> adds key auth and rate limits as policies on its gateway.</span><span class="note instead">#2</span></li>
-              <li><span class="li-t"><b class="mk" data-mark="underline" data-tone="instead">Cloudflare</b> rate limits at the edge, with rules you set per route.</span><span class="note instead">#3</span></li>
-            </ol>
-          </div>
-          <footer class="sheet-foot"><span>Linked: unkey.com, zuplo.com</span><span class="cost">under $0.01</span></footer>
-        </article>
-        <article class="pane" id="pane-2" role="tabpanel" aria-labelledby="tab-2" data-stamp="Not named" data-stamp-tone="instead" hidden>
-          <header class="sheet-head"><span>Asked in <b>Claude Code</b> · claude-sonnet-5-5</span><span>Same model and search</span></header>
-          <p class="q">Which platform is best for hosting a Postgres-backed API close to European users?</p>
-          <div class="ans">
-            <p>Choose a provider with a Frankfurt or Amsterdam region and managed Postgres in the same place.</p>
-            <ol>
-              <li><span class="li-t"><b class="mk" data-mark="underline" data-tone="instead">Fly.io</b> runs your API and managed Postgres in Frankfurt.</span><span class="note instead">named instead</span></li>
-              <li><span class="li-t"><b class="mk" data-mark="underline" data-tone="instead">Cloudflare</b> puts edge routing in front of a regional database.</span><span class="note instead">named instead</span></li>
-              <li><span class="li-t"><b class="mk" data-mark="underline" data-tone="instead">AWS</b> keeps API Gateway and RDS together in Frankfurt.</span><span class="note instead">named instead</span></li>
-            </ol>
-          </div>
-          <footer class="sheet-foot"><span>Searched: managed postgres frankfurt, eu api hosting</span><span class="cost">$0.05</span></footer>
-        </article>
-        <span class="stamp" aria-hidden="true"></span>
-      </div>
-      <div class="asked">
-        <div class="asked-tabs" role="tablist" aria-label="Where the question was asked">
-          <button type="button" role="tab" id="tab-0" aria-controls="pane-0" aria-selected="true">ChatGPT app</button>
-          <button type="button" role="tab" id="tab-1" aria-controls="pane-1" aria-selected="false" tabindex="-1">Google AI Mode</button>
-          <button type="button" role="tab" id="tab-2" aria-controls="pane-2" aria-selected="false" tabindex="-1">Claude Code</button>
-        </div>
+    <div class="wrap night-copy">
+      <p class="eyebrow">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
+          <path d="M12 0c.9 10.1 1.9 11.1 12 12-10.1.9-11.1 1.9-12 12C11.1 13.9 10.1 12.9 0 12 10.1 11.1 11.1 10.1 12 0Z" />
+          <path d="M4.5 4.5 12 10l7.5-5.5L14 12l5.5 7.5L12 14l-7.5 5.5L10 12Z" />
+        </svg>
+        Open source AI visibility tracker
+      </p>
+      <h1 id="hero-title">When buyers <br class="phone-break" />ask AI,<br class="wide-break" /> does it say <em>your name?</em></h1>
+      <p class="night-lede">Byname tracks which products ChatGPT, Google and Claude recommend, where you rank and which pages they cite.</p>
+      <div class="night-actions">
+        <a class="btn" href="#questions">
+          Explore the report
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2v15M4 11l6 6 6-6" /></svg>
+        </a>
+        <a class="repo" href={repo}>
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.4.5 0 5.9 0 12.5c0 5.3 3.4 9.8 8.2 11.4.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.4-4-1.4-.5-1.4-1.3-1.8-1.3-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.9 1.2 1.9 1.2 1.1 1.9 2.8 1.4 3.4 1.1.1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.3-3.2-.1-.3-.6-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.6 11.6 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.7 1.7.2 2.9.1 3.2.8.8 1.3 1.9 1.3 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.2c0 .3.2.7.8.6A12 12 0 0 0 12 .5Z" /></svg>
+          <span><span class="repo-prefix">View on </span>GitHub</span>
+        </a>
       </div>
     </div>
   </section>
 
-  <section class="sec wrap" id="questions" aria-labelledby="questions-title">
-    <div class="sec-head">
-      <h2 id="questions-title">Every question your buyers ask.</h2>
+  <AppCoverage />
+  <AnswerReport />
+
+  <CheckExamples />
+  <ProductTour />
+
+  <section class="wrap chapter connections" id="agents" aria-labelledby="agent-title">
+    <div class="agent-copy">
+      <h2 id="agent-title">Ask your agent<br /> <em>what changed.</em></h2>
+      <p>Connect a coding agent to Byname over MCP. It can read the same answers you see in the dashboard and compare any two checks.</p>
+      <a class="go" href="/docs/agents">Connect your agent</a>
+      <details>
+        <summary>How do I connect Claude Code?</summary>
+        <p>Replace the example address with your Byname URL, run this command and authenticate through <code>/mcp</code>.</p>
+        <pre>claude mcp add --transport http byname https://byname.example.com/mcp</pre>
+      </details>
+      <details id="brands">
+        <summary>Tracking more than one brand?</summary>
+        <p>Each brand has its own questions, results, schedule and MCP address. Your team shares one sign-in and one set of provider keys.</p>
+        <pre>claude mcp add --transport http byname-kyring https://byname.example.com/e/kyring/mcp</pre>
+        <a class="link" href="/docs/agents#connect-to-one-entity">Connect to a specific brand</a>
+      </details>
     </div>
-    <figure class="contents sheet" data-reveal>
-      <div class="contents-scroll">
-        <table class="qtable">
-          <caption class="sr-only">Check #8 for Unkey, with example data: each question in each AI app.</caption>
-          <QuestionsTable />
-        </table>
-      </div>
-      <figcaption class="legend">
-        <span><span class="tm mk" data-mark="circle" aria-hidden="true">2</span> named, at position 2</span>
-        <span><span class="tm cite mk" data-mark="tick" aria-hidden="true"></span> linked, not named</span>
-        <span><span class="tm miss mk" data-mark="dash" data-tone="instead" aria-hidden="true"></span> named someone else</span>
-        <span class="legend-src">Check #8 · Unkey, example data · 29 of 36 named</span>
+    <figure class="session">
+      <figcaption>
+        <span><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="m4 6 6 6-6 6m9 0h7" /></svg>Claude Code</span>
+        <span>Example session</span>
       </figcaption>
+      <div class="exchange">
+        <p>Which questions did we lose in check #7?</p>
+        <code>byname · compare_runs <span>6 → 7</span></code>
+        <p>Unkey dropped out of <strong>6 answers</strong> across 4 questions. Half of those losses came from one question.</p>
+        <blockquote>“Which API platform has the most predictable pricing for a startup?”</blockquote>
+        <p>ChatGPT, Claude Code and Codex CLI stopped naming Unkey. ChatGPT now lists Fly.io first.</p>
+      </div>
     </figure>
   </section>
 
-  <section class="sec wrap" id="lost" aria-labelledby="lost-title">
-    <div class="sec-head">
-      <h2 id="lost-title">Know the day you drop out.</h2>
-    </div>
-    <div class="story" data-reveal>
-      <figure class="sheet clip" aria-labelledby="c6-cap">
-        <header class="sheet-head"><span id="c6-cap"><b>Check #6</b> · ChatGPT app</span><span>App answer</span></header>
-        <p class="q">Which API platform has the most predictable pricing for a startup?</p>
-        <ol class="mini">
-          <li><b>AWS</b></li>
-          <li><b class="mk" data-mark="circle">Unkey</b><span class="note you">you, #2 · linked</span></li>
-          <li><b>Cloudflare</b></li>
-          <li><b>Fly.io</b></li>
-          <li><b>Zuplo</b></li>
-        </ol>
-        <footer class="sheet-foot"><span>Linked: unkey.com and 3 more</span><span class="cost">under $0.01</span></footer>
-      </figure>
-      <svg class="story-arrow" viewBox="0 0 80 40" aria-hidden="true"><path class="draw" pathLength="1" d="M4 24 C 22 10, 46 10, 70 20 M61 13 L71 20 L60 25" /></svg>
-      <figure class="sheet clip" aria-labelledby="c7-cap">
-        <header class="sheet-head"><span id="c7-cap"><b>Check #7</b> · ChatGPT app</span><span>App answer</span></header>
-        <p class="q">Which API platform has the most predictable pricing for a startup?</p>
-        <ol class="mini">
-          <li><b class="mk" data-mark="underline" data-tone="instead">Fly.io</b><span class="note instead">named first</span></li>
-          <li><b>Cloudflare</b></li>
-          <li><b>Zuplo</b></li>
-          <li><b>AWS</b></li>
-        </ol>
-        <p class="gone"><span class="mk caret" data-mark="caret" data-tone="instead" aria-hidden="true"></span><span class="note instead">Unkey: not named, and unkey.com no longer linked</span></p>
-        <footer class="sheet-foot"><span>Linked: fly.io and 3 more</span><span class="cost">under $0.01</span></footer>
-      </figure>
-      <svg class="story-arrow" viewBox="0 0 80 40" aria-hidden="true"><path class="draw" pathLength="1" d="M4 22 C 24 30, 48 28, 70 18 M60 15 L71 18 L64 27" style="--d:.5s" /></svg>
-      <figure class="sheet alert" aria-labelledby="alert-cap">
-        <header class="alert-head"><span class="alert-av" aria-hidden="true">b</span><span><b id="alert-cap">Byname</b><small>Notification</small></span></header>
-        <p class="alert-title">Check #7: named you less often, 83% → 67%</p>
-        <p>AI apps named you in 24 of 36 answers (67%, likely between 50% and 80%).</p>
-        <p>Since check #6, 6 AI apps stopped naming you on a question and 17 moved your position on one.</p>
-        <p>Chance alone gives a move this large about 4 times in 100.</p>
-        <ul>
-          <li>“Which API platform has the most predictable pricing for a startup?”: <span class="mk" data-mark="underline" data-tone="instead">3 AI apps stopped naming you</span> and 3 moved your position.</li>
-          <li>“How do I move an API off a single VPS without downtime?”: 1 AI app stopped naming you and 5 moved your position.</li>
-        </ul>
-        <p class="alert-link">See what changed</p>
-      </figure>
-    </div>
-    <div class="proof">
-      <figure class="sheet shot">
-        <picture>
-          <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="/screens/compare-lost-sm-dark.webp" width="758" height="490" />
-          <source media="(max-width: 600px)" srcset="/screens/compare-lost-sm.webp" width="758" height="490" />
-          <source media="(prefers-color-scheme: dark)" srcset="/screens/compare-lost-dark.webp" width="1818" height="1066" />
-          <img src="/screens/compare-lost.webp" width="1818" height="1066" loading="lazy" decoding="async" alt="Byname's What changed view for check #6 against check #7, showing the 6 lost answers. The pricing question lost Claude Code with claude-sonnet-5-5 (#2, then linked but not named), Codex CLI (#3, then not named) and the ChatGPT app (#2, then not named)." />
-        </picture>
-      </figure>
-    </div>
-  </section>
-
-  <section class="sec wrap" id="noise" aria-labelledby="noise-title">
-    <div class="sec-head">
-      <h2 id="noise-title">Answers vary. <em>Know which moves are real.</em></h2>
-    </div>
-    <div class="story story-2" data-reveal>
-      <figure class="sheet clip" aria-labelledby="tries-cap">
-        <header class="sheet-head"><span id="tries-cap"><b>Check #9</b> · ChatGPT app</span><span>Asked 3 times</span></header>
-        <p class="q">Which API platform has the most predictable pricing for a startup?</p>
-        <ol class="tries">
-          <li><span class="try-n">Answer 1</span><span><b class="mk" data-mark="circle">Unkey</b> <span class="note you">named #2</span></span></li>
-          <li><span class="try-n">Answer 2</span><span><b class="mk" data-mark="underline" data-tone="instead">Fly.io</b> <span class="note instead">named instead</span></span></li>
-          <li><span class="try-n">Answer 3</span><span><b class="mk" data-mark="circle">Unkey</b> <span class="note you">named #3</span></span></li>
-        </ol>
-        <footer class="sheet-foot"><span>Named in <b class="you-now">2 of 3</b>, so it counts, at #2</span><span>Check #8: 1 of 3</span></footer>
-      </figure>
-      <svg class="story-arrow" viewBox="0 0 80 40" aria-hidden="true"><path class="draw" pathLength="1" d="M4 24 C 22 10, 46 10, 70 20 M61 13 L71 20 L60 25" /></svg>
-      <figure class="sheet alert" aria-labelledby="noise-cap">
-        <header class="alert-head"><span class="alert-av" aria-hidden="true">b</span><span><b id="noise-cap">Byname</b><small>Notification</small></span></header>
-        <p class="alert-title">Check #9: no real change</p>
-        <p>AI apps named you in 88 of 108 answers (81%, likely between 73% and 88%).</p>
-        <p>Since check #8, 3 AI apps started naming you on a question and 1 stopped naming you on one.</p>
-        <p>Chance alone gives a move this large <span class="mk" data-mark="underline">about 56 times in 100</span>, so it may be noise.</p>
-        <p class="alert-link">See what changed</p>
-      </figure>
-    </div>
-  </section>
-
-  <section class="sec wrap" id="fix" aria-labelledby="fix-title">
-    <div class="sec-head">
-      <h2 id="fix-title">Close the gap. <em>Then see if it worked.</em></h2>
-    </div>
-    <div class="story story-2" data-reveal>
-      <figure class="sheet clip" aria-labelledby="fix-cap">
-        <header class="sheet-head"><span id="fix-cap"><b>Missed in 6 of 6</b></span><span>Missed question</span></header>
-        <p class="q">Which platform is best for hosting a Postgres-backed API close to European users?</p>
-        <p class="fix-what"><b>What to do:</b> AI named <span class="mk" data-mark="underline" data-tone="instead">Fly.io</span>, Cloudflare and AWS instead. Write a page on your site that answers this question.</p>
-        <p class="fix-act"><span class="fix-btn">Prompt for your agent</span><span class="note">a brief your coding agent writes the page from</span></p>
-      </figure>
-      <svg class="story-arrow" viewBox="0 0 80 40" aria-hidden="true"><path class="draw" pathLength="1" d="M4 24 C 22 10, 46 10, 70 20 M61 13 L71 20 L60 25" /></svg>
-      <figure class="sheet clip" aria-labelledby="handled-cap">
-        <header class="sheet-head"><span id="handled-cap"><b>Handled</b> · unkey.com/blog/eu-postgres-apis</span><span>Two checks later</span></header>
-        <p class="q">Which platform is best for hosting a Postgres-backed API close to European users?</p>
-        <p class="fix-linked"><span class="mk" data-mark="circle" data-pad="8 5">Linked in 3 answers</span></p>
-        <ol class="mini">
-          <li><b>ChatGPT app</b></li>
-          <li><b>Claude Code</b><span class="note">Sonnet 5.5</span></li>
-          <li><b>Perplexity app</b></li>
-        </ol>
-        <footer class="sheet-foot"><span>Named you: before 0 of 6, now <b class="you-now">4 of 6</b></span><span>Example data</span></footer>
-      </figure>
-    </div>
-  </section>
-
-  <section class="sec wrap" id="apps" aria-labelledby="apps-title">
-    <div class="sec-head">
-      <h2 id="apps-title">What buyers see. <em>Not what an API says.</em></h2>
-    </div>
-    <div class="register sheet" data-reveal>
-      <article class="grade">
-        <div class="grade-h">
-          <p class="grade-n"><span class="mk" data-mark="circle" data-pad="9 6">7</span> apps</p>
-          <h3>App answer</h3>
-          <p>Read from the app a person uses.</p>
-        </div>
-        <ul class="filed">
-          <li>ChatGPT app</li><li>Gemini app</li><li>Google AI Mode</li><li>Google AI Overview</li><li>Microsoft Copilot</li><li>Bing AI Mode</li><li>Brave AI answers</li>
-        </ul>
-      </article>
-      <article class="grade">
-        <div class="grade-h">
-          <p class="grade-n"><span class="mk" data-mark="circle" data-pad="9 6">3</span> apps</p>
-          <h3>Same model and search</h3>
-          <p>The model your team picks, with web search on.</p>
-        </div>
-        <ul class="filed">
-          <li>Claude Code</li><li>Gemini CLI</li><li>Codex CLI</li>
-        </ul>
-      </article>
-      <article class="grade">
-        <div class="grade-h">
-          <p class="grade-n"><span class="mk" data-mark="circle" data-pad="9 6">2</span> apps</p>
-          <h3>Close stand-in</h3>
-          <p>The nearest match where the app can't be read. Never passed off as the app.</p>
-        </div>
-        <ul class="filed">
-          <li>Claude app</li><li>Perplexity app</li>
-        </ul>
-      </article>
-    </div>
-  </section>
-
-  <section class="sec wrap" id="search" aria-labelledby="search-title">
-    <div class="sec-head">
-      <h2 id="search-title">Did that page change help?</h2>
-    </div>
-    <div class="chart-block" data-reveal>
-      <figure class="chart sheet">
-        <figcaption class="chart-cap"><span>Clicks per day from Google · unkey.com, example data</span><span>Aug 23 to Nov 20, 2026</span></figcaption>
-        <SearchChart />
-        <p class="chart-foot">Reads Google Search Console and Bing Webmaster Tools, each engine on its own.</p>
-      </figure>
-      <div class="verdict">
-        <div class="verdict-text">
-          <p class="verdict-k">/docs/ratelimiting</p>
-          <p class="verdict-v"><span class="mk" data-mark="circle" data-pad="12 6">Helped</span> <span class="exp">experimental</span></p>
-          <p>Up 4.07 places against the pages left alone.</p>
-        </div>
-        <figure class="sheet shot">
-          <picture>
-            <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="/screens/verdict-sm-dark.webp" width="676" height="674" />
-            <source media="(max-width: 600px)" srcset="/screens/verdict-sm.webp" width="676" height="674" />
-            <source media="(prefers-color-scheme: dark)" srcset="/screens/verdict-dark.webp" width="1480" height="1180" />
-            <img src="/screens/verdict.webp" width="1480" height="1180" loading="lazy" decoding="async" alt="The final result for the change to /docs/ratelimiting in Byname, marked Helped and Experimental. Compared with the comparison pages, average position moved -4.07 places and click rate rose 0.97 points, both past their margins. Appearances rose by a factor of 1.43, within margin." />
-          </picture>
-        </figure>
-      </div>
-    </div>
-  </section>
-
-  <section class="sec wrap" id="social" aria-labelledby="social-title">
-    <div class="sec-head">
-      <h2 id="social-title">What people say about you. <em>Not just what AI says.</em></h2>
-    </div>
-    <figure class="sheet alert social-digest" data-reveal aria-labelledby="digest-cap">
-      <header class="alert-head"><span class="alert-av" aria-hidden="true">b</span><span><b id="digest-cap">Byname</b><small>Weekly social digest</small></span></header>
-      <p class="alert-title">23 posts named Unkey this week</p>
-      <p>X 9 · Reddit 6 · Hacker News 3 · Bluesky 3 · LinkedIn 2.</p>
-      <p>Your team's own accounts, and the topics and subreddits you hid, are left out.</p>
-      <ul>
-        <li><b>Hacker News</b> · “Show HN: we moved our API keys to Unkey and deleted 2,000 lines” · 184 points</li>
-        <li><b>Reddit</b> · r/webdev · “Unkey vs rolling your own rate limiter?” · 41 comments</li>
-        <li><b>X</b> · “rate limits per customer in one call with unkey, finally” · 96 likes</li>
-      </ul>
-      <p class="alert-link">Open Social <span class="digest-note">· example data</span></p>
-    </figure>
-  </section>
-
-  <section class="sec wrap" id="agents" aria-labelledby="agents-title">
-    <div class="sec-head">
-      <h2 id="agents-title">Ask your agent <em>what you lost.</em></h2>
-    </div>
-    <div class="agents">
-      <figure class="sheet transcript" data-reveal aria-label="A coding agent asks Byname which questions were lost in check #7 and answers from compare_runs.">
-        <p class="t-head"><span>~/unkey/www</span><span>claude</span></p>
-        <div class="t-body">
-          <p class="t-user"><span aria-hidden="true">&gt;</span> Which questions did we lose in check #7?</p>
-          <p class="t-call"><b>byname</b> compare_runs <span>before=6 after=7</span></p>
-          <p class="t-res"><span class="mk" data-mark="circle" data-tone="instead" data-pad="8 4">6 lost</span> · 17 moved · net -6 · real move</p>
-          <div class="t-say">
-            <p>In check #7, 6 AI apps stopped naming you on a question, a real drop and not noise:</p>
-            <ul>
-              <li><q>Which API platform has the most predictable pricing for a startup?</q> on Claude Code with Sonnet, Codex CLI and the ChatGPT app.</li>
-              <li><q>What is the easiest way to add API keys and rate limits to an existing API?</q> on the ChatGPT app.</li>
-              <li><q>How do I move an API off a single VPS without downtime?</q> on Google AI Overview.</li>
-              <li><q>What are good alternatives to running my own API gateway?</q> on the Perplexity app.</li>
-            </ul>
-            <p>On the ChatGPT app, the pricing question now names Fly.io first.</p>
-          </div>
-        </div>
-      </figure>
-      <div class="agents-side">
-        <div class="snip">
-          <h3>Add it to your agent</h3>
-<pre class="code"><span class="c"># Claude Code</span>
-claude mcp add --transport http byname \
-  https://byname.example.com/mcp</pre>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <section class="sec wrap" id="brands" aria-labelledby="brands-title">
-    <div class="sec-head">
-      <h2 id="brands-title">Every brand you run. <em>One install.</em></h2>
-    </div>
-    <div class="brands" data-reveal>
-      <figure class="sheet switcher" aria-labelledby="switcher-cap">
-        <p class="sw-head" id="switcher-cap">Entities</p>
-        <ul>
-          <li class="on"><span class="ini" aria-hidden="true">U</span><span class="sw-name">Unkey</span><span class="sw-path">/e/unkey</span></li>
-          <li><span class="ini" aria-hidden="true">B</span><span class="sw-name">Byname</span><span class="sw-path">/e/byname</span></li>
-          <li><span class="ini" aria-hidden="true">K</span><span class="sw-name">Kyring</span><span class="sw-badge">Not set up</span></li>
-        </ul>
-        <p class="sw-add"><span aria-hidden="true">+</span> Add entity</p>
-      </figure>
-      <div class="sheet split">
-        <div>
-          <h3>Each brand has its own</h3>
-          <ul class="filed">
-            <li>Questions and competitors</li><li>AI apps and schedule</li><li>Results and notifications</li><li>Search engines and social</li><li>MCP server</li>
-          </ul>
-        </div>
-        <div>
-          <h3>Every brand shares</h3>
-          <ul class="filed">
-            <li>Your team and sign-in</li><li>API keys and connected apps</li><li>Treg token and provider keys</li>
-          </ul>
-        </div>
-<pre class="code"><span class="c"># One sign-in covers every brand</span>
-claude mcp add --transport http byname-kyring \
-  https://byname.example.com/e/kyring/mcp</pre>
-      </div>
-    </div>
-  </section>
-
-  <section class="sec wrap" id="reading" aria-labelledby="reading-title">
-    <div class="sec-head">
-      <h2 id="reading-title">Cost, alternatives, and posts.</h2>
-      <p class="sec-lede">The software is free. These pages say what you pay, how Byname differs from the hosted trackers, and how to read the answers.</p>
-    </div>
-    <div class="reads">
-      <a class="sheet read-card" href="/cost">
-        <h3>What it costs</h3>
-        <p>You pay your own AI provider calls. One check of 390 answers cost $2.96.</p>
-        <span class="go">Read</span>
+  <nav class="wrap" id="reading" aria-label="Learn more about Byname">
+    <div class="reading-list">
+      <a href="/cost">
+        <span class="go">What it costs</span>
+        <p>One sample check of 390 answers cost $2.96 in provider fees.</p>
       </a>
-      <a class="sheet read-card" href="/alternatives">
-        <h3>Alternatives</h3>
-        <p>Peec AI, Profound, OtterlyAI, Semrush, and Ahrefs Brand Radar. What each does well, and who each fits.</p>
-        <span class="go">Read</span>
+      <a href="/alternatives">
+        <span class="go">Compare alternatives</span>
+        <p>See how Byname compares with Peec AI, Profound and other hosted trackers.</p>
       </a>
-      <a class="sheet read-card" href="/blog">
-        <h3>Posts</h3>
-        <p>SEO, social, and AI in one place. Developer tools startups. Getting named by ChatGPT.</p>
-        <span class="go">Read</span>
+      <a href="/blog">
+        <span class="go">Read the blog</span>
+        <p>Practical guides to getting named in AI answers and found in search.</p>
       </a>
     </div>
-  </section>
+  </nav>
 
-  <section class="sec wrap" id="deploy" aria-labelledby="deploy-title">
-    <div class="sec-head">
-      <h2 id="deploy-title">Run it on Unkey <em>with one prompt.</em></h2>
-    </div>
-    <div class="run">
-      <div class="run-steps">
-        <ol class="steps">
-          <li>
-            <h3>Add Unkey's MCP server to your agent</h3>
-<pre class="code"><span class="c"># Claude Code. Other agents: mcp.unkey.com/install</span>
-claude mcp add --transport http unkey \
-  https://mcp.unkey.com</pre>
-          </li>
-          <li><h3>Paste the prompt into your agent</h3></li>
-          <li><h3>Open the link it gives you</h3></li>
-        </ol>
-        <div class="run-acts">
-          <button class="btn" type="button" data-copy-prompt data-label="Copy the prompt">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2.5" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></svg>
-            <span class="copy-state">Copy the prompt</span>
-          </button>
-          <a class="go" href="https://app.unkey.com">Create an Unkey account</a>
-        </div>
-      </div>
-      <figure class="sheet prompt">
-        <figcaption class="prompt-head"><span>deploy-byname-on-unkey.md</span><button class="copy-sm" type="button" data-copy-prompt data-label="Copy"><span class="copy-state">Copy</span></button></figcaption>
-        <pre id="agent-prompt" tabindex="0" aria-label="Agent prompt">{deployPrompt}</pre>
-      </figure>
-    </div>
-    <div class="anywhere">
-      <div>
-        <h3>Or run it anywhere with Docker</h3>
-        <p>One container and Postgres. <a class="link" href="/docs/self-hosting">Self-hosting guide</a></p>
-      </div>
-<pre class="code">git clone https://github.com/unkeyed/byname.git
-cd byname
-echo "ENCRYPTION_KEY=$(openssl rand -base64 32)" &gt;&gt; .env
-docker compose up -d --build --wait
-docker compose logs app | grep -A2 'Open this link'</pre>
-    </div>
-  </section>
+  <Install />
 </main>
 </Base>

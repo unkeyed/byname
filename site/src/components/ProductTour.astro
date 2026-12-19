@@ -1,0 +1,161 @@
+---
+import week from "../assets/tour/this-week.webp";
+import weekPhone from "../assets/tour/this-week-phone.webp";
+import traffic from "../assets/tour/traffic.webp";
+import trafficPhone from "../assets/tour/traffic-phone.webp";
+import changes from "../assets/tour/changes.webp";
+import changesPhone from "../assets/tour/changes-phone.webp";
+import crawlers from "../assets/tour/crawlers.webp";
+import crawlersPhone from "../assets/tour/crawlers-phone.webp";
+import social from "../assets/tour/social.webp";
+import socialPhone from "../assets/tour/social-phone.webp";
+
+const views = [
+  {
+    id: "week", title: "This week", wide: week, phone: weekPhone, docs: "scores",
+    description: "See how often AI recommends you, which answers link back and what to work on next.",
+    alt: "Northstar’s weekly dashboard. AI named Northstar in 69% of answers and linked to its site in 34%.",
+  },
+  {
+    id: "search", title: "Search", wide: traffic, phone: trafficPhone, docs: "search",
+    description: "Track clicks, appearances and rankings from Google Search Console and Bing Webmaster Tools.",
+    alt: "Search traffic for Northstar. Google recorded 14,836 clicks and 439,175 appearances over 28 days.",
+  },
+  {
+    id: "changes", title: "Site changes", wide: changes, phone: changesPhone, docs: "changes",
+    description: "Compare edited pages with untouched ones after Google crawls them. Results are experimental.",
+    alt: "Site changes in Byname. The weekly planning guide is still waiting for Google’s first crawl.",
+  },
+  {
+    id: "crawlers", title: "AI crawlers", wide: crawlers, phone: crawlersPhone, docs: "crawlers",
+    description: "See which pages AI crawlers request to answer questions, build a search index or train a model.",
+    alt: "Northstar’s crawler report separates visits for live questions, search indexing and training.",
+  },
+  {
+    id: "social", title: "Social", wide: social, phone: socialPhone, docs: "social",
+    description: "Read public mentions across seven networks. Exclude your team’s accounts from the daily or weekly digest.",
+    alt: "Northstar’s social inbox with 12 new mentions, including a Reddit post about switching project trackers.",
+  },
+];
+---
+<section class="tour chapter" id="tour" aria-labelledby="tour-title">
+  <div class="wrap">
+    <div class="tour-head">
+      <h2 id="tour-title">Inside <em>Byname.</em></h2>
+      <div class="tour-nav">
+        {views.map(view => <a id={`tab-${view.id}`} href={`#${view.id}`}>{view.title}</a>)}
+      </div>
+    </div>
+    <div class="tour-views">
+      {views.map(view => (
+        <div id={view.id} class="tour-view" aria-labelledby={`tab-${view.id}`}>
+          <figure>
+            <figcaption>
+              <span>{view.description}</span>
+              <a class="go" href={`/docs/${view.docs}`}>Read the guide</a>
+            </figcaption>
+            <a class="tour-shot" href={view.wide.src} aria-label={`Enlarge the ${view.title} screenshot`}>
+              <picture>
+                <source media="(max-width: 600px)" srcset={view.phone.src} width={view.phone.width} height={view.phone.height} />
+                <img src={view.wide.src} width={view.wide.width} height={view.wide.height} loading="lazy" decoding="async" alt={view.alt} />
+              </picture>
+              <span class="expand" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M15 3h6v6M21 3l-7 7M9 21H3v-6m0 6 7-7"/></svg>
+              </span>
+            </a>
+          </figure>
+        </div>
+      ))}
+    </div>
+    <p class="tour-note">Northstar workspace · Example data</p>
+  </div>
+  <dialog aria-label="Enlarged app screenshot" class="tour-zoom">
+    <button class="dismiss" type="button" aria-label="Close screenshot">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg>
+    </button>
+    <button class="resize" type="button" aria-label="Zoom in" aria-pressed="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+        <circle cx="10" cy="10" r="7" /><path d="m15 15 6 6M7 10h6" /><path class="plus" d="M10 7v6" />
+      </svg>
+    </button>
+  </dialog>
+</section>
+
+<script>
+  const tour = document.querySelector<HTMLElement>("#tour")!;
+  const nav = tour.querySelector(".tour-nav")!;
+  const tabs = [...nav.querySelectorAll("a")];
+  const views = [...tour.querySelectorAll<HTMLElement>(".tour-view")];
+  const zoom = tour.querySelector("dialog")!;
+
+  // Without JavaScript the navigation links to each full, captioned figure.
+  function activate(current: number) {
+    tabs.forEach((tab, i) => {
+      tab.setAttribute("aria-selected", String(i === current));
+      tab.tabIndex = i === current ? 0 : -1;
+      views[i].hidden = i !== current;
+    });
+  }
+
+  nav.setAttribute("role", "tablist");
+  nav.setAttribute("aria-label", "App screenshots");
+  tabs.forEach((tab, i) => {
+    tab.setAttribute("role", "tab");
+    tab.setAttribute("aria-controls", views[i].id);
+    views[i].setAttribute("role", "tabpanel");
+    tab.addEventListener("click", (event) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      activate(i);
+      history.replaceState(null, "", tab.hash);
+    });
+    tab.addEventListener("keydown", (event) => {
+      const next = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: tabs.length - 1 }[event.key];
+      if (next === undefined && event.key !== " ") return;
+      event.preventDefault();
+      const target = tabs[((next ?? i) + tabs.length) % tabs.length];
+      target.focus();
+      target.click();
+    });
+  });
+
+  function followLink() {
+    const target = tabs.findIndex(tab => tab.hash === location.hash);
+    if (target === -1) return;
+    activate(target);
+    tour.scrollIntoView({ behavior: "instant" });
+  }
+  activate(0);
+  followLink();
+  window.addEventListener("hashchange", followLink);
+
+  // The full-resolution file is also a direct link for opening in another tab.
+  tour.querySelectorAll<HTMLAnchorElement>(".tour-shot").forEach(link => {
+    link.addEventListener("click", event => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || !zoom.showModal) return;
+      event.preventDefault();
+      const source = link.querySelector("img")!;
+      const img = new Image();
+      img.src = source.currentSrc || link.href;
+      img.alt = source.alt;
+      img.loading = "eager";
+      zoom.append(img);
+      zoom.showModal();
+    });
+  });
+  const resize = zoom.querySelector<HTMLButtonElement>(".resize")!;
+  function setZoom(large: boolean) {
+    zoom.classList.toggle("large", large);
+    resize.setAttribute("aria-pressed", String(large));
+    resize.setAttribute("aria-label", large ? "Fit to screen" : "Zoom in");
+  }
+  zoom.addEventListener("click", event => {
+    const target = event.target as Element;
+    if (target === zoom || target.closest(".dismiss")) zoom.close();
+    else if (target.closest(".resize, img")) setZoom(!zoom.classList.contains("large"));
+  });
+  zoom.addEventListener("close", () => {
+    zoom.querySelector("img")?.remove();
+    setZoom(false);
+  });
+</script>

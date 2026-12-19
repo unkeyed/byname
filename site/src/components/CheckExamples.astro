@@ -1,0 +1,62 @@
+---
+import instruments from "../assets/instruments.webp";
+---
+<section class="wrap" aria-label="Following up after a check">
+  <div class="follow-up" style={{ "--instruments": `url(${instruments.src})` }}>
+    <article id="lost">
+      <div class="engraving" aria-hidden="true"></div>
+      <h2>Catch a drop.</h2>
+      <p>Get a Slack message or email when your brand disappears from an answer. Compare checks to see who took your place.</p>
+      <details>
+        <summary>Compare two checks</summary>
+        <div class="evidence">
+          <h3>Unkey · Example data</h3>
+          <p>Which API platform has the most predictable pricing for a startup?</p>
+          <dl>
+            <div><dt>ChatGPT · Check #6</dt><dd>Unkey at #2</dd></div>
+            <div><dt>ChatGPT · Check #7</dt><dd>Unkey missing</dd></div>
+          </dl>
+          <p>Fly.io came first. Across all 36 answers, Unkey went from 30 mentions to 24.</p>
+          <a class="go" href="/docs/notifications">Set up notifications</a>
+        </div>
+      </details>
+    </article>
+    <article id="noise">
+      <div class="engraving" aria-hidden="true"></div>
+      <h2>Rule out noise.</h2>
+      <p>Ask the same question up to five times per check. Byname shows how often you appeared and whether a shift could be chance.</p>
+      <details>
+        <summary>See a repeat check</summary>
+        <div class="evidence">
+          <h3>Unkey · Example data</h3>
+          <p>ChatGPT answered the same pricing question three times in one check.</p>
+          <dl>
+            <div><dt>First answer</dt><dd>Unkey at #2</dd></div>
+            <div><dt>Second answer</dt><dd>Unkey missing</dd></div>
+            <div><dt>Third answer</dt><dd>Unkey at #3</dd></div>
+          </dl>
+          <p>Two mentions out of three count as named. Each repeat costs another provider call.</p>
+          <a class="go" href="/docs/scores">How scoring works</a>
+        </div>
+      </details>
+    </article>
+    <article id="fix">
+      <div class="engraving" aria-hidden="true"></div>
+      <h2>Test your fix.</h2>
+      <p>Publish a page that answers a missed question. Link it in Byname to see when AI apps start citing it and naming you again.</p>
+      <details>
+        <summary>Follow a published page</summary>
+        <div class="evidence">
+          <h3>Unkey · Example data</h3>
+          <p>Unkey published a guide to hosting Postgres-backed APIs in Europe.</p>
+          <dl>
+            <div><dt>Before publication</dt><dd>0 of 6 named Unkey</dd></div>
+            <div><dt>Two checks later</dt><dd>4 of 6 named Unkey</dd></div>
+          </dl>
+          <p>Three of the new answers linked directly to the guide.</p>
+          <a class="go" href="/docs/handled">Track a new page</a>
+        </div>
+      </details>
+    </article>
+  </div>
+</section>

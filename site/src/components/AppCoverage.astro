@@ -1,0 +1,43 @@
+---
+import AppMark from "./AppMark.astro";
+
+const marks = [
+  { icon: "openai", name: "ChatGPT" },
+  { icon: "google", name: "Google" },
+  { icon: "claude", name: "Claude" },
+  { icon: "gemini", name: "Gemini" },
+  { icon: "perplexity", name: "Perplexity" },
+] as const;
+---
+<div class="wrap">
+  <details class="coverage" id="apps">
+    <summary>
+      <span class="coverage-label">Check answers from</span>
+      <span class="marks" aria-hidden="true">
+        {marks.map(({ icon, name }) => <span><AppMark name={icon} size={28} />{name}</span>)}
+      </span>
+      <span class="coverage-toggle">
+        All 12<span class="sr-only"> apps and accuracy labels</span>
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M2 8h12M8 2v12" /></svg>
+      </span>
+    </summary>
+    <div class="coverage-list">
+      <div>
+        <h2>Real app answers</h2>
+        <p>Byname can read the answer directly from the app or search results page.</p>
+        <p>ChatGPT, Gemini, Google AI Mode, Google AI Overview, Microsoft Copilot, Bing AI Mode and Brave AI answers.</p>
+      </div>
+      <div>
+        <h2>Same model</h2>
+        <p>Byname uses the tool’s model with web search, without the rest of the agent.</p>
+        <p>Claude Code, Gemini CLI and Codex CLI.</p>
+      </div>
+      <div>
+        <h2>Stand-ins</h2>
+        <p>When the app is out of reach, Byname labels answers from a provider’s API separately.</p>
+        <p>Claude and Perplexity.</p>
+      </div>
+    </div>
+    <a href="/docs/engines/surfaces" class="go">How accuracy labels work</a>
+  </details>
+</div>

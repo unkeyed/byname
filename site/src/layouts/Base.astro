@@ -7,6 +7,7 @@ import "@fontsource/ibm-plex-mono/400.css";
 import "@fontsource/ibm-plex-mono/400-italic.css";
 import "@fontsource/ibm-plex-mono/500.css";
 import "../styles/base.css";
+import homeCard from "../assets/observatory-share.jpg";
 import { origin, repo } from "../lib/site";
 
 interface Props {
@@ -29,9 +30,15 @@ interface Props {
 }
 const { title, description, ogDescription = description, path, type = "website", markdown, bodyClass, docs = false, section, published, jsonLd } = Astro.props;
 const url = origin + path;
+const home = path === "/";
+const card = home ? new URL(homeCard.src, origin).href : origin + "/og.png";
+const cardAlt = home
+  ? "Byname. When buyers ask AI, does it say your name? An observatory under the stars above a mountain valley."
+  : "Byname: when buyers ask AI, does it say your name? An AI answer marked up by Byname: Unkey circled at position 2, the products named instead underlined.";
 const json = jsonLd ? JSON.stringify(jsonLd).replace(/</g, "\\u003c") : "";
 const links = [
   { href: "/#questions", label: "How it works" },
+  ...(home ? [{ href: "/#tour", label: "Product tour" }] : []),
   { href: "/cost", label: "Cost", current: section === "cost" },
   { href: "/alternatives", label: "Alternatives", current: section === "alternatives" },
   { href: "/blog", label: "Blog", current: section === "blog" },
@@ -39,16 +46,19 @@ const links = [
   { href: "/docs/", label: "Docs", current: docs || section === "docs" },
   { href: repo, label: "GitHub" },
 ];
+// The homepage already links to the repository alongside the main action.
+const desktopLinks = home ? links.filter(link => link.href !== repo) : links;
 ---
 <!doctype html>
 <html lang="en" class="no-js">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <slot name="head" />
     <title>{title}</title>
     <meta name="description" content={description} />
-    <meta name="theme-color" content="#f4f1ea" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#1a1814" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content={home ? "#051747" : "#f4f1ea"} media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content={home ? "#051747" : "#1a1814"} media="(prefers-color-scheme: dark)" />
     <link rel="canonical" href={url} />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     {markdown && <link rel="alternate" type="text/markdown" href={markdown} />}
@@ -58,15 +68,16 @@ const links = [
     <meta property="og:title" content={title} />
     <meta property="og:description" content={ogDescription} />
     <meta property="og:url" content={url} />
-    <meta property="og:image" content={`${origin}/og.png`} />
+    <meta property="og:image" content={card} />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Byname: when buyers ask AI, does it say your name? An AI answer marked up by Byname: Unkey circled at position 2, the products named instead underlined." />
+    <meta property="og:image:alt" content={cardAlt} />
     {published && <meta property="article:published_time" content={published} />}
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content={title} />
     <meta name="twitter:description" content={ogDescription} />
-    <meta name="twitter:image" content={`${origin}/og.png`} />
+    <meta name="twitter:image" content={card} />
+    <meta name="twitter:image:alt" content={cardAlt} />
     {json && <script is:inline type="application/ld+json" set:html={json} />}
   </head>
   <body class={bodyClass}>
@@ -75,14 +86,17 @@ const links = [
       <div class="wrap mast-in">
         <a class="logo" href="/" aria-label="Byname home">by<span class="mk" data-mark="circle" data-pad="6 5">name</span></a>
         <nav class="mast-links" aria-label="Site">
-          {links.map((l) => <a href={l.href} aria-current={l.current ? "page" : undefined}>{l.label}</a>)}
+          {desktopLinks.map((l) => <a href={l.href} aria-current={l.current ? "page" : undefined}>{l.label}</a>)}
         </nav>
-        <a class="btn btn-sm" href="/#deploy">Deploy on Unkey</a>
+        <a class="btn btn-sm" href="/#deploy">
+          Deploy on Unkey
+          {home && <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 10h15m-6-6 6 6-6 6" /></svg>}
+        </a>
         <details class="mast-menu">
           <summary aria-label="Menu"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M3 6.5h14M3 13.5h14" /></svg></summary>
           <nav class="mast-sheet sheet" aria-label="Menu">
             {links.map((l) => <a href={l.href}>{l.label}</a>)}
-            <a class="btn" href="/#deploy">Deploy on Unkey</a>
+            {!home && <a class="btn" href="/#deploy">Deploy on Unkey</a>}
           </nav>
         </details>
       </div>

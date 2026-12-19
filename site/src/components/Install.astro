@@ -1,0 +1,123 @@
+---
+import dawn from "../assets/observatory-dawn.webp";
+import moon from "../assets/observatory-moon.webp";
+import { deployPrompt } from "../lib/prompt";
+import { repo } from "../lib/site";
+
+const commands = `git clone https://github.com/unkeyed/byname.git
+cd byname
+echo "ENCRYPTION_KEY=$(openssl rand -base64 32)" >> .env
+docker compose up -d --build --wait
+docker compose logs app | grep -A2 'Open this link'`;
+---
+<section class="launch chapter" id="deploy" aria-labelledby="install-title">
+  <div class="wrap">
+    <h2 id="install-title">Run your own <em>Byname.</em></h2>
+    <p class="launch-lede">Free and <a class="link" href={`${repo}/blob/main/LICENSE`}>MIT licensed</a>. You pay for hosting and provider calls.</p>
+    <fieldset class="install">
+      <legend class="sr-only">Choose a setup method</legend>
+      <div class="methods">
+        <label><input type="radio" class="sr-only" name="method" value="unkey" checked /><span>Deploy on Unkey</span></label>
+        <label><input type="radio" class="sr-only" name="method" value="docker" /><span>Docker Compose</span></label>
+      </div>
+      <div class="method on-unkey">
+        <p>You’ll need <a class="link" href="https://app.unkey.com">an Unkey Compute plan</a>, GitHub and a Postgres database. Paste the prompt into your coding agent to deploy your fork and get a one-time setup link.</p>
+        <div class="install-actions">
+          <button type="button" class="btn" data-copy="agent-prompt">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2.5" /><path d="M5 16a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2" /></svg>
+            Copy deploy prompt
+          </button>
+          <a href="/docs/deploy-unkey" class="go">Manual setup</a>
+        </div>
+        <details class="prompt-preview">
+          <summary>Read the full prompt</summary>
+          <pre id="agent-prompt" tabindex="0" aria-label="Deploy prompt">{deployPrompt}</pre>
+          <a href="/deploy-prompt.md" class="link">Plain Markdown</a>
+        </details>
+        <details class="unkey-connect">
+          <summary>Connect Unkey’s MCP server</summary>
+          <p>For Claude Code, run this command. Then enter <code>/mcp</code>, choose <b>unkey</b> and select <b>Authenticate</b>.</p>
+          <pre id="connect-command">claude mcp add --transport http unkey https://mcp.unkey.com</pre>
+          <div class="connect-actions">
+            <button class="link" data-copy="connect-command" type="button">Copy command</button>
+            <a class="link" href="https://mcp.unkey.com/install">Other agents</a>
+          </div>
+        </details>
+      </div>
+      <div class="method on-docker">
+        <p>With Docker Compose v2, run the commands below in a fresh directory. Open the setup link in the logs to create your account.</p>
+        <pre id="docker-commands">{commands}</pre>
+        <div class="install-actions">
+          <button class="btn" data-copy="docker-commands" type="button">Copy commands</button>
+          <a class="go" href="/docs/self-hosting">Self-hosting guide</a>
+        </div>
+      </div>
+    </fieldset>
+  </div>
+  <picture class="valley">
+    <source media="(prefers-color-scheme: dark)" srcset={moon.src} width={moon.width} height={moon.height} />
+    <img src={dawn.src} width={dawn.width} height={dawn.height} loading="lazy" decoding="async" alt="" />
+  </picture>
+</section>
+
+<script>
+  const install = document.querySelector<HTMLFieldSetElement>(".install")!;
+  const unkey = install.querySelector<HTMLInputElement>('[value="unkey"]')!;
+  const toast = document.querySelector<HTMLElement>(".toast")!;
+  let dismiss: number;
+
+  // Keep the masthead and footer shortcut pointed at the Unkey instructions.
+  document.querySelectorAll('a[href="/#deploy"]').forEach(link => {
+    link.addEventListener("click", () => {
+      unkey.checked = true;
+    });
+  });
+
+  window.addEventListener("hashchange", () => {
+    if (location.hash === "#deploy") unkey.checked = true;
+  });
+
+  async function copy(source: HTMLElement) {
+    const value = source.textContent ?? "";
+    try {
+      await navigator.clipboard.writeText(value);
+    } catch {
+      // Self-hosted HTTP sites may have no Clipboard API. Fall back to
+      // selectable text, and leave it selected if automatic copy fails.
+      const details = source.closest("details");
+      const wasOpen = details?.open;
+      if (details) details.open = true;
+      const range = document.createRange();
+      range.selectNodeContents(source);
+      const selection = getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+      try {
+        if (document.execCommand("copy")) {
+          selection?.removeAllRanges();
+          if (details && !wasOpen) details.open = false;
+          return true;
+        }
+      } catch {
+        // The visitor can still copy the original selection.
+      }
+      source.scrollIntoView({ block: "nearest" });
+      return false;
+    }
+    return true;
+  }
+
+  install.querySelectorAll<HTMLButtonElement>("[data-copy]").forEach(button => {
+    button.addEventListener("click", async () => {
+      const source = document.getElementById(button.dataset.copy!)!;
+      const copied = await copy(source);
+      toast.textContent = !copied ? "Automatic copy unavailable. Copy the selected text."
+        : source.id === "agent-prompt" ? "Prompt copied. Paste it into your coding agent."
+        : source.id === "docker-commands" ? "Docker commands copied." : "Command copied.";
+      toast.classList.add("show");
+      clearTimeout(dismiss);
+      dismiss = window.setTimeout(() => toast.classList.remove("show"), 3600);
+    });
+  });
+  install.classList.add("can-copy");
+</script>

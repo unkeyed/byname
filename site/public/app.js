@@ -1,8 +1,4 @@
-// The landing page: hand-drawn marks, the reveal as sections scroll in, the
-// hero's annotated answer, the ledger's margin notes and the copy button.
-// Marks draw once as they enter the screen. The hero cycles only while it is
-// on screen, and a visitor who prefers reduced motion sees every end state.
-const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+// Shared wordmark and the hand-drawn annotations on the social card.
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 document.documentElement.classList.replace("no-js", "js");
@@ -50,7 +46,7 @@ const Marks = (() => {
       return smooth(pts);
     },
     double(w, h, r) {
-      return `${shapes.underline(w, h - 1, r)} ${shapes.underline(w * 0.9, h + 4, r).replace(/^M(-?[\d.]+)/, (m, x) => `M${(Number(x) + w * 0.06).toFixed(1)}`)}`;
+      return `${shapes.underline(w, h - 1, r)} ${shapes.underline(w * 0.9, h + 4, r).replace(/^M(-?[\d.]+)/, (_, x) => `M${(Number(x) + w * 0.06).toFixed(1)}`)}`;
     },
     dash(w, h, r) {
       return smooth([[w * 0.2, h * 0.58 + r() * 2], [w * 0.5, h * 0.5], [w * 0.8, h * 0.4 + r() * 2]]);
@@ -93,137 +89,11 @@ const Marks = (() => {
   return { draw, drawAll: (root = document) => $$(".mk", root).forEach(draw) };
 })();
 
-// Reveal: a [data-reveal] block, or a lone mark, gets .on the first time it
-// is well inside the screen. Marks inside a block draw one after another.
-function stagger(block) {
-  const step = Number(block.dataset.stagger || 110);
-  if (block.classList.contains("transcript")) {
-    $$(".t-body > *", block).forEach((line, i) => {
-      line.style.setProperty("--d", `${i * 0.35}s`);
-      $$(".mk", line).forEach((m) => m.style.setProperty("--d", `${i * 0.35 + 0.45}s`));
-    });
-    return;
-  }
-  $$(".mk, path.draw", block).forEach((el, i) => {
-    if (!el.style.getPropertyValue("--d")) el.style.setProperty("--d", `${Math.min(i * step, 1800) / 1000}s`);
-  });
-}
-{
-  const blocks = $$("[data-reveal]");
-  const lone = $$(".mk").filter((m) => !m.closest("[data-reveal], [data-hero], .asked, .mast, .foot, .hero h1"));
-  blocks.forEach(stagger);
-  if (reduce || !("IntersectionObserver" in window)) {
-    [...blocks, ...lone].forEach((el) => el.classList.add("on"));
-  } else {
-    const io = new IntersectionObserver((entries) => {
-      for (const e of entries) {
-        if (!e.isIntersecting) continue;
-        e.target.classList.add("on");
-        io.unobserve(e.target);
-      }
-    }, { rootMargin: "0px 0px -18% 0px", threshold: 0.15 });
-    [...blocks, ...lone].forEach((el) => io.observe(el));
-  }
-  // The logo and the headline draw as the page opens.
-  setTimeout(() => $$(".mast .mk, .foot .mk, .hero h1 .mk").forEach((m) => m.classList.add("on")), reduce ? 0 : 450);
-}
-
-// The hero: an answer streams in word by word, then Byname marks it up. It
-// moves to the next surface while on screen, stops for good when the visitor
-// picks a surface, and holds while they scroll away or switch tabs.
-const Hero = (() => {
-  const root = $("[data-hero]");
-  if (!root) return null;
-  const panes = $$(".pane", root), tabs = $$(".asked [role=tab]");
-  const stamp = $(".stamp", root);
-  let current = 0, auto = !reduce, onScreen = true, timers = [];
-  const at = (ms, fn) => timers.push(setTimeout(fn, ms));
-  const clear = () => { timers.forEach(clearTimeout); timers = []; };
-
-  // Words become spans so they can appear one at a time without reflowing.
-  for (const ans of $$(".ans", root)) {
-    const walker = document.createTreeWalker(ans, NodeFilter.SHOW_TEXT);
-    const nodes = [];
-    while (walker.nextNode()) if (walker.currentNode.textContent.trim()) nodes.push(walker.currentNode);
-    for (const node of nodes) {
-      if (node.parentElement.closest(".note")) continue;
-      const frag = document.createDocumentFragment();
-      for (const part of node.textContent.split(/(\s+)/)) {
-        if (!part) continue;
-        if (/^\s+$/.test(part)) frag.append(part);
-        else { const w = document.createElement("span"); w.className = "w"; w.textContent = part; frag.append(w); }
-      }
-      node.replaceWith(frag);
-    }
-  }
-  for (const tab of tabs) tab.innerHTML = `<span class="mk" data-mark="underline">${tab.textContent}</span>`;
-
-  function show(i, animate) {
-    clear();
-    current = i;
-    panes.forEach((p, k) => { p.hidden = k !== i; });
-    tabs.forEach((t, k) => {
-      t.setAttribute("aria-selected", String(k === i));
-      t.tabIndex = k === i ? 0 : -1;
-      $(".mk", t).classList.toggle("on", k === i);
-    });
-    const pane = panes[i];
-    stamp.textContent = pane.dataset.stamp;
-    stamp.className = `stamp${pane.dataset.stampTone === "instead" ? " instead" : ""}`;
-    Marks.drawAll(pane);
-    const words = $$(".w", pane), notes = $$(".note", pane);
-    const marks = $$(".ans .mk", pane).sort((a, b) => (b.dataset.mark === "circle") - (a.dataset.mark === "circle"));
-    if (!animate) {
-      pane.classList.remove("streaming");
-      [...words, ...notes, ...marks].forEach((e) => e.classList.add("on"));
-      stamp.classList.remove("pop");
-      return;
-    }
-    [...words, ...notes, ...marks].forEach((e) => e.classList.remove("on"));
-    pane.classList.add("streaming");
-    stamp.classList.add("pop");
-    words.forEach((w, k) => at(120 + k * 30, () => w.classList.add("on")));
-    let t = 260 + words.length * 30;
-    marks.forEach((m, k) => {
-      at(t + k * 280, () => m.classList.add("on"));
-      at(t + k * 280 + 420, () => m.closest("li").querySelector(".note").classList.add("on"));
-    });
-    t += marks.length * 280 + 700;
-    at(t, () => stamp.classList.remove("pop"));
-    if (auto && onScreen) at(t + 4200, () => show((i + 1) % panes.length, true));
-  }
-
-  tabs.forEach((tab, k) => {
-    tab.addEventListener("click", () => { auto = false; show(k, !reduce); });
-    tab.addEventListener("keydown", (e) => {
-      const to = { ArrowRight: k + 1, ArrowLeft: k - 1, Home: 0, End: tabs.length - 1 }[e.key];
-      if (to === undefined) return;
-      e.preventDefault();
-      const next = (to + tabs.length) % tabs.length;
-      tabs[next].focus();
-      tabs[next].click();
-    });
-  });
-  if (!reduce) {
-    const pauseFor = (away) => {
-      if (onScreen === !away) return;
-      onScreen = !away;
-      if (away) show(current, false);
-      else if (auto) { clear(); at(900, () => show((current + 1) % panes.length, true)); }
-    };
-    new IntersectionObserver(([e]) => pauseFor(!e.isIntersecting), { threshold: 0.2 }).observe(root);
-    document.addEventListener("visibilitychange", () => pauseFor(document.hidden));
-  }
-  show(0, !reduce);
-  // Fonts or a new width change the text's boxes, so the marks are redrawn
-  // in place, keeping how far the pane has got.
-  return { redraw: () => Marks.drawAll(panes[current]) };
-})();
-
 function redraw() {
-  $$(".mk").filter((m) => !m.closest("[data-hero]")).forEach(Marks.draw);
-  Hero?.redraw();
+  Marks.drawAll();
 }
+
+$$("[data-reveal], .mast .mk, .foot .mk").forEach((el) => el.classList.add("on"));
 redraw();
 document.fonts?.ready.then(redraw);
 {
@@ -236,8 +106,16 @@ document.fonts?.ready.then(redraw);
   });
 }
 
-// The masthead gets a rule once the page scrolls, and the phone menu closes
-// when one of its links is followed.
+// Keep anchored disclosures visible on direct visits and footer navigation.
+function openLinkedDetails() {
+  const target = document.getElementById(location.hash.slice(1));
+  const details = target?.closest("details");
+  if (details) details.open = true;
+}
+addEventListener("hashchange", openLinkedDetails);
+openLinkedDetails();
+
+// The sticky masthead and mobile menu.
 if ($(".mast")) {
   const mast = $(".mast");
   const onScroll = () => mast.classList.toggle("scrolled", scrollY > 8);
@@ -245,43 +123,11 @@ if ($(".mast")) {
   onScroll();
   const menu = $(".mast-menu");
   $$("a", menu).forEach((a) => a.addEventListener("click", () => { menu.open = false; }));
+  document.addEventListener("click", (e) => {
+    if (menu.open && !menu.contains(e.target)) menu.open = false;
+  });
+  document.addEventListener("focusin", (e) => {
+    if (menu.open && !menu.contains(e.target)) menu.open = false;
+  });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && menu.open) { menu.open = false; $("summary", menu).focus(); } });
-}
-
-// Copy the deploy prompt.
-async function copyText(text) {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    // The Clipboard API needs a secure context and permission; fall back to a selection.
-    const area = document.createElement("textarea");
-    area.value = text;
-    area.setAttribute("readonly", "");
-    area.style.position = "fixed";
-    area.style.opacity = "0";
-    document.body.append(area);
-    area.select();
-    const ok = document.execCommand("copy");
-    area.remove();
-    return ok;
-  }
-}
-if ($("#agent-prompt")) {
-  const source = $("#agent-prompt"), toast = $(".toast");
-  const buttons = $$("[data-copy-prompt]");
-  let t;
-  for (const button of buttons) {
-    button.addEventListener("click", async () => {
-      const ok = await copyText(source.textContent);
-      button.querySelector(".copy-state").textContent = ok ? "Copied" : "Copy failed";
-      toast.textContent = ok ? "Prompt copied. Paste it into your coding agent to deploy on Unkey." : "Could not copy. Select the prompt and copy it by hand.";
-      toast.classList.add("show");
-      clearTimeout(t);
-      t = setTimeout(() => {
-        toast.classList.remove("show");
-        for (const b of buttons) b.querySelector(".copy-state").textContent = b.dataset.label;
-      }, 2600);
-    });
-  }
 }
