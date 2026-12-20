@@ -81,7 +81,7 @@ Byname hashes the tokens it only compares, such as session cookies, API keys, OA
 - the Treg token under **Settings > Treg** and every key under **Settings > Provider keys**
 - the Google refresh token or service account key, and the Bing API key, under **Settings > Search engines**
 - the GitHub token for site changes
-- the sign-in to your MCP server, for its grade, under **Settings > MCP server**
+- the sign-in used to grade your server in **MCP checker**
 - the secret of each place notifications go: an SMTP password, an email API key, a Slack webhook URL or a webhook signing secret
 - each person's TOTP seed
 
@@ -93,7 +93,7 @@ Generate the key once and store it with your other secrets:
 openssl rand -base64 32
 ```
 
-If you lose the key, Byname cannot read those secrets and exits at start, naming the first one it could not read. To start again without them, delete the encrypted rows, then re-enter the Treg token under **Settings > Treg** and the keys under **Settings > Provider keys**, reconnect each search engine under **Settings > Search engines** and the GitHub repository under **Settings > Site changes**, sign in to your MCP server again under **Settings > MCP server**, add where notifications go again under **Settings > Notifications**, and have each person set up their authenticator app again:
+If you lose the key, Byname cannot read those secrets and exits at start, naming the first one it could not read. To start again without them, delete the encrypted rows, then re-enter the Treg token under **Settings > Treg** and the keys under **Settings > Provider keys**, reconnect each search engine under **Settings > Search engines** and the GitHub repository under **Settings > Site changes**, sign in to your MCP server again in **MCP checker**, add where notifications go again under **Settings > Notification delivery**, and have each person set up their authenticator app again:
 
 ```sql
 DELETE FROM credential;

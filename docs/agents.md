@@ -22,7 +22,7 @@ Some things no key or MCP connection can do, whatever its scopes. The Treg token
 
 ## Connect an MCP client
 
-Byname's MCP server uses the Streamable HTTP transport, without sessions, at `https://byname.example.com/mcp`. Add that URL to your client with no `Authorization` header. **Settings > Apps** shows the snippets with your URL filled in.
+Byname's MCP server uses the Streamable HTTP transport, without sessions, at `https://byname.example.com/mcp`. Add that URL to your client with no `Authorization` header. Admins can copy the snippets with the correct URL from **Settings > AI client access**.
 
 ### Claude Code
 
@@ -103,7 +103,7 @@ In Claude Desktop's `claude_desktop_config.json`:
 }
 ```
 
-One sign-in covers every entity. The team, its roles and the scopes you approve are the same in each, and a connection's tokens work at every entity's URL. Most clients still keep a sign-in per server you add, so each one asks you to approve it once, and **Settings > Apps** lists each as its own connection.
+One sign-in covers every entity. The team, its roles and the scopes you approve are the same in each, and a connection's tokens work at every entity's URL. Most clients still keep a sign-in per server you add, so each one asks you to approve it once, and **Settings > AI client access** lists each as its own connection.
 
 `/mcp` stays the first entity's, so a client you connected before there were entities keeps working without a change.
 
@@ -126,7 +126,7 @@ Every tool names the scope it needs in its `_meta`, under `byname.dev/scope`. A 
 
 ### Disconnect an app
 
-**Settings > Apps** lists every connected app, who approved it, its scopes, and when it was last used. **Disconnect** stops its tokens at once, in every entity. Byname also ends a connection in these cases:
+**Settings > AI client access** lists every connected app, who approved it, its scopes, and when it was last used. **Disconnect** stops its tokens at once, in every entity. Byname also ends a connection in these cases:
 
 - The client signs out through `/oauth/revoke`.
 - A refresh token is used twice.

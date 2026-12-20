@@ -4,7 +4,7 @@ A missed question is one where an AI app answered without naming you. The usual 
 
 ## Mark a question
 
-Under **AI answers > Missed questions**, each question has **Mark as handled** next to **Prompt for your agent**. Paste the page's address and press **Save**. The question drawer has the same button. You can leave out `https://`.
+Under **AI answers > Missed questions**, select **Link a published page** next to **Prompt for your agent**. Paste the page's address and press **Save**. You can leave out `https://`. The question drawer has the same button. If the question already has a page, select **Link another page**.
 
 A question can have several pages, and one page can answer several questions. Marking the same page on the same question again keeps the first mark. Editors and admins can mark and remove pages. Viewers see which pages are marked.
 
@@ -30,7 +30,7 @@ Click a question to open its drawer, with every answer and the pages each one li
 
 ## The notification
 
-When a check's answers are the first to link to a marked page, Byname raises **Your page was linked** (`page_linked`). It names the AI apps that linked to the page and how many answers did. It fires once per page. Later links show on the **Handled** tab. Choose where it goes under **Settings > Notifications**. See [Notifications](notifications.md).
+When a check's answers are the first to link to a marked page, Byname raises **Your page was linked** (`page_linked`). It names the AI apps that linked to the page and how many answers did. It fires once per page. Later links show on the **Handled** tab. Choose where it goes under **Settings > Notification delivery**. See [Notifications](notifications.md).
 
 ## For agents
 

@@ -1,6 +1,6 @@
 # Notifications
 
-Byname tells people when something moves: a check finished and some AI apps started or stopped naming you on a question, a check stopped, a spend cap was reached, a model was paused, a search goal on Google or Bing was reached, search clicks moved, a site change got its final result, a day or week of social posts ended, or the GitHub token for site changes is about to expire. Every notification shows in the app behind the bell, beside your name at the bottom of the sidebar or at the top right on a phone. The bell shows how many you have not read. Each notification is a short card that says what happened and links to the page with the details, and opening it marks it read. To also get notifications by email, in Slack or at your own endpoint, an Admin adds where they go under **Settings > Notifications**, or in onboarding's **Schedule and spend caps** step. With nowhere added, notifications stay in the app. The API calls a notification an alert, as in `GET /v1/alerts`.
+Byname tells people when something moves: a check finished and some AI apps started or stopped naming you on a question, a check stopped, a spend cap was reached, a model was paused, a search goal on Google or Bing was reached, search clicks moved, a site change got its final result, a day or week of social posts ended, or the GitHub token for site changes is about to expire. Every notification shows in the app behind the bell, at the top of the sidebar or at the top right on a phone. The bell shows how many you have not read. Each notification is a short card that says what happened and links to the page with the details, and opening it marks it read. To also get notifications by email, in Slack or at your own endpoint, an Admin adds where they go under **Settings > Notification delivery**, or in onboarding's **Schedule and spend caps** step. With nowhere added, notifications stay in the app. The API calls a notification an alert, as in `GET /v1/alerts`.
 
 ## Where notifications go
 
@@ -28,7 +28,7 @@ If your workspace only lets admins install apps, Slack asks an admin to approve 
 
 ## Events
 
-`internal/notify/events.go` is the one list of events. **Settings > Notifications** lists them in this order.
+`internal/notify/events.go` is the one list of events. **Settings > Notification delivery** lists them in this order.
 
 | Event | Kind | Raised when | Seen in the app by |
 |---|---|---|---|
@@ -57,7 +57,7 @@ Each event has a natural key, its kind and what it happened to, such as one chec
 
 ## Delivery and retries
 
-Byname sends from a background job, never inside a request. A delivery that fails is tried again after 30 seconds, 2 minutes, 8 minutes and 32 minutes, five attempts in all. Any `2xx` answer counts as delivered. Each attempt is logged with its status and error, and **Settings > Notifications** shows the log. The log never records a place's URL, because a Slack webhook URL is a secret.
+Byname sends from a background job, never inside a request. A delivery that fails is tried again after 30 seconds, 2 minutes, 8 minutes and 32 minutes, five attempts in all. Any `2xx` answer counts as delivered. Each attempt is logged with its status and error, and **Settings > Notification delivery** shows the log. The log never records a place's URL, because a Slack webhook URL is a secret.
 
 ## Receive a webhook
 

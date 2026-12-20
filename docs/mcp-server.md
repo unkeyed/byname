@@ -1,12 +1,12 @@
 # MCP server grade
 
-If your product has an MCP server, AI apps and agents use it to act for your users. Byname grades it against the MCP spec essentials and tells you what to fix. Add your server's URL under **Settings > MCP server** and Byname scores it from 0 to 100, gives it a letter, scores each of six categories, and lists every check with what it saw and, when it falls short, how to fix it.
+If your product has an MCP server, AI apps and agents use it to act for your users. Byname grades it against the MCP spec essentials and tells you what to fix. Add your server's URL in **MCP checker** and Byname scores it from 0 to 100, gives it a letter, scores each of six categories, and lists every check with what it saw and, when it falls short, how to fix it.
 
 The grade reads the server's metadata and its tool list. It never calls a tool. It is free: no model reads anything, and nothing goes through Treg. A model can also review each tool's documentation on request. That review is paid, shown beside the grade and never part of its score. See [AI review of tool docs](#ai-review-of-tool-docs).
 
 ## Grade your server
 
-1. Open **Settings > MCP server**.
+1. Open **MCP checker**.
 2. Paste the server's Streamable HTTP endpoint, such as `https://mcp.example.com/mcp`, and press **Save and grade**.
 3. Wait up to 30 seconds. Most servers take a few.
 
@@ -33,14 +33,14 @@ A server that answers `401` to a client that has not signed in is graded in two 
 - Before an admin signs in, Byname grades the connection, the sign-in itself (the Authorization category) and discoverability. It cannot open a session, so it cannot read the server metadata or the tools. Those three categories count as 0 with the note "Needs sign-in to grade", and the page marks the grade as partial.
 - Once an admin has signed in, Byname opens a session as that admin and grades the rest.
 
-To sign in, an admin presses **Sign in** under the server URL on **Settings > MCP server**. Byname asks them to confirm their own sign-in if it is more than 15 minutes old, then signs in to the server the way an MCP client does:
+In **MCP checker**, an admin opens **Server settings** and selects **Sign in**. Byname asks them to confirm their own sign-in if it is more than 15 minutes old, then signs in to the server the way an MCP client does:
 
 1. It sends `initialize` without credentials and reads the `WWW-Authenticate` Bearer challenge in the `401`. A server that does not answer `401` with one has nothing to sign in to, and the page says so.
 2. It reads the server's protected resource metadata, from the challenge's `resource_metadata` or the well-known URLs, and checks that it names the server URL as its resource and at least one authorization server.
 3. It reads the first authorization server's metadata. The server must offer PKCE with `S256`. An authorization server with no metadata gets the default `/authorize`, `/token` and `/register` endpoints the 2025-03-26 spec gave.
 4. It registers as a client named **Byname**. When the authorization server accepts client ID metadata documents and `PUBLIC_URL` is `https` on a public host, Byname's client ID is `<PUBLIC_URL>/oauth/mcp-client.json`, a document Byname serves to anyone. Otherwise Byname uses dynamic client registration, as a public client with no secret. An authorization server that offers neither cannot sign in a client it has not met, and the page says so.
 5. It sends the browser to the server's own sign-in page, asking for the scopes the challenge names, else every scope the protected resource metadata lists, and `offline_access` when the authorization server offers it, so it also gets a refresh token. The request carries the server URL as the `resource` and a PKCE challenge.
-6. The server sends the browser back to `<PUBLIC_URL>/auth/mcp/callback`. Byname checks that the same admin finished within 15 minutes, checks the `iss` the server sent back when it says it sends one, trades the code for tokens and returns to **Settings > MCP server**, which grades the server once.
+6. The server sends the browser back to `<PUBLIC_URL>/auth/mcp/callback`. Byname checks that the same admin finished within 15 minutes, checks the `iss` the server sent back when it says it sends one, trades the code for tokens and returns to **MCP checker**, which grades the server once.
 
 When a step fails, the page says which one and what the server sent. A server that fails a step fails it for every MCP client, so the Authorization category of the grade usually names the same problem.
 
@@ -160,7 +160,7 @@ Whether people and agents can find the server. The manifest check also looks at 
 
 ## AI review of tool docs
 
-The rules check that a title, a description and input descriptions are there. They cannot tell whether an agent would understand them. The AI review asks a model. Press **Review tool docs** under the tools table on **Settings > MCP server**, or call `POST /v1/mcp-server/review`. It needs a [Treg](engines/treg.md) token and the `runs:write` scope.
+The rules check that a title, a description and input descriptions are there. They cannot tell whether an agent would understand them. The AI review asks a model. Press **Review tool docs** under the tools table on **MCP checker**, or call `POST /v1/mcp-server/review`. It needs a [Treg](engines/treg.md) token and the `runs:write` scope.
 
 For each tool, a model scores three parts from 0 to 100 and says in one sentence what to change:
 
