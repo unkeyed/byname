@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/unkeyed/byname/internal/panel"
 	"io"
 	"net/http"
 	"strings"
@@ -119,6 +118,9 @@ func (s *Service) fetch(ctx context.Context, st settings, nets []spec, treg engi
 				return err
 			}
 			q := search{Term: term, Newest: newest}
+			if len(st.defaults) > 0 && strings.EqualFold(term, st.defaults[0]) {
+				q.Signals = st.brandSignals
+			}
 			for range n.Pages {
 				if n.Route == ViaTreg && st.monthCap != nil && spent >= *st.monthCap {
 					tregStop = &stop{"capped", fmt.Sprintf("stopped searching: checks and social searches have spent %s this month; the monthly spend cap is %s", money.Format(spent), money.Format(*st.monthCap))}
@@ -280,21 +282,20 @@ func (s *Service) call(ctx context.Context, treg engines.Treg, n spec, q search)
 			return err
 		}
 		for _, p := range page.Posts {
-			// A network's search matches loosely, so a post is kept only when
-			// its text or link names the term.
-			if p.ID == "" || !panel.NamesTerm(p.Text+" "+p.URL, q.Term) {
+			if p.ID == "" || !q.matches(p) {
 				continue
 			}
 			e := p.Engagement
 			if _, err := tx.Exec(ctx, `INSERT INTO social_mention (network, post_id, url, author_handle, author_name, text, posted_at, posted_approx,
-					likes, replies, reposts, score, views, term, call_id, first_seen_at, last_seen_at)
-				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $16)
+					likes, replies, reposts, score, views, term, call_id, first_seen_at, last_seen_at, linked_hosts)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $16, coalesce($17::text[], '{}'))
 				ON CONFLICT (network, post_id) DO UPDATE SET url = excluded.url, author_name = excluded.author_name, text = excluded.text,
+					linked_hosts = excluded.linked_hosts,
 					likes = coalesce(excluded.likes, social_mention.likes), replies = coalesce(excluded.replies, social_mention.replies),
 					reposts = coalesce(excluded.reposts, social_mention.reposts), score = coalesce(excluded.score, social_mention.score),
 					views = coalesce(excluded.views, social_mention.views), last_seen_at = excluded.last_seen_at`,
 				n.Network, p.ID, p.URL, storedHandle(n.Network, p.AuthorHandle), p.AuthorName, p.Text, p.PostedAt, p.PostedApprox,
-				e.Likes, e.Replies, e.Reposts, e.Score, e.Views, q.Term, callID, q.At); err != nil {
+				e.Likes, e.Replies, e.Reposts, e.Score, e.Views, q.Term, callID, q.At, p.LinkedHosts); err != nil {
 				return err
 			}
 		}
@@ -304,7 +305,7 @@ func (s *Service) call(ctx context.Context, treg engines.Treg, n spec, q search)
 }
 
 // digestIfDue emits the digest of the latest period that has ended, once,
-// when searches ran during it. Emit is idempotent on the period, so a
+// when searches found relevant mentions. Emit is idempotent, so a
 // crash before the period is marked sent re-emits nothing.
 func (s *Service) digestIfDue(ctx context.Context, st settings) error {
 	if s.alerts == nil {
@@ -322,8 +323,10 @@ func (s *Service) digestIfDue(ctx context.Context, st settings) error {
 	if err != nil {
 		return err
 	}
-	if err := s.alerts.Emit(ctx, notify.Event{Subject: p.subject(), Payload: d.payload()}); err != nil {
-		return err
+	if d.Mentions > 0 {
+		if err := s.alerts.Emit(ctx, notify.Event{Subject: p.subject(), Payload: d.payload()}); err != nil {
+			return err
+		}
 	}
 	_, err = s.db.Exec(ctx, `UPDATE instance_settings SET social_digest_sent_through = $1`, p.from())
 	return err

@@ -199,6 +199,8 @@ export function NotificationCard({ alert: a, ctx, onOpen }: { alert: Alert; ctx:
 
 /** The social digest's networks, new people, top three posts and left-out note. */
 function DigestBody({ p, onOpen }: { p: SocialDigestPayload; onOpen: () => void }) {
+  const possible = p.possible ?? 0;
+  const excluded = p.hidden - possible;
   const active = p.networks.filter((n) => n.mentions > 0);
   const top = p.networks
     .flatMap((n) => n.top.map((post) => ({ ...post, network: n.network })))
@@ -237,9 +239,10 @@ function DigestBody({ p, onOpen }: { p: SocialDigestPayload; onOpen: () => void 
           ))}
         </ul>
       )}
-      {p.hidden > 0 && (
+      {possible > 0 && <p className="text-xs text-muted">{formatCount(possible)} name-only {possible === 1 ? "match was" : "matches were"} set aside.</p>}
+      {excluded > 0 && (
         <p className="text-xs text-muted">
-          {p.hidden === 1 ? "1 post from an account you left out is not counted." : `${formatCount(p.hidden)} posts from accounts you left out are not counted.`}
+          {formatCount(excluded)} {excluded === 1 ? "post was" : "posts were"} hidden by your team or a filter.
         </p>
       )}
     </div>

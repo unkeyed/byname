@@ -21,9 +21,24 @@ type filterList struct {
 // addSocialTools registers the social mentions tools.
 func addSocialTools(srv *mcp.Server, svc app.Services) {
 	addTool(srv, core.ResultsRead, &mcp.Tool{Name: "list_social_mentions", Annotations: readOnly(),
-		Description: "Posts that mention the brand on X, Reddit, Hacker News, LinkedIn, YouTube, Threads and Bluesky, newest first, each with its author, text, engagement and link, without those by left-out accounts or hidden by a topic or subreddit filter unless include_hidden is set, with how many match and how many are hidden. GET /v1/social/mentions."},
+		Description: "List relevant social mentions with evidence, author, text, engagement and link. Preview the impact of a filter with an exact topic, subreddit or author and network. Search by text or set status to possible for name-only results or hidden for dismissed and excluded posts. GET /v1/social/mentions."},
 		func(ctx context.Context, _ core.Actor, in social.MentionQuery) (social.MentionList, error) {
 			return svc.Social.Mentions(ctx, in)
+		})
+	addTool(srv, core.ResultsRead, &mcp.Tool{Name: "preview_social_matching", Annotations: readOnly(),
+		Description: "Preview counts and examples of saved posts that would move with a proposed matching mode and topic list. Makes no changes or paid calls. POST /v1/social/matching/preview."},
+		func(ctx context.Context, _ core.Actor, in social.MatchingInput) (social.MatchingPreview, error) {
+			return svc.Social.PreviewMatching(ctx, in)
+		})
+	addTool(srv, core.ConfigWrite, &mcp.Tool{Name: "update_social_matching", Annotations: mutates(false, true),
+		Description: "Set the matching mode and topics for past and future posts, leaving the paid searches unchanged. Read get_social_settings first. PUT /v1/social/matching."},
+		func(ctx context.Context, _ core.Actor, in social.MatchingInput) (social.Matching, error) {
+			return svc.Social.PutMatching(ctx, in)
+		})
+	addTool(srv, core.ConfigWrite, &mcp.Tool{Name: "review_social_mentions", Annotations: mutates(false, true),
+		Description: "Keep or hide individual posts for the team, or restore automatic matching. Exclusions still apply. Use IDs from list_social_mentions. PUT /v1/social/mentions/review."},
+		func(ctx context.Context, _ core.Actor, in social.ReviewInput) (social.ReviewResult, error) {
+			return svc.Social.ReviewMentions(ctx, in)
 		})
 	addTool(srv, core.ResultsRead, &mcp.Tool{Name: "get_social_digest", Annotations: readOnly(),
 		Description: "One day's or week's social mentions grouped by network with the most engaged first, the authors new in it, and what the searches cost, without left-out accounts or filtered-out posts; the latest period that has ended unless day names one. GET /v1/social/digest."},
@@ -31,7 +46,7 @@ func addSocialTools(srv *mcp.Server, svc app.Services) {
 			return svc.Social.Digest(ctx, in)
 		})
 	addTool(srv, core.ResultsRead, &mcp.Tool{Name: "get_social_settings", Annotations: readOnly(),
-		Description: "Whether social searches are on (they start off), the search terms, each network with whether it is on, its route (Treg or direct) and its latest call, how often searches run and when the digest goes out. GET /v1/social/settings."},
+		Description: "Read the brand signals, matching mode, suggested and added topics, search terms, network status, search schedule and digest cadence. GET /v1/social/settings."},
 		func(ctx context.Context, _ core.Actor, _ noInput) (social.Settings, error) {
 			return svc.Social.Settings(ctx)
 		})

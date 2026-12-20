@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { SocialSettings } from "../api";
 import { LeftOutEditor } from "../pages/social/LeftOut";
+import { MatchingButton, matchingSummary } from "../pages/social/Matching";
 import { useSaveSocial } from "../pages/social/model";
 import { useCosts, useSettings, useSocialSettings } from "../queries";
 import { Button, Card, ErrorNote, Pending, SteadyLabel } from "../ui";
@@ -65,7 +66,16 @@ function Body({
         </label>
       </Card>
 
-      {on && <LeaveOut brand={brand} />}
+      {on && <>
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="min-w-0 flex-1 basis-64">
+            <h3 className="text-sm font-semibold">What counts as a mention</h3>
+            <p className="mt-1 text-xs text-muted [overflow-wrap:anywhere]">{matchingSummary(s.matching)}</p>
+          </div>
+          <MatchingButton matching={s.matching} />
+        </div>
+        <LeaveOut brand={brand} />
+      </>}
 
       {footer(
         <Button variant="primary" onClick={() =>

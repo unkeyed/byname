@@ -158,6 +158,9 @@ var routes = []route{
 
 	// Social mentions (internal/social).
 	{"GET /v1/social/mentions", needs(core.ResultsRead), (*server).listMentions},
+	{"PUT /v1/social/mentions/review", needs(core.ConfigWrite), (*server).reviewMentions},
+	{"POST /v1/social/matching/preview", needs(core.ResultsRead), (*server).previewSocialMatching},
+	{"PUT /v1/social/matching", needs(core.ConfigWrite), (*server).putSocialMatching},
 	{"GET /v1/social/digest", needs(core.ResultsRead), (*server).socialDigest},
 	{"GET /v1/social/settings", needs(core.ResultsRead), (*server).socialSettings},
 	{"PUT /v1/social/settings", needs(core.ConfigWrite), (*server).putSocialSettings},

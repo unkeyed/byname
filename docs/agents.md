@@ -14,7 +14,7 @@ Every API key and every MCP connection carries one or more of three scopes. Each
 |---|---|
 | `results:read` | Read checks, answers, raw responses, questions, brands, search engine data (Google and Bing), goals, site changes, comparison pages, the repo connection, social mentions and digests, the left-out list and filters, the MCP server grade, notifications and settings. Never a secret. |
 | `runs:write` | Queue a check, pause and resume scheduled checks, read past answers for other brands, and grade the MCP server. |
-| `config:write` | Edit the brand, competitors, questions and question sets, AI apps and models, the schedule and limits, goals, branded search terms, site changes logged by hand, comparison pages, path rules, when change results fall and what counts as a move, the social search settings, the people left out of social mentions, which brands answers name are tracked or hidden, the settings for finding other brands and their logos, and the MCP server URL. |
+| `config:write` | Edit the brand, competitors, questions and question sets, AI apps and models, the schedule and limits, goals, branded search terms, site changes logged by hand, comparison pages, path rules, when change results fall and what counts as a move, social searches, matching, individual post decisions, account and topic filters, which brands answers name are tracked or hidden, the settings for finding other brands and their logos, and the MCP server URL. |
 
 A key or connection never carries a scope its creator's role lacks. An Admin or Editor can grant all three. A Viewer can grant only `results:read`. If the creator's role later loses a scope, so do their keys and connections. [Sign-in](sign-in.md#roles-and-what-they-allow) describes the roles.
 
@@ -169,7 +169,7 @@ curl https://byname.example.com/e/kyring/v1/runs -H "Authorization: Bearer $BYNA
 
 ## MCP tools
 
-Byname's MCP server has 97 tools. Every REST route an API key can call has one with the same scope, except `DELETE /v1/keys/current`, since MCP clients sign in with OAuth instead of a key, and `GET /v1/brands/{id}/logo`, an image for the browser. A test keeps the two in step. Read tools are marked read-only, and `delete_brand`, `delete_goal`, `delete_change`, `delete_control_page`, `remove_left_out_account`, `remove_social_filter` and `unmark_question_page` are marked destructive, so a client can ask before it runs them.
+Byname's MCP server has 100 tools. Every REST route an API key can call has one with the same scope, except `DELETE /v1/keys/current`, since MCP clients sign in with OAuth instead of a key, and `GET /v1/brands/{id}/logo`, an image for the browser. A test keeps the two in step. Read tools are marked read-only, and `delete_brand`, `delete_goal`, `delete_change`, `delete_control_page`, `remove_left_out_account`, `remove_social_filter` and `unmark_question_page` are marked destructive, so a client can ask before it runs them.
 
 | Tool | Scope | REST | What it does |
 |---|---|---|---|
@@ -185,9 +185,12 @@ Byname's MCP server has 97 tools. Every REST route an API key can call has one w
 | `upsert_control_page` | `config:write` | `POST /v1/control-pages` | Add a comparison page, or change the hold date and note of the one with the same URL. |
 | `delete_control_page` | `config:write` | `DELETE /v1/control-pages/{id}` | Remove a comparison page. |
 | `update_path_rules` | `config:write` | `PUT /v1/repo/rules` | Replace the rules that map a pull request's changed files to page URLs. |
-| `list_social_mentions` | `results:read` | `GET /v1/social/mentions` | Posts that mention the brand on X, Reddit, Hacker News, LinkedIn, YouTube, Threads and Bluesky, newest first, each with its author, text, engagement and link, without those by left-out accounts or hidden by a topic or subreddit filter unless include_hidden is set, with how many match and how many are hidden. |
-| `get_social_digest` | `results:read` | `GET /v1/social/digest` | One day's or week's social mentions grouped by network with the most engaged first, the authors new in it, and what the searches cost, without left-out accounts or filtered-out posts; the latest period that has ended unless day names one. |
-| `get_social_settings` | `results:read` | `GET /v1/social/settings` | Whether social searches are on (they start off), the social search terms, each network with whether it is on, its route (Treg or direct) and its latest call, how often searches run and when the digest goes out. |
+| `list_social_mentions` | `results:read` | `GET /v1/social/mentions` | List relevant posts with their evidence. Set `status` to `possible` for name-only matches or `hidden` for exclusions and dismissals. Search posts and authors with `search`. Counts cover the selection before pagination. |
+| `preview_social_matching` | `results:read` | `POST /v1/social/matching/preview` | Preview counts and examples of posts that would move after changing the mode or topics. Makes no changes or paid calls. |
+| `update_social_matching` | `config:write` | `PUT /v1/social/matching` | Replace the matching mode and topics for existing and future posts. Read `get_social_settings` first. Search terms and costs stay the same. |
+| `review_social_mentions` | `config:write` | `PUT /v1/social/mentions/review` | Set `keep`, `hide` or `auto` on up to 100 posts by their Byname IDs. Account and content filters still apply. |
+| `get_social_digest` | `results:read` | `GET /v1/social/digest` | Relevant mentions, top posts by network, first-time authors and spend for the latest finished day or week. Use `day` to select another period. |
+| `get_social_settings` | `results:read` | `GET /v1/social/settings` | The matching mode, direct matches, suggested and added topics, search terms, each network with whether it is on, its route (Treg or direct) and its latest call, how often searches run and when the digest goes out. |
 | `list_left_out_accounts` | `results:read` | `GET /v1/social/left-out` | The accounts whose mentions are hidden, such as teammates and the company's own accounts, each with its label and how many stored mentions it hides. |
 | `update_social_settings` | `config:write` | `PUT /v1/social/settings` | Turn social searches on or off, replace the social search terms, the fetch period and the digest schedule, and turn networks on or off (read them with get_social_settings first). |
 | `leave_out_account` | `config:write` | `POST /v1/social/left-out` | Leave an account out of social mentions, or relabel one already left out; its past mentions are hidden too. |

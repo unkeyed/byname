@@ -1682,6 +1682,25 @@ export interface SocialCall {
   cost_missing: boolean;
 }
 
+export type SocialStatus = "relevant" | "possible" | "hidden";
+export type SocialDecision = "auto" | "keep" | "hide";
+export interface SocialReview {
+  id: number;
+  decision: SocialDecision;
+}
+
+export interface SocialMatchingInput {
+  mode: "focused" | "custom" | "all";
+  topics: string[];
+}
+
+export interface SocialMatching extends SocialMatchingInput {
+  suggested: string[];
+  domains: string[];
+  handles: string[];
+  phrases: string[];
+}
+
 export interface SocialMention {
   id: number;
   network: SocialNetwork;
@@ -1698,6 +1717,9 @@ export interface SocialMention {
   first_seen_at: Timestamp;
   /** The subreddit a Reddit post is in, lowercase, without r/; empty elsewhere. */
   subreddit: string;
+  status: SocialStatus;
+  decision: SocialDecision;
+  reason: string;
   hidden: boolean;
   /** The left-out label hiding its author, empty when the author is not left out. */
   left_out_as: string;
@@ -1706,15 +1728,29 @@ export interface SocialMention {
   call: SocialCall | null;
 }
 
-export interface SocialMentionList {
-  mentions: SocialMention[];
-  /** Shown mentions that match, which can be more than returned. */
+export interface SocialCounts {
   total: number;
-  /** Matching mentions by left-out accounts or hidden by a filter. */
+  possible: number;
+  /** All posts outside the feed, including possible matches. */
   hidden: number;
 }
 
+export interface SocialMatchingPreview extends SocialCounts {
+  added: number;
+  removed: number;
+  examples: Array<Pick<SocialMention, "id" | "network" | "text" | "reason"> & { status: "relevant" | "possible" }>;
+}
+
+export interface SocialMentionList extends SocialCounts {
+  mentions: SocialMention[];
+}
+
 export interface SocialMentionQuery {
+  status?: SocialStatus;
+  search?: string;
+  topic?: string;
+  subreddit?: string;
+  author?: string;
   offset?: number;
   sort?: "newest" | "engagement";
   network?: SocialNetwork;
@@ -1731,6 +1767,7 @@ export interface SocialDigest {
   ends_at: Timestamp;
   finished: boolean;
   mentions: number;
+  possible: number;
   hidden: number;
   networks: { network: SocialNetwork; title: string; mentions: number; top: SocialMention[] }[];
   new_authors: { network: SocialNetwork; handle: string; name: string; profile: string; mentions: number }[];
@@ -1754,6 +1791,8 @@ export interface SocialNetworkStatus {
 }
 
 export interface SocialSettings {
+  matching: SocialMatching;
+  has_posts: boolean;
   /** Off until someone turns it on; nothing runs before onboarding is finished either way. */
   enabled: boolean;
   terms: string[];
@@ -1932,7 +1971,8 @@ export interface SocialDigestPayload {
   from: Day;
   to: Day;
   mentions: number;
-  /** Posts by left-out accounts, not counted in mentions. */
+  /** Name-only matches. Omitted on older alerts and when zero. */
+  possible?: number;
   hidden: number;
   networks: { network: SocialNetwork; title: string; mentions: number; top: SocialDigestPost[] }[];
   /** At most ten of the new_authors_count accounts whose first mention fell in the period. */
@@ -2417,8 +2457,15 @@ export const api = {
   },
 
   social: {
-    mentions: (q: SocialMentionQuery = {}) =>
-      request<SocialMentionList>("GET", `/v1/social/mentions${qs({ network: q.network, since: q.since, include_hidden: q.include_hidden ? "true" : undefined, limit: q.limit, offset: q.offset, sort: q.sort })}`),
+    mentions: (q: SocialMentionQuery = {}, signal?: AbortSignal) =>
+      request<SocialMentionList>("GET", `/v1/social/mentions${qs({
+        network: q.network, since: q.since, status: q.status, search: q.search,
+        topic: q.topic, subreddit: q.subreddit, author: q.author,
+        include_hidden: q.include_hidden ? "true" : undefined, limit: q.limit, offset: q.offset, sort: q.sort,
+      })}`, { signal }),
+    review: (reviews: SocialReview[]) => request<{ reviewed: number }>("PUT", "/v1/social/mentions/review", { body: { reviews } }),
+    previewMatching: (body: SocialMatchingInput, signal?: AbortSignal) => request<SocialMatchingPreview>("POST", "/v1/social/matching/preview", { body, signal }),
+    putMatching: (body: SocialMatchingInput) => request<SocialMatching>("PUT", "/v1/social/matching", { body }),
     /** Without a day, the latest period that has ended. */
     digest: (day?: Day) => request<SocialDigest>("GET", `/v1/social/digest${qs({ day })}`),
     settings: () => request<SocialSettings>("GET", "/v1/social/settings"),

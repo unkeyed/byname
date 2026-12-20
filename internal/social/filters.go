@@ -52,19 +52,24 @@ type FilterInput struct {
 	Value string     `json:"value" jsonschema:"a topic: a word or phrase, matched as a whole word in any case; a subreddit: its name, r/name or a link to it"`
 }
 
-// filterReason is the SQL, over a mention m, for why a filter hides it:
-// the first topic or subreddit left out that it matches, or that it falls
-// outside the only filters of a kind. It is empty when no filter hides it.
+// Read the filters once per query. Looking up each rule separately for
+// every candidate makes even an empty filter list expensive on long feeds.
+// Keep topic labels and patterns in the same order for a stable reason.
+const filterSet = `SELECT
+	array_agg(value ORDER BY id) FILTER (WHERE kind = 'topic' AND mode = 'leave_out') AS excluded_labels,
+	array_agg(pattern ORDER BY id) FILTER (WHERE kind = 'topic' AND mode = 'leave_out') AS excluded_topics,
+	array_agg(pattern) FILTER (WHERE kind = 'topic' AND mode = 'only') AS required_topics,
+	array_agg(value) FILTER (WHERE kind = 'subreddit' AND mode = 'leave_out') AS excluded_subs,
+	array_agg(value) FILTER (WHERE kind = 'subreddit' AND mode = 'only') AS required_subs
+	FROM social_filter`
+
 const filterReason = `coalesce(
-	(SELECT 'topic ' || f.value FROM social_filter f WHERE f.kind = 'topic' AND f.mode = 'leave_out' AND m.text ~* f.pattern ORDER BY f.id LIMIT 1),
-	(SELECT 'r/' || f.value FROM social_filter f WHERE f.kind = 'subreddit' AND f.mode = 'leave_out' AND f.value = m.subreddit),
-	CASE WHEN m.network = 'reddit'
-		AND EXISTS (SELECT 1 FROM social_filter f WHERE f.kind = 'subreddit' AND f.mode = 'only')
-		AND NOT EXISTS (SELECT 1 FROM social_filter f WHERE f.kind = 'subreddit' AND f.mode = 'only' AND f.value = m.subreddit)
-		THEN 'not in your subreddits' END,
-	CASE WHEN EXISTS (SELECT 1 FROM social_filter f WHERE f.kind = 'topic' AND f.mode = 'only')
-		AND NOT EXISTS (SELECT 1 FROM social_filter f WHERE f.kind = 'topic' AND f.mode = 'only' AND m.text ~* f.pattern)
-		THEN 'none of your topics' END,
+	CASE WHEN f.excluded_topics IS NOT NULL THEN
+		(SELECT 'topic ' || t.label FROM unnest(f.excluded_labels, f.excluded_topics) t(label, pattern)
+			WHERE m.text ~* t.pattern LIMIT 1) END,
+	CASE WHEN m.subreddit = ANY(f.excluded_subs) THEN 'r/' || m.subreddit END,
+	CASE WHEN m.network = 'reddit' AND m.subreddit <> ALL(f.required_subs) THEN 'not in your subreddits' END,
+	CASE WHEN m.text !~* ALL(f.required_topics) THEN 'none of your topics' END,
 	'')`
 
 // filterMatches is the SQL, over a filter f, counting the stored mentions

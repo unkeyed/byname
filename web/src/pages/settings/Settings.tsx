@@ -56,7 +56,7 @@ const sections: Group<Page & { element: ReactNode }>[] = [
     pages: [
       { path: "search-engines", icon: "globe", description: "Connect Google Search Console and Bing Webmaster Tools.", label: "Search engines", element: <SearchEngines />, admin: true },
       { path: "site-changes", icon: "layers", description: "Choose which website pages to watch for changes.", label: "Site changes", element: <SiteChanges />, admin: true },
-      { path: "social", icon: "note", description: "Configure where and how Byname finds social conversations.", label: "Social", element: <SocialSettings /> },
+      { path: "social", icon: "note", description: "Tune matching, industry topics, exclusions, social searches and digests.", label: "Social", element: <SocialSettings /> },
       { path: "notifications", icon: "bell", description: "Choose where updates and alerts are delivered.", label: "Notification delivery", element: <NotificationSettings />, admin: true },
     ],
   },

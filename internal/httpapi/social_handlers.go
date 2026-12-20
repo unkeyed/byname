@@ -10,7 +10,6 @@ import (
 // Social mentions: results:read reads mentions, digests, the settings, the
 // left-out list and the filters; config:write edits them.
 
-// listMentions query ?network=&since=&include_hidden=true&limit=N&offset=N&sort=engagement.
 func (s *server) listMentions(w http.ResponseWriter, r *http.Request, _ core.Actor) error {
 	limit, err := queryInt(r, "limit")
 	if err != nil {
@@ -22,8 +21,37 @@ func (s *server) listMentions(w http.ResponseWriter, r *http.Request, _ core.Act
 	}
 	q := r.URL.Query()
 	v, err := s.svc.Social.Mentions(r.Context(), social.MentionQuery{
-		Network: social.Network(q.Get("network")), Since: q.Get("since"), IncludeHidden: q.Get("include_hidden") == "true", Limit: limit, Offset: offset, Sort: q.Get("sort"),
+		Network: social.Network(q.Get("network")), Since: q.Get("since"), Status: q.Get("status"), Search: q.Get("search"),
+		Topic: q.Get("topic"), Subreddit: q.Get("subreddit"), Author: q.Get("author"),
+		IncludeHidden: q.Get("include_hidden") == "true", Limit: limit, Offset: offset, Sort: q.Get("sort"),
 	})
+	return respond(w, http.StatusOK, v, err)
+}
+
+func (s *server) reviewMentions(w http.ResponseWriter, r *http.Request, _ core.Actor) error {
+	var b social.ReviewInput
+	if err := readJSON(r, &b); err != nil {
+		return err
+	}
+	v, err := s.svc.Social.ReviewMentions(r.Context(), b)
+	return respond(w, http.StatusOK, v, err)
+}
+
+func (s *server) previewSocialMatching(w http.ResponseWriter, r *http.Request, _ core.Actor) error {
+	var b social.MatchingInput
+	if err := readJSON(r, &b); err != nil {
+		return err
+	}
+	v, err := s.svc.Social.PreviewMatching(r.Context(), b)
+	return respond(w, http.StatusOK, v, err)
+}
+
+func (s *server) putSocialMatching(w http.ResponseWriter, r *http.Request, _ core.Actor) error {
+	var b social.MatchingInput
+	if err := readJSON(r, &b); err != nil {
+		return err
+	}
+	v, err := s.svc.Social.PutMatching(r.Context(), b)
 	return respond(w, http.StatusOK, v, err)
 }
 

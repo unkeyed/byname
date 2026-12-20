@@ -2,9 +2,8 @@
 // X, Reddit, Hacker News, LinkedIn, YouTube, Threads and Bluesky, found
 // through one search per network (the registry in networks.go: a pinned
 // Treg tool, or Bluesky's own public API), stored once per
-// post, and read back without the accounts people chose to leave out,
-// such as their own team, or the topics and subreddits they filtered out
-// (filters.go). The digest groups a period's mentions by
+// post, and evaluated against the brand's identity, product context,
+// exclusions and review decisions. The digest groups a period's relevant mentions by
 // network for the social_digest event. The scheduler calls Tick each
 // minute; it fetches when due and emits the digest when a period ends.
 package social
@@ -13,7 +12,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/unkeyed/byname/internal/db"
 	"net/http"
 	"slices"
 	"strings"
@@ -22,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/unkeyed/byname/internal/core"
+	"github.com/unkeyed/byname/internal/db"
 	"github.com/unkeyed/byname/internal/engines"
 	"github.com/unkeyed/byname/internal/notify"
 )
@@ -124,6 +123,8 @@ type NetworkStatus struct {
 // Settings is what is searched, where, how often, and when the digest
 // goes out.
 type Settings struct {
+	Matching        Matching        `json:"matching"`
+	HasPosts        bool            `json:"has_posts" jsonschema:"stored posts are available even if searching is paused"`
 	Enabled         bool            `json:"enabled" jsonschema:"whether social searches run; off until someone turns them on, and nothing runs before onboarding is finished either way"`
 	Terms           []string        `json:"terms" jsonschema:"what each search looks for"`
 	DefaultTerms    []string        `json:"default_terms" jsonschema:"the brand's name and primary domain, searched when no terms are set"`
@@ -146,6 +147,7 @@ type settings struct {
 	enabled      bool
 	terms        []string
 	defaults     []string
+	brandSignals []string // Identity evidence to accept on searches for the brand name.
 	custom       bool
 	every        int
 	cadence      Cadence
@@ -154,6 +156,7 @@ type settings struct {
 	sentThrough  *string
 	monthCap     *float64
 	networkOn    map[Network]bool
+	hasPosts     bool
 	lastFetchAt  *time.Time
 	lastStartsAt *time.Time
 }
@@ -165,9 +168,10 @@ func (s *Service) settings(ctx context.Context) (settings, error) {
 	var onboarded bool
 	err := s.db.QueryRow(ctx, `SELECT social_enabled, onboarded_at IS NOT NULL, social_terms, social_fetch_every_hours, social_digest_cadence, social_digest_weekday, time_zone,
 			to_char(social_digest_sent_through, 'YYYY-MM-DD'), spend_cap_month_usd::float8,
+			EXISTS (SELECT 1 FROM social_mention),
 			(SELECT max(started_at) FROM job_run WHERE job = 'social_fetch'),
 			(SELECT max(finished_at) FROM job_run WHERE job = 'social_fetch' AND status = 'completed')
-		FROM instance_settings`).Scan(&st.enabled, &onboarded, &stored, &st.every, &st.cadence, &st.weekday, &zone, &st.sentThrough, &st.monthCap, &st.lastStartsAt, &st.lastFetchAt)
+		FROM instance_settings`).Scan(&st.enabled, &onboarded, &stored, &st.every, &st.cadence, &st.weekday, &zone, &st.sentThrough, &st.monthCap, &st.hasPosts, &st.lastStartsAt, &st.lastFetchAt)
 	if err != nil {
 		return st, err
 	}
@@ -176,11 +180,14 @@ func (s *Service) settings(ctx context.Context) (settings, error) {
 		st.loc = time.UTC
 	}
 	var name string
-	var domains []string
-	err = s.db.QueryRow(ctx, `SELECT name, domains FROM brand WHERE kind = 'self'`).Scan(&name, &domains)
+	var domains, aliases []string
+	err = s.db.QueryRow(ctx, `SELECT name, domains, aliases FROM brand WHERE kind = 'self'`).Scan(&name, &domains, &aliases)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return st, err
 	}
+	identity := Matching{Domains: domains}
+	identity.addNames(aliases)
+	st.brandSignals = slices.Concat(identity.Domains, identity.Handles, identity.Phrases)
 	st.defaults = []string{}
 	if name != "" {
 		st.defaults = append(st.defaults, name)
@@ -230,8 +237,11 @@ func (s *Service) Settings(ctx context.Context) (Settings, error) {
 	if err != nil {
 		return Settings{}, err
 	}
-	out := Settings{Enabled: st.enabled, Terms: st.terms, DefaultTerms: st.defaults, CustomTerms: st.custom, FetchEveryHours: st.every, DigestCadence: st.cadence,
+	out := Settings{Enabled: st.enabled, HasPosts: st.hasPosts, Terms: st.terms, DefaultTerms: st.defaults, CustomTerms: st.custom, FetchEveryHours: st.every, DigestCadence: st.cadence,
 		DigestWeekday: st.weekday, TimeZone: st.loc.String(), TokenSet: token, LastFetchAt: st.lastFetchAt, Networks: []NetworkStatus{}}
+	if out.Matching, err = s.matching(ctx); err != nil {
+		return Settings{}, err
+	}
 	rows, err := s.db.Query(ctx, `SELECT DISTINCT ON (network) network, called_at, coalesce(error, ''), status = 'unavailable'
 		FROM social_call ORDER BY network, called_at DESC, id DESC`)
 	if err != nil {

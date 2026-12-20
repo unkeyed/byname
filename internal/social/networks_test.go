@@ -42,7 +42,7 @@ func TestParsersReadTheirFixtures(t *testing.T) {
 			Text: "Simple .NET 11 preview 6 runtime async benchmark", PostedAt: time.Date(2026, 7, 18, 7, 2, 18, 0, time.UTC),
 			Engagement: Engagement{Score: ptr(126), Replies: ptr(47)}}},
 		{HackerNews, "crawl4ai.hackernews.search.stories.json", 2, "", Post{ID: "26406989", URL: "https://news.ycombinator.com/item?id=26406989", AuthorHandle: "tazjin",
-			Text: "Why asynchronous Rust doesn't work", PostedAt: time.Date(2021, 3, 10, 2, 16, 55, 0, time.UTC),
+			Text: "Why asynchronous Rust doesn't work", LinkedHosts: []string{"theta.eu.org"}, PostedAt: time.Date(2021, 3, 10, 2, 16, 55, 0, time.UTC),
 			Engagement: Engagement{Score: ptr(603), Replies: ptr(482)}}},
 		{LinkedIn, "anyapi.linkedin.search.posts.json", 2, "", Post{ID: "7505637791545020416", URL: "https://www.linkedin.com/posts/jakevalles_my-best-placements-this-year-didnt-start-activity-7505637791545020416-0J5g",
 			AuthorHandle: "jakevalles", AuthorName: "Jake Valles", PostedAt: time.Unix(1789483497, 0).UTC(), Engagement: Engagement{Likes: ptr(13), Replies: ptr(2)}}},
@@ -166,5 +166,23 @@ func TestRequests(t *testing.T) {
 	}
 	if q := threadsRequest(search{Term: "Northwind Cloud", Cursor: "e1"}).Query; !reflect.DeepEqual(q, url.Values{"query": {"Northwind Cloud"}, "end_cursor": {"e1"}}) {
 		t.Fatalf("threads query = %v", q)
+	}
+}
+
+func TestBlueskyMatchesExpandedLinksWithoutTreatingThePermalinkAsTheDestination(t *testing.T) {
+	page, err := parseBluesky([]byte(`{"posts":[{"uri":"at://did:plc:abc/app.bsky.feed.post/p",
+		"author":{"handle":"sam.bsky.social"},
+		"record":{"text":"New docs are live","createdAt":"2026-11-17T12:00:00Z",
+			"facets":[{"features":[{"uri":"https://DOCS.unkey.com/path?q=1"},{"uri":"https://docs.unkey.com/a"},
+				{"uri":"mailto:docs@unkey.dev"},{"uri":"https://unkey.dev@fake.net/a"},{"uri":"not a url"}]}],
+			"embed":{"external":{"uri":"https://unkey.dev:443/docs"}}}}]}`), callAt)
+	if err != nil || len(page.Posts) != 1 {
+		t.Fatalf("page: %+v, %v", page, err)
+	}
+	post := page.Posts[0]
+	if !reflect.DeepEqual(post.LinkedHosts, []string{"docs.unkey.com", "fake.net", "unkey.dev"}) ||
+		!namesTerm(post, "Unkey") || !namesTerm(post, "unkey.com") || namesTerm(post, "path") ||
+		post.URL != "https://bsky.app/profile/sam.bsky.social/post/p" {
+		t.Fatalf("expanded links: %+v", post)
 	}
 }

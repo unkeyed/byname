@@ -103,10 +103,10 @@ tags:
     description: >-
       Social mentions. Posts that name you on X, Reddit, Hacker News,
       LinkedIn, YouTube, Threads and Bluesky, found through Treg (Bluesky
-      through its own public API), with the accounts you left out hidden at
-      read time, and the topics and subreddits you filter by. results:read
-      reads mentions, digests, settings, the left-out list and the filters;
-      config:write changes them.
+      through its own public API). Results are evaluated using the brand's
+      identity, industry topics, team decisions and exclusions. results:read
+      reads results and previews matching. config:write changes the settings
+      and reviews individual posts.
   - name: other-brands
     description: >-
       The brands AI answers name that you don't track, found by a small model
@@ -2632,7 +2632,7 @@ paths:
     get:
       tags: [social]
       operationId: listMentions
-      summary: Stored posts that mention you, newest first, without those by left-out accounts or hidden by a filter unless asked.
+      summary: Search stored social posts by relevance, newest first. Defaults to relevant posts.
       security:
         - apiKey: [results:read]
         - session: [results:read]
@@ -2646,9 +2646,38 @@ paths:
           description: Only posts from then on, a day such as 2026-11-01 (midnight in the instance's time zone) or a time.
           schema:
             type: string
+        - name: status
+          in: query
+          description: Relevant posts, possible name-only matches or posts explicitly hidden. Takes precedence over include_hidden.
+          schema:
+            type: string
+            enum: [relevant, possible, hidden]
+        - name: search
+          in: query
+          description: Literal text in a post, author name, handle or subreddit, ignoring case.
+          schema:
+            type: string
+            maxLength: 200
+        - name: topic
+          in: query
+          description: Only posts containing this whole word or phrase, as a topic filter would match it.
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 100
+        - name: subreddit
+          in: query
+          description: Only posts from this exact subreddit. Accepts the name, r/name or a subreddit link.
+          schema:
+            type: string
+        - name: author
+          in: query
+          description: Only posts from this exact account. Give the handle or profile link and set network.
+          schema:
+            type: string
         - name: include_hidden
           in: query
-          description: Also return mentions by left-out accounts or hidden by a filter, marked hidden.
+          description: Return all three statuses when status is omitted.
           schema:
             type: boolean
         - name: limit
@@ -2685,12 +2714,101 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "503":
           $ref: "#/components/responses/Unavailable"
+  /v1/social/mentions/review:
+    put:
+      tags: [social]
+      operationId: reviewSocialMentions
+      summary: Save decisions for one to 100 individual posts across the team. Exclusion rules still take precedence.
+      security:
+        - apiKey: [config:write]
+        - session: [config:write]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SocialReviewInput"
+      responses:
+        "200":
+          description: All decisions were saved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SocialReviewResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /v1/social/matching/preview:
+    post:
+      tags: [social]
+      operationId: previewSocialMatching
+      summary: Preview counts and examples of posts that would move with the draft. Nothing is saved or billed.
+      security:
+        - apiKey: [results:read]
+        - session: [results:read]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SocialMatchingInput"
+      responses:
+        "200":
+          description: Counts across all stored posts and examples of changes in either direction.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SocialMatchingPreview"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /v1/social/matching:
+    put:
+      tags: [social]
+      operationId: putSocialMatching
+      summary: Replace the relevance criteria for past and future posts. This leaves the search schedule and terms unchanged.
+      security:
+        - apiKey: [config:write]
+        - session: [config:write]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SocialMatchingInput"
+      responses:
+        "200":
+          description: The updated matching settings.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SocialMatching"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/Unavailable"
   /v1/social/digest:
     get:
       tags: [social]
       operationId: getSocialDigest
       summary: One day's or week's mentions grouped by network, the most engaged first, with new authors and spend.
-      description: Counts mentions first seen in the period, without the accounts left out now. Periods follow the instance's time zone and the digest cadence in the social settings.
+      description: Counts relevant posts first seen in the period using current rules and decisions. Periods follow the instance's time zone and the digest cadence in the social settings.
       security:
         - apiKey: [results:read]
         - session: [results:read]
@@ -5329,7 +5447,7 @@ components:
           format: date-time
     SocialDigestPayload:
       type: object
-      description: social_digest. One finished period's posts that name you, without the accounts left out when it was sent.
+      description: social_digest. One finished period's relevant posts when the digest was sent.
       required: [cadence, from, to, mentions, hidden, networks, new_authors, new_authors_count, spend_usd, spend_missing_calls]
       properties:
         cadence:
@@ -5345,7 +5463,10 @@ components:
           type: integer
         hidden:
           type: integer
-          description: Posts by left-out accounts or hidden by a filter, not counted in mentions.
+          description: Posts outside the feed, including possible matches.
+        possible:
+          type: integer
+          description: Name-only matches within hidden. Omitted when zero and in older digests.
         networks:
           type: array
           items:
@@ -9251,9 +9372,129 @@ components:
           description: The whole call's cost, shared by every post it found. Null when Treg reported no cost; 0 for a direct call, which is free.
         cost_missing:
           type: boolean
+    SocialMatchingInput:
+      type: object
+      required: [mode, topics]
+      additionalProperties: false
+      properties:
+        mode:
+          type: string
+          enum: [focused, custom, all]
+          description: Focused uses product phrases and suggested and added topics. Custom uses only added topics. Both accept direct matches. All accepts name-only matches too. Account and filter rules always apply.
+        topics:
+          type: array
+          maxItems: 40
+          description: Product or industry words and phrases to look for alongside the search term. These never add searches.
+          items:
+            type: string
+            minLength: 2
+            maxLength: 80
+    SocialMatching:
+      type: object
+      required: [mode, topics, suggested, domains, handles, phrases]
+      properties:
+        mode:
+          type: string
+          enum: [focused, custom, all]
+          description: Focused uses product phrases and suggested and added topics. Custom uses only added topics. Both accept direct matches. All accepts name-only matches too. Account and filter rules always apply.
+        topics:
+          type: array
+          maxItems: 40
+          description: Product or industry words and phrases to look for alongside the search term. These never add searches.
+          items:
+            type: string
+            minLength: 2
+            maxLength: 80
+        suggested:
+          type: array
+          description: Suggested topics from the current questions and tracked brands.
+          items:
+            type: string
+        domains:
+          type: array
+          items:
+            type: string
+        handles:
+          type: array
+          items:
+            type: string
+        phrases:
+          type: array
+          description: Multiword names, aliases and search terms.
+          items:
+            type: string
+    SocialReviewInput:
+      type: object
+      required: [reviews]
+      additionalProperties: false
+      properties:
+        reviews:
+          type: array
+          minItems: 1
+          maxItems: 100
+          description: Each post may appear once. If any post is missing nothing changes.
+          items:
+            type: object
+            required: [id, decision]
+            additionalProperties: false
+            properties:
+              id:
+                type: integer
+                minimum: 1
+                description: ID from listMentions, distinct from the network post_id.
+              decision:
+                type: string
+                enum: [auto, keep, hide]
+    SocialReviewResult:
+      type: object
+      required: [reviewed]
+      properties:
+        reviewed:
+          type: integer
+    SocialMatchingPreview:
+      type: object
+      required: [total, possible, hidden, added, removed, examples]
+      properties:
+        total:
+          type: integer
+          description: Relevant posts.
+        possible:
+          type: integer
+          description: Name-only matches, included in hidden.
+        hidden:
+          type: integer
+          description: All posts outside the feed. Subtract possible for the excluded and dismissed count.
+        added:
+          type: integer
+          description: Name-only posts that would become relevant.
+        removed:
+          type: integer
+          description: Relevant posts that would become name-only matches.
+        examples:
+          type: array
+          maxItems: 4
+          description: Up to two recent examples in each direction.
+          items:
+            type: object
+            required: [id, network, text, status, reason]
+            properties:
+              id:
+                type: integer
+              network:
+                $ref: "#/components/schemas/SocialNetwork"
+              text:
+                type: string
+                description: An excerpt of up to 180 characters.
+              status:
+                type: string
+                enum: [relevant, possible]
+                description: Where the post would move.
+              reason:
+                type: string
+                description: Evidence gained or lost.
     SocialMention:
       type: object
-      required: [id, network, post_id, url, author_handle, author_name, text, posted_at, posted_approx, engagement, term, first_seen_at, subreddit, hidden, left_out_as, filtered_by, call]
+      required: [id, network, post_id, url, author_handle, author_name, text, posted_at, posted_approx, engagement, term, first_seen_at, subreddit, status, reason, decision, hidden, left_out_as, filtered_by, call]
       properties:
         id:
           type: integer
@@ -9286,9 +9527,18 @@ components:
         subreddit:
           type: string
           description: The subreddit a Reddit post is in, lowercase, without r/. Empty on other networks.
+        status:
+          type: string
+          enum: [relevant, possible, hidden]
+        reason:
+          type: string
+          description: Evidence for a match or why it is outside the feed.
+        decision:
+          type: string
+          enum: [auto, keep, hide]
         hidden:
           type: boolean
-          description: Its author is on the left-out list, or a topic or subreddit filter hides it.
+          description: True for both possible and hidden posts.
         left_out_as:
           type: string
           description: The label that hides its author, empty when the author is not left out.
@@ -9301,7 +9551,8 @@ components:
             - type: "null"
     SocialMentionList:
       type: object
-      required: [mentions, total, hidden]
+      required: [mentions, total, possible, hidden]
+      description: Counts reflect network, date and search before status or pagination.
       properties:
         mentions:
           type: array
@@ -9309,13 +9560,16 @@ components:
             $ref: "#/components/schemas/SocialMention"
         total:
           type: integer
-          description: Mentions that match and are shown, which can be more than returned.
+          description: Relevant posts.
+        possible:
+          type: integer
+          description: Name-only matches, included in hidden.
         hidden:
           type: integer
-          description: Mentions that match but are by left-out accounts or hidden by a filter.
+          description: All posts outside the feed. Subtract possible for the excluded and dismissed count.
     SocialDigest:
       type: object
-      required: [cadence, from, to, starts_at, ends_at, finished, mentions, hidden, networks, new_authors, calls, spend_usd, spend_missing_calls]
+      required: [cadence, from, to, starts_at, ends_at, finished, mentions, possible, hidden, networks, new_authors, calls, spend_usd, spend_missing_calls]
       properties:
         cadence:
           type: string
@@ -9336,8 +9590,12 @@ components:
           type: boolean
         mentions:
           type: integer
+        possible:
+          type: integer
+          description: Name-only matches, included in hidden.
         hidden:
           type: integer
+          description: All posts outside the feed, including possible matches.
         networks:
           type: array
           description: Each network with a mention, most mentions first.
@@ -9382,8 +9640,13 @@ components:
           description: Treg calls that reported no cost, left out of spend_usd rather than counted as $0.00.
     SocialSettings:
       type: object
-      required: [enabled, terms, default_terms, custom_terms, fetch_every_hours, digest_cadence, digest_weekday, time_zone, token_set, networks, last_fetch_at, next_fetch_at]
+      required: [matching, has_posts, enabled, terms, default_terms, custom_terms, fetch_every_hours, digest_cadence, digest_weekday, time_zone, token_set, networks, last_fetch_at, next_fetch_at]
       properties:
+        matching:
+          $ref: "#/components/schemas/SocialMatching"
+        has_posts:
+          type: boolean
+          description: Stored posts are available even if searching is paused.
         enabled:
           type: boolean
           description: Whether social searches run. Off until someone turns them on, because the Treg networks cost money. Nothing is searched before onboarding is finished either way.

@@ -127,7 +127,7 @@ export const useMcpServer = () =>
     refetchInterval: (q) => (q.state.data && reviewOpen(q.state.data.review.status) ? 3000 : false),
   });
 
-export const useSocialMentions = (q: SocialMentionQuery) => useQuery({ queryKey: keys.socialMentions(q), queryFn: () => api.social.mentions(q) });
+export const useSocialMentions = (q: SocialMentionQuery) => useQuery({ queryKey: keys.socialMentions(q), queryFn: ({ signal }) => api.social.mentions(q, signal) });
 /** Keeps the shown period while another loads, so the digest card never empties under the reader. */
 export const useSocialDigest = (day?: string) => useQuery({ queryKey: keys.socialDigest(day), queryFn: () => api.social.digest(day), placeholderData: keepPreviousData });
 export const useSocialSettings = () => useQuery({ queryKey: keys.socialSettings, queryFn: api.social.settings });

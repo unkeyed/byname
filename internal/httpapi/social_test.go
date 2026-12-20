@@ -6,6 +6,8 @@ import (
 	"github.com/unkeyed/byname/internal/social/socialtest"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -184,6 +186,7 @@ func TestSocialToolsOverMCP(t *testing.T) {
 	for name, args := range map[string]map[string]any{
 		"list_social_mentions": {"network": "bluesky", "include_hidden": true}, "get_social_digest": {"day": "2026-11-18"},
 		"get_social_settings": nil, "list_left_out_accounts": nil,
+		"preview_social_matching": {"mode": "custom", "topics": []string{"invoicing"}},
 	} {
 		res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: name, Arguments: args})
 		if err != nil || res.IsError {
@@ -196,5 +199,109 @@ func TestSocialToolsOverMCP(t *testing.T) {
 	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "leave_out_account", Arguments: map[string]any{"network": "x", "handle": "@someone", "label": "Team"}})
 	if err != nil || !res.IsError {
 		t.Fatalf("leave_out_account over a results:read connection: %v %+v, want a tool error", err, res)
+	}
+}
+
+func TestSocialMatchingAndReviewOverHTTP(t *testing.T) {
+	c := newServer(t)
+	person, agent := login(t, c)
+	reader := c.withKey(t, person, core.ResultsRead)
+	seedMentions(t, c)
+	if _, err := c.db.Exec(context.Background(), `INSERT INTO social_mention
+		(network,post_id,url,author_handle,text,posted_at,term,first_seen_at,last_seen_at)
+		VALUES ('x','extra','','ada','northwind blew through town',now(),'Northwind',now(),now())`); err != nil {
+		t.Fatal(err)
+	}
+	var page social.MentionList
+	reader.call("GET", "/v1/social/mentions?status=possible&search=ADO", nil, 200, &page)
+	if len(page.Mentions) != 0 {
+		t.Fatal(page)
+	}
+	reader.call("GET", "/v1/social/mentions?status=possible&search=TOWN", nil, 200, &page)
+	if len(page.Mentions) != 1 || page.Total != 0 || page.Possible != 1 || page.Mentions[0].Status != "possible" || page.Mentions[0].Decision != "auto" {
+		t.Fatalf("possible posts: %+v", page)
+	}
+	id := page.Mentions[0].ID
+	reader.call("GET", "/v1/social/mentions?network=x&author=%40Ada&topic=TOWN&status=possible", nil, 200, &page)
+	if page.Possible != 1 || len(page.Mentions) != 1 || page.Mentions[0].ID != id {
+		t.Fatalf("exact account and topic: %+v", page)
+	}
+	reader.call("GET", "/v1/social/mentions?topic=own&status=possible", nil, 200, &page)
+	if page.Possible != 0 {
+		t.Fatal("topic preview matched part of a word")
+	}
+	reader.call("GET", "/v1/social/mentions?author=ada", nil, 400, nil)
+	reader.call("GET", "/v1/social/mentions?subreddit=!", nil, 400, nil)
+	reader.call("GET", "/v1/social/mentions?topic=a", nil, 400, nil)
+	draft := social.MatchingInput{Mode: "custom", Topics: []string{"town"}}
+	review := social.ReviewInput{Reviews: []social.Review{{ID: id, Decision: "hide"}}}
+	reader.call("PUT", "/v1/social/matching", draft, 403, nil)
+	reader.call("PUT", "/v1/social/mentions/review", review, 403, nil)
+	var preview social.MatchingPreview
+	reader.call("POST", "/v1/social/matching/preview", draft, 200, &preview)
+	if preview.Total != 15 || preview.Possible != 0 || preview.Added != 1 || len(preview.Examples) != 1 || preview.Examples[0].ID != id {
+		t.Fatalf("preview: %+v", preview)
+	}
+	reader.call("GET", "/v1/social/mentions", nil, 200, &page)
+	if page.Total != 14 || page.Possible != 1 {
+		t.Fatal("preview changed what people see")
+	}
+	var saved social.Matching
+	agent.call("PUT", "/v1/social/matching", draft, 200, &saved)
+	if saved.Mode != "custom" || len(saved.Topics) != 1 || saved.Topics[0] != "town" {
+		t.Fatalf("saved matching: %+v", saved)
+	}
+	reader.call("GET", "/v1/social/mentions?status=relevant&search=town", nil, 200, &page)
+	if page.Total != 1 || len(page.Mentions) != 1 || page.Mentions[0].Reason != "Topic · town" {
+		t.Fatalf("saved match: %+v", page)
+	}
+	agent.call("PUT", "/v1/social/mentions/review", review, 200, nil)
+	reader.call("GET", "/v1/social/mentions?status=hidden", nil, 200, &page)
+	if len(page.Mentions) != 1 || page.Mentions[0].ID != id || page.Mentions[0].Decision != "hide" || page.Possible != 0 {
+		t.Fatalf("hidden: %+v", page)
+	}
+	reader.call("GET", "/v1/social/mentions?status=unknown", nil, 400, nil)
+	reader.call("GET", "/v1/social/mentions?search="+strings.Repeat("a", 201), nil, 400, nil)
+	agent.call("PUT", "/v1/social/matching", social.MatchingInput{Mode: "bad"}, 400, nil)
+	agent.call("PUT", "/v1/social/matching", social.MatchingInput{Mode: "custom", Topics: []string{"x"}}, 400, nil)
+	for _, rs := range [][]social.Review{
+		{}, {{ID: id, Decision: "delete"}}, {{ID: -1, Decision: "keep"}},
+		{{ID: id, Decision: "hide"}, {ID: id, Decision: "keep"}},
+	} {
+		agent.call("PUT", "/v1/social/mentions/review", social.ReviewInput{Reviews: rs}, 400, nil)
+	}
+	agent.call("PUT", "/v1/social/mentions/review", social.ReviewInput{Reviews: []social.Review{{ID: 99999, Decision: "hide"}}}, 404, nil)
+}
+
+func TestSocialReviewOverMCP(t *testing.T) {
+	anon, person := newLocalServer(t)
+	seedMentions(t, anon)
+	id := register(t, anon, "social editor", loopbackRedirect)
+	p := authorizeQuery(anon, id, loopbackRedirect)
+	got := decide(t, person, consentHandle(t, anon, "/oauth/authorize?"+p.query.Encode()), true, core.ResultsRead, core.ConfigWrite)
+	tok, _ := tokenRequest(t, anon, url.Values{
+		"grant_type": {"authorization_code"}, "client_id": {id}, "code": {got.Get("code")},
+		"redirect_uri": {loopbackRedirect}, "code_verifier": {p.verifier},
+	}, http.StatusOK)
+	cs, err := mcpSession(anon, tok.AccessToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cs.Close()
+	call := func(name string, args any) map[string]any {
+		t.Helper()
+		res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: name, Arguments: args})
+		if err != nil || res.IsError {
+			t.Fatalf("%s: %v %+v", name, err, res)
+		}
+		return res.StructuredContent.(map[string]any)
+	}
+	if got := call("update_social_matching", social.MatchingInput{Mode: "custom", Topics: []string{"invoices"}}); got["mode"] != "custom" {
+		t.Fatal(got)
+	}
+	post := call("list_social_mentions", map[string]any{"limit": 1})["mentions"].([]any)[0].(map[string]any)
+	call("review_social_mentions", map[string]any{"reviews": []any{map[string]any{"id": post["id"], "decision": "hide"}}})
+	if got := call("list_social_mentions", map[string]any{"status": "hidden"}); got["hidden"] != float64(1) || got["total"] != float64(13) {
+		t.Fatal(got)
 	}
 }

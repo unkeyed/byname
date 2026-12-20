@@ -399,7 +399,7 @@ const todoRules: ((d: WeekData) => NextAction[])[] = [
     const latest = d.socialMentions?.mentions[0];
     const count = d.socialMentions?.total ?? 0;
     if (!d.social?.enabled || !latest || count === 0) return [];
-    return [{ key: "social", revision: String(latest.id), icon: "message", text: `${count} new ${count === 1 ? "post" : "posts"} named you on social networks in the last 7 days.`, to: "/social?since=7d#mentions", action: "Read them" }];
+    return [{ key: "social", revision: String(latest.id), icon: "message", text: `${count} relevant social ${count === 1 ? "mention" : "mentions"} in the last 7 days.`, to: "/social?since=7d#mentions", action: count === 1 ? "Read it" : "Read them" }];
   },
 ];
 

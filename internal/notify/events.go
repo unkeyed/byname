@@ -102,7 +102,7 @@ var registry = []KindInfo{
 	kind[SearchMovedPayload](SearchMoved, "Search clicks moved", "Clicks from Google or Bing, or clicks from searches without your name, over the last 28 days moved by at least a quarter and by at least 20 clicks against the 28 days before.", Readers),
 	kind[ChangeVerdictPayload](ChangeVerdict, "Change result", "A site change got its final result, compared with your comparison pages.", Readers),
 	kind[TokenExpiringPayload](TokenExpiring, "Token expiring", "The GitHub token for site changes expires soon.", Admins),
-	kind[SocialDigestPayload](SocialDigest, "Social digest", "The day's or week's posts that name you on social networks, without the accounts, topics and subreddits you left out.", Readers),
+	kind[SocialDigestPayload](SocialDigest, "Social digest", "The day's or week's relevant social posts, new authors and most engaged discussions.", Readers),
 	kind[PageLinkedPayload](PageLinked, "Your page was linked", "An AI answer linked for the first time to a page you marked as answering a missed question.", Readers),
 }
 
@@ -478,7 +478,8 @@ type SocialDigestPayload struct {
 	From     string                `json:"from" jsonschema:"the period's first day"`
 	To       string                `json:"to" jsonschema:"the period's last day"`
 	Mentions int                   `json:"mentions"`
-	Hidden   int                   `json:"hidden" jsonschema:"mentions by left-out accounts or hidden by a topic or subreddit filter, not counted in mentions"`
+	Hidden   int                   `json:"hidden" jsonschema:"posts outside the feed, including possible matches"`
+	Possible int                   `json:"possible,omitempty" jsonschema:"name-only matches within hidden"`
 	Networks []SocialNetworkDigest `json:"networks"`
 	// NewAuthors names, at most ten, the accounts whose first mention fell in the period.
 	NewAuthors      []string `json:"new_authors"`
@@ -517,10 +518,13 @@ func (p SocialDigestPayload) message() Message {
 		}
 		m.Lines = append(m.Lines, who+".")
 	}
-	if p.Hidden == 1 {
+	if p.Possible > 0 {
+		m.Lines = append(m.Lines, count(p.Possible, "name-only match was", "name-only matches were")+" set aside.")
+	}
+	if excluded := p.Hidden - p.Possible; excluded == 1 {
 		m.Lines = append(m.Lines, "1 post you left out is not counted.")
-	} else if p.Hidden > 1 {
-		m.Lines = append(m.Lines, fmt.Sprintf("%d posts you left out are not counted.", p.Hidden))
+	} else if excluded > 1 {
+		m.Lines = append(m.Lines, fmt.Sprintf("%d posts you left out are not counted.", excluded))
 	}
 	if top := p.top(digestPosts); len(top) > 0 {
 		m.Lines = append(m.Lines, "The posts people engaged with most:")

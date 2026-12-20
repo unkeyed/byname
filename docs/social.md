@@ -1,12 +1,40 @@
 # Social
 
-The **Social** page shows the public posts that name you on X, Reddit, Hacker News, LinkedIn, YouTube, Threads and Bluesky. You name the people and accounts to leave out, such as your team and your company's own accounts, so the page and the digest show what everyone else says. A digest of each day or week shows under the bell and goes wherever you send notifications.
+**Social** finds public conversations about your brand on X, Reddit, Hacker News, LinkedIn, YouTube, Threads and Bluesky. Byname separates posts about your product from posts that happen to use its name. Only relevant mentions count in **This week** and digests.
 
 Six networks are searched through Treg with your Treg token. Bluesky is searched through its own public API, which needs no key and costs nothing. Without a Treg token, Byname searches Bluesky only.
 
 Social is off until someone turns it on, in onboarding's optional **Social mentions** step or under **Settings > Social**, because the Treg searches cost money. The onboarding step shows what a month costs at the default settings, and, once switched on, the **People to leave out** form with **Our accounts** as the first label. Saving the Treg token starts nothing, and nothing is searched before onboarding is finished, even with social on. An instance upgraded from a version before the switch, which had already searched, keeps social on.
 
-`internal/social` holds all of it, and this page follows that package.
+## Read and correct the feed
+
+The three tabs show counts for the current search, network and date range. Search by post text, author name, handle or subreddit. Sort by newest or most engaged. You can save a view in this browser or export the current page with the matching reason for each post.
+
+- **Relevant** shows posts with evidence, such as a link to your domain or a topic you track. Choose **Not relevant** to hide a false match.
+- **Name only** keeps ambiguous results out of your counts and alerts. Choose **Keep** to count a post or **Hide** to dismiss it.
+- **Hidden** includes dismissals and posts hidden by a rule. Each post says why. You can keep a dismissed post or follow the link to change a rule.
+
+**Select posts** applies a decision to several posts at once. **Undo** restores their previous decisions. **Reset** returns a post to automatic matching. Decisions are shared by everyone tracking this entity and survive a repeat search. They only affect the posts you chose.
+
+## Tune matching
+
+Open **Tune matching** on **Social** or under **Settings > Social**. Preview the counts across all stored posts before saving. **See examples** shows up to two posts that would move in each direction and the evidence gained or lost. A change applies to old and new posts immediately. It costs nothing and leaves the search terms, networks and schedule alone.
+
+Byname looks for a direct match first. This can be a brand domain or subdomain, a tag such as `@unkey`, or a full multiword name. The editor lists the direct matches it derived from your brand, aliases and search terms.
+
+| Mode | When the post has no direct match |
+|---|---|
+| **Focused** (default) | Count a post with a product phrase, a topic from the current questions or tracked brands, or a topic you added. |
+| **Custom** | Use only topics you provide. An empty list keeps just direct matches. |
+| **All matches** | Count a search term on its own, as in earlier releases. |
+
+For example, if your questions cover API keys and rate limiting, a post about rotating API keys with Unkey counts. A post using “unkey” in an unrelated conversation stays in **Name only**, regardless of its likes or language. A link to `docs.unkey.com` counts directly when `unkey.com` is your domain.
+
+Focused matching recognizes phrases such as “switched to Unkey” and “Unkey SDK” where the product context sits next to the name. It also considers common forms of suggested topics, such as “APIs” for “API” and “rate limits” for “rate limiting”.
+
+Topics are words or phrases, matched without regard to case. Spaces can also match hyphens. Add up to 40 topics of 2 to 80 characters each, separated by commas or new lines. If a suggestion is too broad, **Customize list** copies the suggestions into **Custom** so you can edit them. Custom lists stay fixed when the questions change.
+
+Editors and Admins can change matching and review posts. Account, topic and subreddit filters take precedence over individual decisions and automatic matching. A post that passes a **Show only** topic rule or an applicable **Show only** subreddit rule already has context. Removing a rule reveals the earlier decision or automatic result.
 
 ## Where each network's posts come from
 
@@ -24,7 +52,7 @@ Treg has no single search across social networks, so Byname pins one search per 
 
 The prices are the Treg catalog's, checked on November 22, 2026. Every Treg call sends `X-Treg-Route-Max-Cost`, a ceiling a few times the listed price, so Treg refuses a dearer fallback source instead of charging for it. What a call cost is read from Treg's `X-Treg-Cost-Micro` header. A Treg call without that header is recorded as a missing cost, never as $0. A Bluesky call is recorded as a known $0, which is not a missing cost.
 
-A network's search matches loosely, on stems, similar words and parts of names, so it returns posts that never say what you searched for. Byname keeps a post only when its text or its link names the term as a whole word, in any case: for the term Unkey, "unkey", "@unkey", "#unkey" and "unkey.com" count, and "monkey" or a post that never says Unkey does not.
+Byname checks the network’s results for a whole search term in the post or a linked destination. A brand-name search can also keep a result with a configured domain, tag or multiword alias. An author’s handle in a post URL is insufficient on its own. For example, `Unkey` finds `@unkey`, `#unkey` and `unkey.com`, and skips `monkey`. This first check finds candidates. Matching decides which ones count. Byname also checks the destination host of Hacker News stories and expanded Bluesky links when available. The link in the feed still opens the original discussion.
 
 Each network's answer is parsed into one shape: the post, its link, the author's handle and name, the text, when it was posted, and the engagement the network reports. A count the network does not report is empty, not 0. YouTube search gives only a video's age, such as "2 years ago", so its posting time is worked out from the time of the search and marked approximate. YouTube posts are ranked by views. Posts on the other networks are ranked by likes, replies, reposts and score added up.
 
@@ -32,8 +60,8 @@ Each network's answer is parsed into one shape: the post, its link, the author's
 
 Anyone can read **Settings > Social**. An Editor or Admin can change it.
 
-- **Search social networks.** The switch. Off by default. With it off, the `social_fetch` job calls nothing at all.
-- **Search terms.** With no terms, Byname searches for your brand's name and primary domain from **Settings > General**. You can set up to 5 terms instead. Use the distinctive form, such as your full product name or your domain. A common word on its own matches posts about something else.
+- **Search social networks.** Off by default. Pausing stops new searches. You can still read and review existing posts.
+- **Search terms.** By default Byname searches for your brand name and primary domain from **Settings > General**. You can choose up to five terms. Each term can mean an extra paid call on each network. To refine existing results, use **Tune matching**.
 - **Networks.** Each network can be turned on or off. All seven start on.
 - **Search every.** 1, 3, 6, 12 or 24 hours. The default is 6.
 - **Digest.** Daily or weekly, and for weekly the day the week starts. The default is weekly, starting Monday. Days follow the instance's time zone.
@@ -49,20 +77,18 @@ The Treg token is set by an Admin under **Settings > Treg**. Treg is the service
 
 Byname stores the handle in lowercase, without `@` and without Reddit's `u/`. A profile link works for every network, such as `https://x.com/name`, `https://www.reddit.com/user/name`, `https://www.linkedin.com/in/name` or `https://bsky.app/profile/name.bsky.social`. A LinkedIn author is known by the slug in their profile link. YouTube search shows only a channel's name, so a YouTube channel is matched by that name with the spaces taken out. A YouTube `@handle` or channel id matches only when it is the same as that name.
 
-Leaving out hides, it does not delete. Byname stores every post it finds and hides the left-out ones each time it reads, so a new entry hides that account's past posts too, and removing an entry brings them back. The **Social** page has a **Show N hidden** toggle that shows them, marked with their label.
+Leaving out an account moves its posts to **Hidden**, including past posts. Removing the entry restores the usual matching rules.
 
 ## Filter by topic and subreddit
 
-Your name can mean something else to other people, in another place or another language, and those posts are not about you. **Topics and subreddits** under **Settings > Social** hides them, or keeps the page to what is.
+Use **Topics and subreddits** under **Settings > Social** when you need a strict rule that applies even to direct matches.
 
 - **Leave out a topic.** Posts that mention it are hidden. A topic is a word or phrase, matched as a whole word in any case: `weather` matches "Weather", "#weather" and "Weather," but not "weatherproof".
 - **Show only these topics.** Posts that mention none of them are hidden, on every network.
 - **Leave out a subreddit.** Reddit posts in it are hidden. Give its name, `r/name` or a link to it.
 - **Show only these subreddits.** Reddit posts in other subreddits are hidden. Posts on other networks are not affected.
 
-Setting a topic or subreddit that is already set changes what it does. On the **Social** page, **Hide posts like this** under a post leaves out a topic from it, with the words you selected in the post filled in, or the post's subreddit.
-
-Filters hide like the left-out list: at read time, past posts included, and removing a filter brings its posts back. A hidden post shows under **Show N hidden** marked with why, such as **Filtered: topic weather** or **Filtered: r/weather**. The digest leaves them out of its counts.
+Setting the same topic or subreddit again changes its mode. On a post, **Filter similar** lets you exclude a phrase, subreddit or account. Select words in the post before opening it to fill in the phrase. Check how many relevant and name-only posts the exclusion would hide, including matches on other dates. **Save exclusion** applies it to past and future posts. To count posts mentioning those words instead, choose **Add as a topic** and check the preview.
 
 ## The search
 
@@ -79,33 +105,20 @@ Bluesky can start asking for sign-in at any time. When it answers `401` or `403`
 
 ## The digest
 
-When a day or week ends, Byname raises the **Social digest** notification, once per period. It covers the posts first seen in the period, without the accounts, topics and subreddits left out at that moment. In the app it is a card with the count, each network's share, how many people posted about you for the first time and the top three posts. By email or in Slack it reads as a few sentences, then the top five posts, for example:
+A digest counts relevant posts first seen during the day or week, even if the original posts are older. A new author is someone whose first relevant post on that network falls in the period. A previous name-only or hidden post does not disqualify them.
 
-> 12 new posts named you, Nov 16 to 22
->
-> 5 were on X, 4 on Reddit and 3 on Hacker News.
-> 9 people posted about you for the first time, among them @dana, u/ledgerfan and @lee.
-> 10 posts you left out are not counted.
-> The posts people engaged with most:
-> u/ledgerfan on Reddit, 120 upvotes and comments: “Northwind is the one” https://reddit.com/r/invoicing/1
-> @dana on X, 40 likes, replies and reposts: “Northwind sorted our invoices” https://x.com/dana/status/1
->
-> See all posts on Social: https://byname.example.com/social?digest=2026-11-16
-> Every notification: https://byname.example.com/notifications
+Expand **Latest digest** on **Social** for the network breakdown, top posts, new authors, and search costs. This view uses today’s matching rules. Notifications capture what counted when the period closed and do not change when you edit the rules.
 
-The digest leaves out what the searches cost. **Settings > Schedule and limits** shows spend.
-
-The event's payload carries the same facts as numbers: the new mentions and how many more came from left-out accounts, the count per network with each network's most engaged posts, the new people, the accounts whose first mention fell in the period, and what the period's searches cost, with how many Treg calls reported no cost.
-
-A period in which nothing was searched raises no digest. The digest goes wherever **Settings > Notifications** sends **Social digest**, and shows under the bell to anyone with `results:read`. See [Notifications](notifications.md). The top of the **Social** page shows the latest period that has ended, or the period a digest links to, with **Latest digest** to go back.
-
-The digest is data only. Byname does not write a summary of it with a model.
+Byname sends a **Social digest** once for a finished period with searches and at least one new relevant post. The bell, Slack, email and webhooks use the same relevant posts. Name-only matches and excluded posts can appear as separate counts. Their text and authors are left out. See [Notifications](notifications.md).
 
 ## REST and MCP
 
 | REST | MCP tool | Scope |
 |---|---|---|
 | `GET /v1/social/mentions` | `list_social_mentions` | `results:read` |
+| `PUT /v1/social/mentions/review` | `review_social_mentions` | `config:write` |
+| `POST /v1/social/matching/preview` | `preview_social_matching` | `results:read` |
+| `PUT /v1/social/matching` | `update_social_matching` | `config:write` |
 | `GET /v1/social/digest` | `get_social_digest` | `results:read` |
 | `GET /v1/social/settings` | `get_social_settings` | `results:read` |
 | `PUT /v1/social/settings` | `update_social_settings` | `config:write` |
@@ -116,9 +129,17 @@ The digest is data only. Byname does not write a summary of it with a model.
 | `POST /v1/social/filters` | `add_social_filter` | `config:write` |
 | `DELETE /v1/social/filters/{id}` | `remove_social_filter` | `config:write` |
 
-`PUT /v1/social/settings` takes `enabled` to turn social on or off. Leave it out to keep the current setting. `next_fetch_at` is null while nothing will be searched: social is off, onboarding is not finished, there is no term, or no network that is on can run without a Treg token.
+`PUT /v1/social/settings` takes `enabled` to turn social on or off. Leave it out to keep the current setting. `has_posts` stays true while the entity has stored posts, even if the search that found them ended early. `next_fetch_at` is null when social is off, onboarding is not finished, there is no term, or no network that is on can run without a Treg token.
 
-`GET /v1/social/mentions` takes `network`, `since` (a day or a time), `include_hidden=true` and `limit` (1 to 500, default 100). Each mention carries `left_out_as`, the label hiding its author, and `filtered_by`, why a filter hides it. `POST /v1/social/filters` takes `kind` (`topic` or `subreddit`), `mode` (`leave_out` or `only`) and `value`. `GET /v1/social/digest` takes `day`, any day in the period, and without it returns the latest period that has ended. See [Agents](agents.md) for keys and scopes.
+`GET /v1/social/mentions` takes `network`, `since` (a day or a time), `search`, `sort` (`newest` or `engagement`), `limit` (1 to 500, default 100) and `offset`. Set `status` to `relevant` (default), `possible` or `hidden`. Omit `status` and use `include_hidden=true` to get all three. Each post includes `status`, `reason` and `decision`.
+
+To preview an exclusion, use `topic` (a whole word or phrase), `subreddit` (an exact name), or `author` together with `network` (an exact account). The relevant posts returned are examples of what would be hidden. `total` and `possible` tell you how many would move.
+
+Counts cover the selection before status and pagination. `total` counts relevant posts. For compatibility, `hidden` counts all posts outside the main feed, including `possible`. The **Hidden** tab shows `hidden - possible`.
+
+Read `matching` from `GET /v1/social/settings`. Preview and update take the same body, for example `{"mode":"custom","topics":["API keys","rate limiting"]}`. The preview includes the counts, `added` and `removed` totals and `examples` for the proposed changes. Review takes a list of distinct Byname post IDs and decisions, for example `{"reviews":[{"id":23,"decision":"keep"},{"id":45,"decision":"auto"}]}`. All 1 to 100 changes succeed together or none do.
+
+`POST /v1/social/filters` takes `kind` (`topic` or `subreddit`), `mode` (`leave_out` or `only`) and `value`. `GET /v1/social/digest` takes `day`, any day in the period, and without it returns the latest period that has ended. See [Agents](agents.md) for keys and scopes.
 
 ## Known gaps
 

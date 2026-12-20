@@ -8,6 +8,7 @@ import { Badge, Button, cx, EmptyState, ErrorNote, Field, Icon, inputClass, Pend
 import { SettingsHeader, SettingsSubhead } from "../settings/Settings";
 import { FiltersEditor } from "./Filters";
 import { LeftOutEditor } from "./LeftOut";
+import { MatchingButton, matchingSummary } from "./Matching";
 import { NetworkMark, socialCost, tregPath, useSaveSocial, weekdays } from "./model";
 
 const maxTerms = 5;
@@ -19,7 +20,7 @@ export function SocialSettings() {
   const leftOut = useLeftOut();
   const canEdit = useCan("config:write");
   const { hash } = useLocation();
-  const linked = (hash === "#left-out" || hash === "#filters") && !settings.isPending && !costs.isPending && !leftOut.isPending;
+  const linked = ["#matching", "#left-out", "#filters"].includes(hash) && !settings.isPending && !costs.isPending && !leftOut.isPending;
   useEffect(() => {
     if (linked) document.getElementById(hash.slice(1))?.scrollIntoView({ block: "start" });
   }, [linked, hash]);
@@ -33,7 +34,20 @@ export function SocialSettings() {
         ) : settings.isError ? (
           <ErrorNote error={settings.error} />
         ) : (
-          <SearchForm key={JSON.stringify(settings.data)} s={settings.data} costs={costs.data?.social} canEdit={canEdit} />
+          <>
+            <section id="matching" className="scroll-mt-4">
+              <SettingsSubhead>What counts as a mention</SettingsSubhead>
+              <div className="flex flex-wrap items-center gap-3 rounded-surface border border-line bg-surface p-4 shadow-raised">
+                <div className="min-w-0 flex-1 basis-64 text-sm">
+                  <p className="font-medium">{settings.data.matching.mode === "focused" ? "Focused matching" : settings.data.matching.mode === "custom" ? "Custom matching" : "All matches"}</p>
+                  <p className="mt-1 text-muted [overflow-wrap:anywhere]">{matchingSummary(settings.data.matching)}</p>
+                  <p className="mt-1 text-xs text-muted">Changes apply to past posts and future digests. <Link to="/social" className="font-medium text-accent hover:underline">View mentions</Link></p>
+                </div>
+                <MatchingButton matching={settings.data.matching} />
+              </div>
+            </section>
+            <SearchForm key={JSON.stringify([settings.data.enabled, settings.data.custom_terms, settings.data.terms, settings.data.fetch_every_hours, settings.data.digest_cadence, settings.data.digest_weekday, settings.data.networks.map((n) => n.enabled)])} s={settings.data} costs={costs.data?.social} canEdit={canEdit} />
+          </>
         )}
         <LeftOutSection canEdit={canEdit} />
         <FiltersSection canEdit={canEdit} />
@@ -85,7 +99,7 @@ function SearchForm({ s, costs, canEdit }: { s: Settings; costs: Costs["social"]
         <SettingsSubhead>Search terms</SettingsSubhead>
         <p className="mb-3 text-sm text-muted">
           {defaults ? `Leave these empty to search for ${defaults}. ` : "Set your brand under General, or add terms here. "}
-          Use the distinctive form, such as your full product name or domain: a common word on its own matches posts about something else. Up to {maxTerms} terms.
+          Each term adds a search on every enabled network. Add up to {maxTerms} names, handles or domains here. To narrow the results by industry, use matching above.
         </p>
         <div className="space-y-2">
           {canEdit && terms.length < maxTerms && (
@@ -204,8 +218,7 @@ function SearchForm({ s, costs, canEdit }: { s: Settings; costs: Costs["social"]
           )}
         </div>
         <p className="mt-2 text-xs text-muted">
-          The digest lists the new mentions. It shows under the bell when each {cadence === "weekly" ? "week" : "day"} ends in {s.time_zone}, and goes wherever notifications go that get
-          the Social digest, chosen in{" "}
+          When there are relevant new posts, the digest appears under the bell at the end of each {cadence === "weekly" ? "week" : "day"} in {s.time_zone}. Choose where else to send it in{" "}
           <Link to="/settings/notifications" className="text-fg underline underline-offset-2">
             Settings, Notifications
           </Link>
@@ -249,8 +262,7 @@ function FiltersSection({ canEdit }: { canEdit: boolean }) {
     <section id="filters" className="scroll-mt-4">
       <SettingsSubhead>Topics and subreddits</SettingsSubhead>
       <p className="mb-3 text-sm text-muted">
-        Hide the posts about things that aren&apos;t you, such as a place where your name means something else, or keep Reddit to the subreddits you care about. Hidden posts leave the Social page and the
-        digest, past posts included, and come back when you remove the filter. You can also add one from a post on the Social page.
+        Use these rules to exclude posts or require specific topics or subreddits. They take priority over matching and individual decisions. Remove a rule to see the affected posts under their usual matching rules.
       </p>
       <FiltersEditor canEdit={canEdit} />
     </section>

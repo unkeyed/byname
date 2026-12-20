@@ -15,7 +15,7 @@ export const otherBrandsSettings = "/settings/competitors#other-brands";
 export function useBrandActions() {
   const qc = useQueryClient();
   const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: keys.results }), qc.invalidateQueries({ queryKey: keys.brands }), qc.invalidateQueries({ queryKey: keys.logos })]);
-  const track = useMutation({ mutationFn: api.otherBrands.track, onSuccess: refresh });
+  const track = useMutation({ mutationFn: api.otherBrands.track, onSuccess: () => Promise.all([refresh(), qc.invalidateQueries({ queryKey: keys.social })]) });
   const hide = useMutation({ mutationFn: api.otherBrands.hide, onSuccess: refresh });
   const unhide = useMutation({ mutationFn: api.otherBrands.unhide, onSuccess: refresh });
   return { track, hide, unhide, error: track.error ?? hide.error ?? unhide.error };

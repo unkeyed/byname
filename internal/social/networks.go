@@ -54,6 +54,7 @@ type Engagement struct {
 type Post struct {
 	ID           string
 	URL          string
+	LinkedHosts  []string
 	AuthorHandle string
 	AuthorName   string
 	Text         string
@@ -76,10 +77,11 @@ type Page struct {
 // for it (nil before the first), the cursor from the previous page, and
 // when the call is made.
 type search struct {
-	Term   string
-	Newest *time.Time
-	Cursor string
-	At     time.Time
+	Term    string
+	Signals []string // Alternate direct matches in the results. Never sent to the provider.
+	Newest  *time.Time
+	Cursor  string
+	At      time.Time
 }
 
 // request is a search call's query string or JSON body, in the network's

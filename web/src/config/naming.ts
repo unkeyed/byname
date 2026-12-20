@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { api, type NamingCheck } from "../api";
+import { keys } from "../queries";
 import { useLoading } from "../ui";
 
 export type QuestionNaming = NamingCheck["questions"][number];
@@ -15,9 +16,12 @@ const questionKey = (text: string) => [...root, "q", text] as const;
 const aliasKey = (alias: string) => [...root, "a", alias] as const;
 
 /** The brand table decides what a question names, so a change to any brand forgets every answer. */
-export const forgetNaming = (qc: QueryClient) => qc.removeQueries({ queryKey: root });
+export function forgetNaming(qc: QueryClient) {
+  qc.removeQueries({ queryKey: root });
+  void qc.invalidateQueries({ queryKey: keys.social });
+}
 
-function useDebounced<T>(value: T, ms: number): T {
+export function useDebounced<T>(value: T, ms: number): T {
   const [v, setV] = useState(value);
   const key = JSON.stringify(value);
   useEffect(() => {

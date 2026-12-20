@@ -53,6 +53,14 @@ func anyAPIData(raw []byte, into any) error {
 
 func unixTime(s int64) time.Time { return time.Unix(s, 0).UTC() }
 
+// Store hosts only. These are the links in the post, not URLs to fetch.
+func (p *Post) addLink(raw string) {
+	u, err := url.Parse(raw)
+	if err == nil && (u.Scheme == "https" || u.Scheme == "http") {
+		p.LinkedHosts = addUnique(p.LinkedHosts, strings.ToLower(strings.TrimSuffix(u.Hostname(), ".")))
+	}
+}
+
 func parseX(raw []byte, _ time.Time) (Page, error) {
 	var data struct {
 		Items      []json.RawMessage `json:"items"`
@@ -205,8 +213,10 @@ func hackerNewsRow(raw json.RawMessage, _ time.Time) (Post, error) {
 	if link == "" {
 		link = "https://news.ycombinator.com/item?id=" + r.ID
 	}
-	return Post{ID: r.ID, URL: link, AuthorHandle: r.Author, Text: joinText(r.Title, r.Text), PostedAt: at,
-		Engagement: Engagement{Score: r.Points, Replies: r.Comments}}, err
+	post := Post{ID: r.ID, URL: link, AuthorHandle: r.Author, Text: joinText(r.Title, r.Text), PostedAt: at,
+		Engagement: Engagement{Score: r.Points, Replies: r.Comments}}
+	post.addLink(r.URL)
+	return post, err
 }
 
 // youTubeRow is a video whose title or description names the brand. The
@@ -348,6 +358,16 @@ func parseBluesky(raw []byte, _ time.Time) (Page, error) {
 			Record struct {
 				Text      string `json:"text"`
 				CreatedAt string `json:"createdAt"`
+				Facets    []struct {
+					Features []struct {
+						URI string `json:"uri"`
+					} `json:"features"`
+				} `json:"facets"`
+				Embed struct {
+					External struct {
+						URI string `json:"uri"`
+					} `json:"external"`
+				} `json:"embed"`
 			} `json:"record"`
 			IndexedAt string `json:"indexedAt"`
 			Likes     *int   `json:"likeCount"`
@@ -376,8 +396,15 @@ func parseBluesky(raw []byte, _ time.Time) (Page, error) {
 			}
 		}
 		rkey := r.URI[strings.LastIndex(r.URI, "/")+1:]
-		p.Posts = append(p.Posts, Post{ID: r.URI, URL: "https://bsky.app/profile/" + r.Author.Handle + "/post/" + rkey, AuthorHandle: r.Author.Handle,
-			AuthorName: r.Author.DisplayName, Text: r.Record.Text, PostedAt: at.UTC(), Engagement: Engagement{Likes: r.Likes, Replies: r.Replies, Reposts: r.Reposts}})
+		post := Post{ID: r.URI, URL: "https://bsky.app/profile/" + r.Author.Handle + "/post/" + rkey, AuthorHandle: r.Author.Handle,
+			AuthorName: r.Author.DisplayName, Text: r.Record.Text, PostedAt: at.UTC(), Engagement: Engagement{Likes: r.Likes, Replies: r.Replies, Reposts: r.Reposts}}
+		for _, f := range r.Record.Facets {
+			for _, feature := range f.Features {
+				post.addLink(feature.URI)
+			}
+		}
+		post.addLink(r.Record.Embed.External.URI)
+		p.Posts = append(p.Posts, post)
 	}
 	p.Next = body.Cursor
 	return p, nil

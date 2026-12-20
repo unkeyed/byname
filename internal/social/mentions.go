@@ -5,7 +5,9 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 
@@ -24,8 +26,7 @@ type Call struct {
 	CostMissing bool     `json:"cost_missing" jsonschema:"true when Treg reported no cost for the call, which is not the same as free"`
 }
 
-// Mention is one stored post, with whether the left-out list or a filter
-// hides it now.
+// Mention is a search result and why it does or does not count today.
 type Mention struct {
 	ID           int64      `json:"id"`
 	Network      Network    `json:"network" jsonschema:"x, reddit, hackernews, linkedin, youtube, threads or bluesky"`
@@ -40,65 +41,166 @@ type Mention struct {
 	Term         string     `json:"term" jsonschema:"the search term that found it"`
 	FirstSeenAt  time.Time  `json:"first_seen_at"`
 	Subreddit    string     `json:"subreddit" jsonschema:"the subreddit a Reddit post is in, lowercase, without r/; empty on other networks"`
-	Hidden       bool       `json:"hidden" jsonschema:"true when its author is left out or a topic or subreddit filter hides it"`
+	Status       string     `json:"status" jsonschema:"relevant, possible (name only) or hidden (excluded or dismissed)"`
+	Reason       string     `json:"reason" jsonschema:"the evidence for this classification or why the post was excluded"`
+	Decision     string     `json:"decision" jsonschema:"auto, keep or hide; explicit account and topic filters take precedence"`
+	Hidden       bool       `json:"hidden" jsonschema:"true for any post outside the relevant feed, including possible matches"`
 	LeftOutAs    string     `json:"left_out_as" jsonschema:"the left-out label that hides its author, empty when the author is not left out"`
 	FilteredBy   string     `json:"filtered_by" jsonschema:"why a filter hides it, such as topic weather, r/weather, not in your subreddits or none of your topics; empty when no filter does"`
 	Call         *Call      `json:"call" jsonschema:"the Treg call that first found it"`
 }
 
-// mentionFrom is every read's FROM: each mention, the left-out entry that
-// hides it now if any, why a topic or subreddit filter hides it if one
-// does, and the call that found it. Hiding is decided here, at read time,
-// so the left-out list and the filters apply to past mentions as well.
-const mentionFrom = ` FROM social_mention m
+// Matching options can only affect posts without a decision, exclusion
+// or direct match. Keep that distinction in one place so previews can
+// show the impact of a change using the very same rules as the feed.
+const candidates = ` FROM social_mention m
 	LEFT JOIN social_left_out l ON l.network = m.network AND l.handle = m.author_handle
-	CROSS JOIN LATERAL (SELECT ` + filterReason + ` AS reason) fr
-	LEFT JOIN social_call c ON c.id = m.call_id `
+	CROSS JOIN (` + filterSet + `) f
+	CROSS JOIN LATERAL (SELECT ` + filterReason + ` AS reason OFFSET 0) fr
+	CROSS JOIN LATERAL (SELECT coalesce(
+		'Account · ' || l.label, nullif(fr.reason, ''),
+		CASE WHEN m.decision = 'hide' THEN 'Hidden by your team'
+			WHEN m.decision = 'keep' THEN 'Kept by your team' END,
+		CASE WHEN strpos(m.text, '.') > 0 OR cardinality(m.linked_hosts) > 0
+			THEN 'Domain · ' || (regexp_match(m.text || ' ' || array_to_string(m.linked_hosts, ' '), @domains, 'i'))[1] END,
+		CASE WHEN strpos(m.text, '@') > 0 THEN 'Tagged · ' || (regexp_match(m.text, @handles, 'i'))[1] END,
+		'Name · ' || (regexp_match(m.text, @phrases, 'i'))[1],
+		CASE WHEN f.required_topics IS NOT NULL THEN 'Included topic'
+			WHEN m.network = 'reddit' AND f.required_subs IS NOT NULL
+				THEN 'Included subreddit · r/' || m.subreddit END
+	) AS reason OFFSET 0) fixed `
 
-// mentionHidden is the SQL, over mentionFrom, for a mention that reads hide.
-const mentionHidden = `(l.id IS NOT NULL OR fr.reason <> '')`
+// The only variable evidence is the mode and the vocabulary it uses.
+const contextReason = `CASE WHEN @all THEN 'Search term · ' || m.term ELSE coalesce(
+	'Topic · ' || (regexp_match(m.text, @topics, 'i'))[1],
+	'Product · ' || (regexp_match(m.text, @products, 'i'))[1]) END`
+
+const evidence = candidates + ` CROSS JOIN LATERAL (SELECT coalesce(fixed.reason, ` + contextReason + `) AS reason OFFSET 0) ev `
+
+const matchStatus = `CASE WHEN l.id IS NOT NULL OR fr.reason <> '' OR m.decision = 'hide' THEN 'hidden'
+	WHEN ev.reason IS NOT NULL THEN 'relevant' ELSE 'possible' END`
+
+// OFFSET 0 in the lateral expressions keeps PostgreSQL from evaluating
+// every regular expression again for each reference in the outer query.
+const classified = `SELECT m.id, m.network, m.posted_at, m.engagement, m.first_seen_at, m.author_handle,
+		coalesce(l.label, '') AS left_out_as, fr.reason AS filtered_by,
+		` + matchStatus + ` AS status, coalesce(ev.reason, 'Name only') AS reason` + evidence
 
 const mentionColumns = `m.id, m.network, m.post_id, m.url, m.author_handle, m.author_name, m.text, m.posted_at, m.posted_approx,
 	m.likes, m.replies, m.reposts, m.score, m.views, m.engagement, m.term, m.first_seen_at, m.subreddit,
-	coalesce(l.label, ''), fr.reason, c.id, coalesce(c.route, ''), coalesce(c.treg_call_id, ''), c.cost_usd::float8`
+	v.left_out_as, v.filtered_by, v.status, v.reason, m.decision, c.id, coalesce(c.route, ''), coalesce(c.treg_call_id, ''), c.cost_usd::float8`
 
-func scanMention(r pgx.CollectableRow) (Mention, error) {
+func scanMention(r pgx.CollectableRow, extra ...any) (Mention, error) {
 	var m Mention
 	var callID *int64
 	var route Route
 	var tregID string
 	var cost *float64
 	e := &m.Engagement
-	if err := r.Scan(&m.ID, &m.Network, &m.PostID, &m.URL, &m.AuthorHandle, &m.AuthorName, &m.Text, &m.PostedAt, &m.PostedApprox,
-		&e.Likes, &e.Replies, &e.Reposts, &e.Score, &e.Views, &e.Total, &m.Term, &m.FirstSeenAt, &m.Subreddit, &m.LeftOutAs, &m.FilteredBy, &callID, &route, &tregID, &cost); err != nil {
+	fields := []any{&m.ID, &m.Network, &m.PostID, &m.URL, &m.AuthorHandle, &m.AuthorName, &m.Text, &m.PostedAt, &m.PostedApprox,
+		&e.Likes, &e.Replies, &e.Reposts, &e.Score, &e.Views, &e.Total, &m.Term, &m.FirstSeenAt, &m.Subreddit, &m.LeftOutAs, &m.FilteredBy,
+		&m.Status, &m.Reason, &m.Decision, &callID, &route, &tregID, &cost}
+	if r.RawValues()[0] == nil {
+		// An empty page still carries the counts for all three views.
+		clear(fields)
+	}
+	if err := r.Scan(append(fields, extra...)...); err != nil {
 		return m, err
 	}
-	m.Hidden = m.LeftOutAs != "" || m.FilteredBy != ""
+	m.Hidden = m.Status != "relevant"
 	if callID != nil {
 		m.Call = &Call{ID: *callID, Route: route, TregCallID: tregID, CostUSD: cost, CostMissing: cost == nil}
 	}
 	return m, nil
 }
 
-// MentionQuery filters mentions.
 type MentionQuery struct {
 	Network       Network `json:"network,omitempty" jsonschema:"only this network: x, reddit, hackernews, linkedin, youtube, threads or bluesky"`
 	Since         string  `json:"since,omitempty" jsonschema:"only posts from then on: a day such as 2026-11-01 (midnight in the instance's time zone) or a time such as 2026-11-01T09:00:00Z"`
-	IncludeHidden bool    `json:"include_hidden,omitempty" jsonschema:"also return mentions by left-out accounts or hidden by a topic or subreddit filter, marked hidden"`
+	Status        string  `json:"status,omitempty" jsonschema:"relevant (default), possible (name only) or hidden (excluded or dismissed)"`
+	Search        string  `json:"search,omitempty" jsonschema:"literal text to find in posts, author names, handles or subreddits"`
+	Topic         string  `json:"topic,omitempty" jsonschema:"whole word or phrase in the post, using the same match as a topic filter"`
+	Subreddit     string  `json:"subreddit,omitempty" jsonschema:"only this exact subreddit, with or without r/"`
+	Author        string  `json:"author,omitempty" jsonschema:"only this exact handle or profile; also set network"`
+	IncludeHidden bool    `json:"include_hidden,omitempty" jsonschema:"include all three statuses when status is omitted"`
 	Limit         int     `json:"limit,omitempty" jsonschema:"at most this many, 1 to 500, default 100"`
 	Offset        int     `json:"offset,omitempty" jsonschema:"skip this many matching posts"`
 	Sort          string  `json:"sort,omitempty" jsonschema:"newest or engagement; defaults to newest"`
 }
 
-// MentionList is mentions newest first, with how many matched.
-type MentionList struct {
-	Mentions []Mention `json:"mentions" jsonschema:"newest post first"`
-	Total    int       `json:"total" jsonschema:"mentions that match and are shown, which can be more than returned"`
-	Hidden   int       `json:"hidden" jsonschema:"mentions that match but are by left-out accounts or hidden by a filter"`
+// Counts are for the entire selection before status and pagination. Hidden
+// remains the complement of Total for callers using include_hidden.
+type Counts struct {
+	Total    int `json:"total" jsonschema:"relevant mentions"`
+	Possible int `json:"possible" jsonschema:"name-only matches, a subset of hidden"`
+	Hidden   int `json:"hidden" jsonschema:"all posts outside the feed including possible; hidden minus possible are excluded or dismissed"`
 }
 
-// Mentions lists stored mentions newest first, hiding those by left-out
-// accounts or hidden by a filter unless asked.
+const countMentions = `count(*) FILTER (WHERE status = 'relevant'), count(*) FILTER (WHERE status = 'possible'),
+	count(*) FILTER (WHERE status <> 'relevant')`
+
+type MentionList struct {
+	Mentions []Mention `json:"mentions"`
+	Counts
+}
+
+type MatchingPreview struct {
+	Counts
+	Added    int              `json:"added" jsonschema:"name-only posts that would become relevant"`
+	Removed  int              `json:"removed" jsonschema:"relevant posts that would become name-only matches"`
+	Examples []PreviewExample `json:"examples" jsonschema:"up to two recent examples in each direction"`
+}
+
+type PreviewExample struct {
+	ID      int64   `json:"id"`
+	Network Network `json:"network"`
+	Text    string  `json:"text" jsonschema:"excerpt from the post"`
+	Status  string  `json:"status" jsonschema:"where this post would move: relevant or possible"`
+	Reason  string  `json:"reason" jsonschema:"evidence gained or lost"`
+}
+
+// PreviewMatching compares saved and proposed matching over one snapshot.
+// Show both directions: two entirely different feeds can have equal totals.
+func (s *Service) PreviewMatching(ctx context.Context, in MatchingInput) (MatchingPreview, error) {
+	if err := in.validate(); err != nil {
+		return MatchingPreview{}, err
+	}
+	profile, err := s.matching(ctx)
+	if err != nil {
+		return MatchingPreview{}, err
+	}
+	out := MatchingPreview{Examples: []PreviewExample{}}
+	if in.Mode == profile.Mode && slices.Equal(in.Topics, profile.Topics) {
+		err := s.db.QueryRow(ctx, `SELECT `+countMentions+` FROM (`+classified+`) v`, profile.args()).Scan(&out.Total, &out.Possible, &out.Hidden)
+		return out, err
+	}
+	current := profile.args()
+	profile.MatchingInput = in
+	args := profile.args()
+	for _, k := range []string{"all", "products", "topics"} {
+		args["saved_"+k] = current[k]
+	}
+	saved := strings.ReplaceAll(contextReason, "@", "@saved_")
+	err = s.db.QueryRow(ctx, `WITH compared AS MATERIALIZED (
+		SELECT m.id, m.posted_at, `+matchStatus+` AS status, ev.reason,
+			coalesce(fixed.reason, `+saved+`) AS old_reason`+evidence+`),
+		changes AS MATERIALIZED (
+			SELECT * FROM compared WHERE (reason IS NULL) <> (old_reason IS NULL))
+		SELECT `+countMentions+`,
+			(SELECT count(*) FROM changes WHERE status = 'relevant'),
+			(SELECT count(*) FROM changes WHERE status = 'possible'),
+			(SELECT coalesce(jsonb_agg(jsonb_build_object('id', m.id, 'network', m.network,
+				'text', left(m.text, 180), 'status', c.status, 'reason', coalesce(c.reason, c.old_reason))
+				ORDER BY c.posted_at DESC, c.id DESC), '[]')
+			 FROM ((SELECT * FROM changes WHERE status = 'relevant' ORDER BY posted_at DESC, id DESC LIMIT 2)
+			       UNION ALL (SELECT * FROM changes WHERE status = 'possible' ORDER BY posted_at DESC, id DESC LIMIT 2)) c
+			 JOIN social_mention m ON m.id = c.id)
+		FROM compared`, args).Scan(&out.Total, &out.Possible, &out.Hidden, &out.Added, &out.Removed, &out.Examples)
+	return out, err
+}
+
+// Mentions classifies before counting, sorting or paging. The page and
+// its counts share one snapshot, even when a reviewer moves a post.
 func (s *Service) Mentions(ctx context.Context, q MentionQuery) (MentionList, error) {
 	if q.Limit == 0 {
 		q.Limit = 100
@@ -108,6 +210,38 @@ func (s *Service) Mentions(ctx context.Context, q MentionQuery) (MentionList, er
 	}
 	if q.Network != "" {
 		if _, err := parseNetwork(string(q.Network)); err != nil {
+			return MentionList{}, fmt.Errorf("%w: %v", core.ErrInvalid, err)
+		}
+	}
+	switch q.Status {
+	case "":
+		if !q.IncludeHidden {
+			q.Status = "relevant"
+		}
+	case "relevant", "possible", "hidden":
+	default:
+		return MentionList{}, fmt.Errorf("%w: status must be relevant, possible or hidden", core.ErrInvalid)
+	}
+	q.Search = strings.TrimSpace(q.Search)
+	if utf8.RuneCountInString(q.Search) > 200 {
+		return MentionList{}, fmt.Errorf("%w: search must be at most 200 characters", core.ErrInvalid)
+	}
+	// An inline exclusion preview must use the exact same match as the
+	// resulting rule, including word boundaries and account normalization.
+	var topicPattern string
+	var err error
+	if q.Topic != "" {
+		if _, topicPattern, err = normalizeFilter(Topic, q.Topic); err != nil {
+			return MentionList{}, fmt.Errorf("%w: %v", core.ErrInvalid, err)
+		}
+	}
+	if q.Subreddit != "" {
+		if q.Subreddit, _, err = normalizeFilter(Subreddit, q.Subreddit); err != nil {
+			return MentionList{}, fmt.Errorf("%w: %v", core.ErrInvalid, err)
+		}
+	}
+	if q.Author != "" {
+		if q.Author, err = normalizeHandle(q.Network, q.Author); err != nil {
 			return MentionList{}, fmt.Errorf("%w: %v", core.ErrInvalid, err)
 		}
 	}
@@ -129,23 +263,43 @@ func (s *Service) Mentions(ctx context.Context, q MentionQuery) (MentionList, er
 		}
 		since = &t
 	}
-	const where = ` WHERE ($1 = '' OR m.network = $1) AND ($2::timestamptz IS NULL OR m.posted_at >= $2)`
-	out := MentionList{Mentions: []Mention{}}
-	if err := s.db.QueryRow(ctx, `SELECT count(*) FILTER (WHERE NOT `+mentionHidden+`), count(*) FILTER (WHERE `+mentionHidden+`)`+mentionFrom+where,
-		q.Network, since).Scan(&out.Total, &out.Hidden); err != nil {
-		return out, err
-	}
-	rows, err := s.db.Query(ctx, `SELECT `+mentionColumns+mentionFrom+where+` AND ($3 OR NOT `+mentionHidden+`)
-		ORDER BY (CASE WHEN $5 THEN m.engagement END) DESC NULLS LAST, m.posted_at DESC, m.id DESC LIMIT $4 OFFSET $6`,
-		q.Network, since, q.IncludeHidden, q.Limit, q.Sort == "engagement", q.Offset)
+	profile, err := s.matching(ctx)
 	if err != nil {
-		return out, err
+		return MentionList{}, err
 	}
-	list, err := pgx.CollectRows(rows, scanMention)
-	if len(list) > 0 {
-		out.Mentions = list
+	args := profile.args()
+	args["network"], args["since"], args["search"] = q.Network, since, q.Search
+	args["topic"], args["subreddit"], args["author"] = topicPattern, q.Subreddit, q.Author
+	args["status"], args["limit"], args["offset"], args["engaged"] = q.Status, q.Limit, q.Offset, q.Sort == "engagement"
+	const order = ` ORDER BY (CASE WHEN @engaged THEN v.engagement END) DESC NULLS LAST, v.posted_at DESC, v.id DESC`
+	rows, err := s.db.Query(ctx, `WITH matches AS MATERIALIZED (`+classified+`
+		WHERE (@network = '' OR m.network = @network) AND (@since::timestamptz IS NULL OR m.posted_at >= @since)
+			AND (@topic = '' OR m.text ~* @topic) AND (@subreddit = '' OR m.subreddit = @subreddit)
+			AND (@author = '' OR m.author_handle = @author)
+			AND (@search = '' OR strpos(lower(m.text), lower(@search)) > 0 OR strpos(lower(m.author_name), lower(@search)) > 0
+				OR (m.author_handle <> '' AND strpos(
+					CASE WHEN m.network = 'reddit' THEN 'u/' WHEN m.network IN ('x','threads','bluesky') THEN '@' ELSE '' END
+					|| m.author_handle, lower(@search)) > 0)
+				OR (m.subreddit <> '' AND strpos('r/' || m.subreddit, lower(@search)) > 0))),
+		counts AS (SELECT `+countMentions+` FROM matches)
+		SELECT `+mentionColumns+`, counts.* FROM counts
+		LEFT JOIN (SELECT * FROM matches v WHERE @status = '' OR v.status = @status `+order+` LIMIT @limit OFFSET @offset) v ON true
+		LEFT JOIN social_mention m ON m.id = v.id LEFT JOIN social_call c ON c.id = m.call_id`+order, args)
+	if err != nil {
+		return MentionList{}, err
 	}
-	return out, err
+	defer rows.Close()
+	out := MentionList{Mentions: []Mention{}}
+	for rows.Next() {
+		m, err := scanMention(rows, &out.Total, &out.Possible, &out.Hidden)
+		if err != nil {
+			return MentionList{}, err
+		}
+		if m.ID != 0 {
+			out.Mentions = append(out.Mentions, m)
+		}
+	}
+	return out, rows.Err()
 }
 
 func parseSince(raw string, loc *time.Location) (time.Time, error) {
@@ -218,9 +372,7 @@ type Author struct {
 	Mentions int     `json:"mentions" jsonschema:"their mentions in the period"`
 }
 
-// Digest is one period's mentions first seen in it, without the accounts
-// left out and the posts filtered out now. It is data only: a written summary, when one comes, reads
-// this.
+// Digest counts relevant mentions first seen in the period.
 type Digest struct {
 	Cadence  Cadence   `json:"cadence" jsonschema:"daily or weekly"`
 	From     string    `json:"from" jsonschema:"the period's first day, in the instance's time zone"`
@@ -229,7 +381,8 @@ type Digest struct {
 	EndsAt   time.Time `json:"ends_at"`
 	Finished bool      `json:"finished" jsonschema:"false while the period is still running"`
 	Mentions int       `json:"mentions" jsonschema:"mentions first seen in the period, shown"`
-	Hidden   int       `json:"hidden" jsonschema:"mentions first seen in the period by left-out accounts or hidden by a filter"`
+	Hidden   int       `json:"hidden" jsonschema:"posts outside the feed, including possible matches"`
+	Possible int       `json:"possible" jsonschema:"name-only matches, a subset of hidden"`
 	// Networks has each network with a mention, most mentions first.
 	Networks          []NetworkDigest `json:"networks"`
 	NewAuthors        []Author        `json:"new_authors" jsonschema:"accounts whose first shown mention fell in the period, most mentions first"`
@@ -261,19 +414,63 @@ func (s *Service) Digest(ctx context.Context, q DigestQuery) (Digest, error) {
 func (s *Service) digest(ctx context.Context, p period) (Digest, error) {
 	d := Digest{Cadence: p.cadence, From: p.from(), To: p.to(), StartsAt: p.start, EndsAt: p.end, Finished: !p.end.After(s.now()),
 		Networks: []NetworkDigest{}, NewAuthors: []Author{}}
-	rows, err := s.db.Query(ctx, `SELECT `+mentionColumns+mentionFrom+`WHERE m.first_seen_at >= $1 AND m.first_seen_at < $2
-		ORDER BY m.engagement DESC, m.posted_at DESC, m.id DESC`, p.start, p.end)
+	profile, err := s.matching(ctx)
 	if err != nil {
 		return d, err
 	}
-	mentions, err := pgx.CollectRows(rows, scanMention)
+	args := profile.args()
+	args["start"], args["end"], args["top"] = p.start, p.end, topPerNetwork
+	const periodMatches = `WITH period AS MATERIALIZED (` + classified + ` WHERE m.first_seen_at >= @start AND m.first_seen_at < @end) `
+	// Only the top posts need their full text, engagement and call details.
+	rows, err := s.db.Query(ctx, periodMatches+`, ranked AS (
+			SELECT *, count(*) OVER (PARTITION BY network) AS n,
+				row_number() OVER (PARTITION BY network ORDER BY engagement DESC, posted_at DESC, id DESC) AS rank
+			FROM period WHERE status = 'relevant')
+		SELECT `+mentionColumns+`, counts.*, coalesce(v.n, 0)
+		FROM (SELECT `+countMentions+` FROM period) counts
+		LEFT JOIN ranked v ON v.rank <= @top
+		LEFT JOIN social_mention m ON m.id = v.id LEFT JOIN social_call c ON c.id = m.call_id
+		ORDER BY v.rank`, args)
 	if err != nil {
 		return d, err
 	}
-	rows, err = s.db.Query(ctx, `SELECT m.network, m.author_handle, max(m.author_name), count(*)`+mentionFrom+`
-		WHERE NOT `+mentionHidden+` AND m.author_handle <> '' AND m.first_seen_at >= $1 AND m.first_seen_at < $2
-			AND NOT EXISTS (SELECT 1 FROM social_mention e WHERE e.network = m.network AND e.author_handle = m.author_handle AND e.first_seen_at < $1)
-		GROUP BY m.network, m.author_handle ORDER BY count(*) DESC, m.author_handle`, p.start, p.end)
+	byNetwork := map[Network]*NetworkDigest{}
+	for rows.Next() {
+		var n int
+		m, err := scanMention(rows, &d.Mentions, &d.Possible, &d.Hidden, &n)
+		if err != nil {
+			rows.Close()
+			return d, err
+		}
+		if m.ID == 0 {
+			continue
+		}
+		if byNetwork[m.Network] == nil {
+			sp, _ := lookup(m.Network)
+			byNetwork[m.Network] = &NetworkDigest{Network: m.Network, Title: sp.Title, Mentions: n}
+		}
+		nd := byNetwork[m.Network]
+		nd.Top = append(nd.Top, m)
+	}
+	if err := rows.Err(); err != nil {
+		return d, err
+	}
+	for _, n := range registry {
+		if nd := byNetwork[n.Network]; nd != nil {
+			d.Networks = append(d.Networks, *nd)
+		}
+	}
+	slices.SortStableFunc(d.Networks, func(a, b NetworkDigest) int { return cmp.Compare(b.Mentions, a.Mentions) })
+
+	// Someone's earlier unrelated or excluded post is not a prior mention.
+	rows, err = s.db.Query(ctx, periodMatches+`, authors AS (
+			SELECT v.network, v.author_handle, max(m.author_name) AS name, count(*) AS n
+			FROM period v JOIN social_mention m ON m.id = v.id
+			WHERE v.status = 'relevant' AND v.author_handle <> '' GROUP BY v.network, v.author_handle)
+		SELECT a.* FROM authors a WHERE NOT EXISTS (
+			SELECT 1 FROM (`+classified+` WHERE m.network = a.network AND m.author_handle = a.author_handle AND m.first_seen_at < @start) e
+			WHERE e.status = 'relevant')
+		ORDER BY a.n DESC, a.author_handle, a.network`, args)
 	if err != nil {
 		return d, err
 	}
@@ -295,42 +492,12 @@ func (s *Service) digest(ctx context.Context, p period) (Digest, error) {
 		FROM social_call WHERE called_at >= $1 AND called_at < $2`, p.start, p.end).Scan(&d.Calls, &d.SpendUSD, &d.SpendMissingCalls); err != nil {
 		return d, err
 	}
-	group(&d, mentions)
 	return d, nil
-}
-
-// group counts a period's mentions by network and keeps each network's
-// most engaged ones; mentions arrive most engaged first.
-func group(d *Digest, mentions []Mention) {
-	byNetwork := map[Network]*NetworkDigest{}
-	for _, m := range mentions {
-		if m.Hidden {
-			d.Hidden++
-			continue
-		}
-		d.Mentions++
-		nd := byNetwork[m.Network]
-		if nd == nil {
-			sp, _ := lookup(m.Network)
-			nd = &NetworkDigest{Network: m.Network, Title: sp.Title, Top: []Mention{}}
-			byNetwork[m.Network] = nd
-		}
-		nd.Mentions++
-		if len(nd.Top) < topPerNetwork {
-			nd.Top = append(nd.Top, m)
-		}
-	}
-	for _, n := range registry {
-		if nd := byNetwork[n.Network]; nd != nil {
-			d.Networks = append(d.Networks, *nd)
-		}
-	}
-	slices.SortStableFunc(d.Networks, func(a, b NetworkDigest) int { return cmp.Compare(b.Mentions, a.Mentions) })
 }
 
 // payload is the digest as the social_digest event carries it.
 func (d Digest) payload() notify.SocialDigestPayload {
-	p := notify.SocialDigestPayload{Cadence: string(d.Cadence), From: d.From, To: d.To, Mentions: d.Mentions, Hidden: d.Hidden,
+	p := notify.SocialDigestPayload{Cadence: string(d.Cadence), From: d.From, To: d.To, Mentions: d.Mentions, Hidden: d.Hidden, Possible: d.Possible,
 		Networks: []notify.SocialNetworkDigest{}, NewAuthors: []string{}, NewAuthorsCount: len(d.NewAuthors), SpendUSD: d.SpendUSD, SpendMissingCalls: d.SpendMissingCalls}
 	for _, n := range d.Networks {
 		nd := notify.SocialNetworkDigest{Network: string(n.Network), Title: n.Title, Mentions: n.Mentions, Top: []notify.SocialPost{}}

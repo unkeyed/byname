@@ -6,7 +6,7 @@ import { keys, useSocialFilters } from "../../queries";
 import { Button, ConfirmButton, cx, EmptyState, ErrorNote, errorMessage, Field, Icon, inputClass, Pending, selectClass } from "../../ui";
 
 /** Adds a filter, and refreshes the social reads it changes. */
-export function useAddFilter(onAdded?: () => void) {
+function useAddFilter(onAdded?: () => void) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (body: SocialFilterInput) => api.social.addFilter(body),
@@ -38,8 +38,8 @@ export function FiltersEditor({ canEdit }: { canEdit: boolean }) {
   return (
     <div className="space-y-3">
       {shown.length === 0 ? (
-        <EmptyState icon="search" title="No filters">
-          {canEdit ? "Every post that names you shows. Leave out a topic or subreddit that isn't about you, or keep to the ones that are." : "An admin or editor can add filters here."}
+        <EmptyState icon="search" title="No additional filters">
+          {canEdit ? "Matching and individual decisions still apply. Add a filter below to narrow the results." : "An admin or editor can add filters here."}
         </EmptyState>
       ) : (
         <ul aria-label="Filters" className="divide-y divide-line rounded-surface border border-line">
