@@ -12,7 +12,8 @@ import smallPortrait from "../assets/observatory-portrait-small.avif";
 import nightFallback from "../assets/observatory-night.webp";
 import portraitFallback from "../assets/observatory-portrait.webp";
 import "../styles/landing.css";
-import { repo, summary, title } from "../lib/site";
+import { questions } from "../lib/home";
+import { home, repo } from "../lib/site";
 
 // Short landscape viewports use the wide composition, even on a phone.
 const portraitSet = `${smallPortrait.src} ${smallPortrait.width}w, ${portrait.src} ${portrait.width}w`;
@@ -20,7 +21,7 @@ const portraitSizes = "max(100vw, 54vh)";
 const narrow = "(max-width: 559px), (max-width: 759px) and (min-height: 521px)";
 const wide = "(min-width: 760px), (min-width: 560px) and (max-height: 520px)";
 ---
-<Base title={title} description={summary} path="/" markdown="/llms.txt" bodyClass="home">
+<Base page={home} faqs={questions} bodyClass="home">
 <Fragment slot="head">
   <link rel="preload" as="image" type="image/avif" media={narrow} imagesrcset={portraitSet} imagesizes={portraitSizes} fetchpriority="high" />
   <link rel="preload" as="image" type="image/avif" media={wide} href={night.src} fetchpriority="high" />
@@ -42,7 +43,7 @@ const wide = "(min-width: 760px), (min-width: 560px) and (max-height: 520px)";
         Open source AI visibility tracker
       </p>
       <h1 id="hero-title">When buyers <br class="phone-break" />ask AI,<br class="wide-break" /> does it say <em>your name?</em></h1>
-      <p class="night-lede">Byname tracks which products ChatGPT, Google and Claude recommend, where you rank and which pages they cite.</p>
+      <p class="night-lede">Byname tracks which products ChatGPT, Google AI Mode and Gemini recommend, where you rank and which pages they cite.</p>
       <div class="night-actions">
         <a class="btn" href="#questions">
           Explore the report
@@ -84,7 +85,7 @@ const wide = "(min-width: 760px), (min-width: 560px) and (max-height: 520px)";
         <span><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="m4 6 6 6-6 6m9 0h7" /></svg>Claude Code</span>
         <span>Example session</span>
       </figcaption>
-      <div class="exchange">
+      <div class="exchange" data-nosnippet>
         <p>Which questions did we lose in check #7?</p>
         <code>byname · compare_runs <span>6 → 7</span></code>
         <p>Unkey dropped out of <strong>6 answers</strong> across 4 questions. Half of those losses came from one question.</p>
@@ -110,6 +111,19 @@ const wide = "(min-width: 760px), (min-width: 560px) and (max-height: 520px)";
       </a>
     </div>
   </nav>
+
+  <section class="wrap chapter faq" id="faq" aria-labelledby="faq-title">
+    <h2 id="faq-title">Common <em>questions.</em></h2>
+    <div>
+      {questions.map(({ id, q, a, href, label }, i) => (
+        <details id={id} open={i === 0}>
+          <summary>{q}</summary>
+          <p>{a}</p>
+          <a class="go" href={href}>{label}</a>
+        </details>
+      ))}
+    </div>
+  </section>
 
   <Install />
 </main>

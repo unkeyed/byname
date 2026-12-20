@@ -3,12 +3,8 @@ import Page from "../../layouts/Page.astro";
 import ReportFigure from "../../components/ReportFigure.astro";
 import Related from "../../components/Related.astro";
 import { guide } from "../../lib/reading";
-import { articleNode, faqNode, graph } from "../../lib/seo";
-import { origin } from "../../lib/site";
 
 const page = guide("/blog/recommended-by-chatgpt");
-const date = page.date!;
-const updated = "2026-12-19";
 const faqs = [
   {
     q: "How do I get my product recommended by ChatGPT?",
@@ -19,12 +15,8 @@ const faqs = [
     a: "No. A page gives ChatGPT a source it can cite. A link to your site and a recommendation for your product are two different outcomes, so track both.",
   },
 ];
-const jsonLd = graph(
-  articleNode({ title: page.title, description: page.description, url: origin + page.path, date, updated }),
-  faqNode(faqs),
-);
 ---
-<Page page={page} updated={updated} jsonLd={jsonLd}>
+<Page page={page} faqs={faqs}>
   <Fragment slot="title">How do I get my product <em>recommended by ChatGPT?</em></Fragment>
   <p>{faqs[0].a}</p>
 

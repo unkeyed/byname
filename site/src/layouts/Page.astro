@@ -3,32 +3,24 @@
 import Base from "./Base.astro";
 import Intro from "../components/Intro.astro";
 import { written, type Guide } from "../lib/reading";
+import { postAuthor, type FAQ } from "../lib/seo";
 import Prose from "../components/Prose.astro";
 
 interface Props {
   page: Guide;
-  updated?: string;
-  jsonLd: unknown;
+  faqs: FAQ[];
 }
-const { page, updated, jsonLd } = Astro.props;
-const { title, description, path, date, group } = page;
+const { page, faqs } = Astro.props;
+const { title, date, updated, group } = page;
 const sections = { blog: "Blog", alternatives: "Alternatives", cost: "Cost" };
 ---
-<Base
-  title={`${title} · Byname`}
-  description={description}
-  path={path}
-  type={date ? "article" : "website"}
-  published={date}
-  jsonLd={jsonLd}
-  section={group}
->
+<Base page={page} faqs={faqs}>
   <main id="main">
     <article>
       <Intro section={sections[group]} href={group === "cost" ? undefined : `/${group}`}>
         <slot slot="title" name="title">{title}</slot>
         <p class="byline">
-          {date && <>James Perkins · <time datetime={date}>{written(date)}</time></>}
+          {date && <>{postAuthor} · <time datetime={date}>{written(date)}</time></>}
           {updated && <span class:list={{ revised: date }}>Updated <time datetime={updated}>{written(updated)}</time></span>}
         </p>
       </Intro>

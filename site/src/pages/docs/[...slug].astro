@@ -5,7 +5,8 @@ import Star from "../../components/Star.astro";
 import ReportFigure from "../../components/ReportFigure.astro";
 import Prose from "../../components/Prose.astro";
 import "../../styles/docs.css";
-import { allDocs, description, headings, html, label, sectionOf, title } from "../../lib/docs";
+import { allDocs, headings, html, label, sectionOf } from "../../lib/docs";
+import { docPage } from "../../lib/pages";
 import { repo } from "../../lib/site";
 
 const docs = await allDocs();
@@ -16,13 +17,13 @@ const doc = docs[index];
 const previous = docs[index - 1];
 const next = docs[index + 1];
 const toc = headings(doc).filter(h => h.depth === 2);
-const path = `/docs/${doc.id}`;
+const page = docPage(doc);
 const example = doc.id === "scores" ? "this-week" : doc.id === "handled" ? "handled" : undefined;
 // Show the relevant report after the introduction, before the first section.
 const content = html(doc);
 const start = example ? content.indexOf("<h2 ") : -1;
 ---
-<Base title={`${title(doc)} · Byname docs`} description={description(doc)} path={path} type="article" markdown={`${path}.md`} bodyClass="doc-page" section="docs">
+<Base page={page} bodyClass="doc-page">
   <div class="wrap docs-layout">
     <DocsSidebar docs={docs} active={doc.id} />
     <main class="docs-main" id="main">
@@ -48,7 +49,7 @@ const start = example ? content.indexOf("<h2 ") : -1;
         ) : <Fragment set:html={content} />}
       </Prose>
       <div class="docs-edit">
-        <a href={`${path}.md`}>View as Markdown</a>
+        <a href={page.markdown}>View as Markdown</a>
         <a href={`${repo}/blob/main/docs/${doc.id}.md`}>Edit this page on GitHub ↗</a>
       </div>
       <nav class="docs-pager" aria-label="More documentation">

@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "astro dev",
     "check-docs": "node scripts/check-docs.mjs ../docs",
-    "build": "node scripts/check-docs.mjs ../docs && astro build",
+    "check-seo": "node scripts/check-seo.mjs",
+    "build": "node scripts/check-docs.mjs ../docs && astro build && node scripts/check-seo.mjs",
     "start": "node start.mjs"
   },
   "dependencies": {
@@ -17,6 +18,9 @@
     "astro": "7.4.13"
   },
   "devDependencies": {
-    "github-slugger": "2.0.0"
+    "@napi-rs/canvas": "1.2.1",
+    "github-slugger": "2.0.0",
+    "parse5": "8.1.1",
+    "robots-parser": "3.1.2"
   }
 }

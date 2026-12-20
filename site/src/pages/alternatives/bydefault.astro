@@ -3,8 +3,6 @@ import Page from "../../layouts/Page.astro";
 import Related from "../../components/Related.astro";
 import Sources from "../../components/Sources.astro";
 import { guide } from "../../lib/reading";
-import { faqNode, graph, webPageNode } from "../../lib/seo";
-import { origin } from "../../lib/site";
 
 // TODO(person): Peec AI and Semrush facts here come from the pages read on
 // November 26, 2026 (see /alternatives/peec-ai and /alternatives/semrush).
@@ -14,7 +12,6 @@ import { origin } from "../../lib/site";
 // Semrush publishes one.
 
 const page = guide("/alternatives/bydefault");
-const updated = "2026-12-19";
 const faqs = [
   {
     q: "What are the best ByDefault.so alternatives?",
@@ -37,13 +34,9 @@ const faqs = [
     a: "Yes. Send request logs to the ingest URL in Search → AI crawlers. Byname groups visits by purpose so you can see which pages crawlers fetched for live questions, search indexing and model training.",
   },
 ];
-const jsonLd = graph(
-  webPageNode({ title: page.title, description: page.description, url: origin + page.path, date: updated }),
-  faqNode(faqs),
-);
 ---
-<Page page={page} updated={updated} jsonLd={jsonLd}>
-  <Fragment slot="title">ByDefault.so <em>alternatives</em></Fragment>
+<Page page={page} faqs={faqs}>
+  <Fragment slot="title">What are the best <em>ByDefault.so alternatives?</em></Fragment>
   <p>{faqs[0].a}</p>
   <p>Choose ByDefault or Notra if you want a hosted tool that also writes articles, Peec AI for a marketing team tracking daily results, or Semrush if you already work there. Choose Byname to run the tracker on your server with your own provider keys.</p>
 

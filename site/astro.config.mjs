@@ -1,11 +1,12 @@
 import { defineConfig } from "astro/config";
 import node from "@astrojs/node";
+import { origin } from "./src/lib/site.ts";
 
-// Astro renders every page on request, so the middleware can set headers and
+// Astro renders HTML on request, so the middleware can set headers and
 // add the analytics tag from the runtime environment. The Node adapter's
 // standalone server serves it all; Unkey sends traffic to PORT 8080.
 export default defineConfig({
-  site: "https://byname.dev",
+  site: origin,
   output: "server",
   adapter: node({ mode: "standalone" }),
   // Old URLs people and crawlers already try. The canonical page is the destination.

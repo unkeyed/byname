@@ -4,11 +4,8 @@ import BynameDiff from "../../components/BynameDiff.astro";
 import Related from "../../components/Related.astro";
 import Sources from "../../components/Sources.astro";
 import { guide } from "../../lib/reading";
-import { faqNode, graph, webPageNode } from "../../lib/seo";
-import { origin } from "../../lib/site";
 
 const page = guide("/alternatives/semrush");
-const updated = "2026-11-26";
 const faqs = [
   {
     q: "Who is Semrush a better fit for?",
@@ -19,12 +16,8 @@ const faqs = [
     a: "A team that wants one open source app for AI answers, Search Console, Bing, and social posts, on its own keys. You do not need the rest of a Semrush subscription, and you want an MCP server per brand.",
   },
 ];
-const jsonLd = graph(
-  webPageNode({ title: page.title, description: page.description, url: origin + page.path, date: updated }),
-  faqNode(faqs),
-);
 ---
-<Page page={page} updated={updated} jsonLd={jsonLd}>
+<Page page={page} faqs={faqs}>
   <Fragment slot="title">Byname and <em>{page.product}</em></Fragment>
   <p>Semrush sells an AI Visibility Toolkit for SEOs and marketers who want to see how brands appear in AI-generated answers. Byname is an open source AI visibility tracker (AEO / GEO) you run yourself. Semrush is a broad marketing suite. This page is about the AI Visibility Toolkit, not every Semrush product.</p>
   <p>This page is a description, not a ranking.</p>

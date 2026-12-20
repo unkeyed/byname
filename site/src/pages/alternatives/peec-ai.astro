@@ -4,11 +4,8 @@ import BynameDiff from "../../components/BynameDiff.astro";
 import Related from "../../components/Related.astro";
 import Sources from "../../components/Sources.astro";
 import { guide } from "../../lib/reading";
-import { faqNode, graph, webPageNode } from "../../lib/seo";
-import { origin } from "../../lib/site";
 
 const page = guide("/alternatives/peec-ai");
-const updated = "2026-11-26";
 const faqs = [
   {
     q: "Who is Peec AI a better fit for?",
@@ -19,12 +16,8 @@ const faqs = [
     a: "A team that wants the tracker in its own network, on its own keys, with several brands on one install and an MCP server for each brand. You also want Google Search Console, Bing Webmaster Tools, and social posts in the same app, and you are fine paying the AI provider for the answers you ask.",
   },
 ];
-const jsonLd = graph(
-  webPageNode({ title: page.title, description: page.description, url: origin + page.path, date: updated }),
-  faqNode(faqs),
-);
 ---
-<Page page={page} updated={updated} jsonLd={jsonLd}>
+<Page page={page} faqs={faqs}>
   <Fragment slot="title">Byname and <em>{page.product}</em></Fragment>
   <p>Peec AI is a hosted AI search platform for marketing teams. Byname is an open source AI visibility tracker (AEO / GEO) you run yourself. Both track whether AI answers mention a brand. They are built for different ways of working.</p>
   <p>This page is a description, not a ranking.</p>

@@ -2,12 +2,8 @@
 import Page from "../../layouts/Page.astro";
 import Related from "../../components/Related.astro";
 import { guide } from "../../lib/reading";
-import { articleNode, faqNode, graph } from "../../lib/seo";
-import { origin } from "../../lib/site";
 
 const page = guide("/blog/developer-tools-startup");
-const date = page.date!;
-const updated = "2026-12-19";
 const faqs = [
   {
     q: "How can a developer tools startup see what AI assistants say about it?",
@@ -22,12 +18,8 @@ const faqs = [
     a: "The sample Byname shows, from November 21, 2026, is $55 per 1,000 answers for Claude Code and $73 per 1,000 for Codex CLI. That is about $0.055 and $0.073 an answer. Those endpoints are billed by tokens, so a real call can cost a different amount. Neither tool is on by default.",
   },
 ];
-const jsonLd = graph(
-  articleNode({ title: page.title, description: page.description, url: origin + page.path, date, updated }),
-  faqNode(faqs),
-);
 ---
-<Page page={page} updated={updated} jsonLd={jsonLd}>
+<Page page={page} faqs={faqs}>
   <Fragment slot="title">How can a developer tools startup see what <em>AI assistants say about it?</em></Fragment>
   <p>{faqs[0].a}</p>
 
@@ -40,7 +32,7 @@ const jsonLd = graph(
   <p>{faqs[1].a}</p>
   <p>Open <strong>AI answers → Questions</strong> to inspect the saved answers. If the model suggests a competing library, read the documentation it cited. A working example for an existing gateway might explain why that library came up.</p>
 
-  <h2>What it costs to turn the developer tools on</h2>
+  <h2>{faqs[2].q}</h2>
   <p>{faqs[2].a} Gemini CLI's sample on the same date is $60 per 1,000 answers. The apps that are on by default, the ChatGPT app and the Google ones, were a few dollars per 1,000 in that sample. <a href="/cost">What Byname costs</a> has the full table.</p>
   <p>Review the estimate before starting a check. Under <strong>Settings → Schedule and limits</strong> you can set a spending cap. Once a check passes the cap, $5 by default, Byname stops asking new questions.</p>
 

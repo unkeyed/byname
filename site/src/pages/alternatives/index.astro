@@ -2,15 +2,12 @@
 import Base from "../../layouts/Base.astro";
 import Intro from "../../components/Intro.astro";
 import { childGuides, guide } from "../../lib/reading";
-import { graph, webPageNode } from "../../lib/seo";
-import { origin } from "../../lib/site";
 import "../../styles/directory.css";
 
 const page = guide("/alternatives");
 const pages = childGuides("alternatives");
-const jsonLd = graph(webPageNode({ title: page.title, description: page.description, url: origin + page.path, date: "2026-12-06" }));
 ---
-<Base title="Alternatives · Byname" description={page.description} path={page.path} section="alternatives" jsonLd={jsonLd}>
+<Base page={page}>
   <main id="main">
     <Intro>
       <Fragment slot="title">Compare <em>Byname.</em></Fragment>

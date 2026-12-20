@@ -383,10 +383,10 @@
 .agent-copy details + details { margin-top: 7px; padding-top: 7px; }
 .agent-copy pre { padding: 16px; background: var(--sheet); border: 1px solid var(--rule); border-radius: 10px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; user-select: all; }
 .agent-copy { min-width: 0; }
-.agent-copy summary, .method summary { display: flex; justify-content: space-between; align-items: center; gap: 14px; min-height: 44px; font-weight: 550; }
-.agent-copy summary::after, .method summary::after { content: "+"; font-size: 22px; color: var(--you); font-weight: 400; }
-.agent-copy [open] summary::after, .method [open] summary::after { content: "−"; }
-.agent-copy summary:hover, .method summary:hover { color: var(--you); }
+:is(.agent-copy, .method, .faq) summary { display: flex; justify-content: space-between; align-items: center; gap: 14px; min-height: 44px; font-weight: 550; }
+:is(.agent-copy, .method, .faq) summary::after { content: "+"; font-size: 22px; color: var(--you); font-weight: 400; }
+:is(.agent-copy, .method, .faq) [open] summary::after { content: "−"; }
+:is(.agent-copy, .method, .faq) summary:hover { color: var(--you); }
 .agent-copy details p { color: var(--ink-2); margin: 6px 0 14px; }
 .session { background: var(--sheet); border-radius: 18px; border: 1px solid var(--rule); box-shadow: 0 24px 56px -34px rgb(15 32 85 / .2); }
 .session figcaption { border-bottom: 1px solid var(--rule); display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 18px 30px; font-size: 14px; color: var(--ink-3); }
@@ -420,6 +420,20 @@
   .exchange p:first-child { font-size: 17px; }
   .exchange code { gap: 6px; font-size: 13px; }
   .session figcaption { padding: 14px 18px; font-size: 12px; flex-wrap: wrap; }
+}
+
+/* Common questions */
+.faq { display: grid; grid-template-columns: 2fr 3fr; gap: 5vw; padding-bottom: 0; }
+.faq h2 { max-width: 8em; }
+.faq details { border-bottom: 1px solid var(--rule-2); padding-block: 12px; }
+.faq details:first-child { padding-top: 0; }
+.faq details[open] { padding-bottom: 24px; }
+.faq summary { font-size: clamp(17px, 1.45vw, 22px); line-height: 1.4; text-wrap: balance; }
+.faq p { margin: 8px 0 12px; color: var(--ink-2); }
+.faq .go { color: var(--you); white-space: normal; }
+@media (max-width: 900px) {
+  .faq { grid-template-columns: 1fr; gap: 25px; font-size: 16px; }
+  .faq h2 { max-width: none; }
 }
 
 /* Installation and sunrise */

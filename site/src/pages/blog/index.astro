@@ -3,15 +3,12 @@ import Base from "../../layouts/Base.astro";
 import Intro from "../../components/Intro.astro";
 import Engraving from "../../components/Engraving.astro";
 import { childGuides, guide, written } from "../../lib/reading";
-import { graph, webPageNode } from "../../lib/seo";
-import { origin } from "../../lib/site";
 
 const page = guide("/blog");
 const posts = childGuides("blog");
 const instruments = ["telescope", "sextant", "book"] as const;
-const jsonLd = graph(webPageNode({ title: page.title, description: page.description, url: origin + page.path }));
 ---
-<Base title="Blog · Byname" description={page.description} path={page.path} section="blog" jsonLd={jsonLd}>
+<Base page={page}>
   <main id="main">
     <Intro>
       <Fragment slot="title">The Byname <em>blog.</em></Fragment>

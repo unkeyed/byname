@@ -7,33 +7,20 @@ import "@fontsource/ibm-plex-mono/400.css";
 import "@fontsource/ibm-plex-mono/400-italic.css";
 import "@fontsource/ibm-plex-mono/500.css";
 import "../styles/base.css";
-import share from "../assets/observatory-share.jpg";
 import dawn from "../assets/observatory-dawn.webp";
 import moon from "../assets/observatory-moon.webp";
-import { origin, repo } from "../lib/site";
+import { origin, repo, type SitePage } from "../lib/site";
+import { cardHeight, cardWidth, metadata, postAuthor, type FAQ } from "../lib/seo";
 
 interface Props {
-  title: string;
-  description: string;
-  /** Overrides description for Open Graph and Twitter cards. */
-  ogDescription?: string;
-  path: string;
-  type?: "website" | "article";
-  /** The page as Markdown, for agents. */
-  markdown?: string;
+  /** Error pages have no canonical URL or share card. */
+  page: SitePage | null;
+  faqs?: FAQ[];
   bodyClass?: string;
-  /** Which nav item is the current section. */
-  section?: "cost" | "alternatives" | "blog" | "docs";
-  /** ISO date, for article pages. Also sets article:published_time. */
-  published?: string;
-  /** Schema.org graph. Rendered as JSON-LD. */
-  jsonLd?: unknown;
 }
-const { title, description, ogDescription = description, path, type = "website", markdown, bodyClass, section, published, jsonLd } = Astro.props;
-const url = origin + path;
-const card = new URL(share.src, origin).href;
-const cardAlt = "Byname. When buyers ask AI, does it say your name? An observatory under the stars above a mountain valley.";
-const json = jsonLd ? JSON.stringify(jsonLd).replace(/</g, "\\u003c") : "";
+const { page, faqs = [], bodyClass } = Astro.props;
+const section = page?.group;
+const meta = page && metadata(page, faqs);
 const links = [
   { href: "/#questions", label: "How it works" },
   { href: "/#tour", label: "Product tour" },
@@ -50,29 +37,42 @@ const links = [
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <slot name="head" />
-    <title>{title}</title>
-    <meta name="description" content={description} />
-    <meta name="theme-color" content="#051747" />
-    <link rel="canonical" href={url} />
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    {markdown && <link rel="alternate" type="text/markdown" href={markdown} />}
-    <link rel="alternate" type="text/plain" title="llms.txt" href="/llms.txt" />
-    <meta property="og:type" content={type} />
-    <meta property="og:site_name" content="Byname" />
-    <meta property="og:title" content={title} />
-    <meta property="og:description" content={ogDescription} />
-    <meta property="og:url" content={url} />
-    <meta property="og:image" content={card} />
-    <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content={cardAlt} />
-    {published && <meta property="article:published_time" content={published} />}
-    <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content={title} />
-    <meta name="twitter:description" content={ogDescription} />
-    <meta name="twitter:image" content={card} />
-    <meta name="twitter:image:alt" content={cardAlt} />
-    {json && <script is:inline type="application/ld+json" set:html={json} />}
+    <title>{meta?.title ?? "Page not found · Byname"}</title>
+    <meta name="description" content={page?.description ?? "This page does not exist."} />
+    <meta name="robots" content={page ? "index, follow, max-image-preview:large, max-snippet:-1" : "noindex"} />
+    <meta name="theme-color" content="#041542" />
+    <meta name="application-name" content="Byname" />
+    <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" sizes="any" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />
+    <link rel="sitemap" type="application/xml" href={origin + "/sitemap.xml"} />
+    <link rel="alternate" type="text/plain" title="llms.txt" href={origin + "/llms.txt"} />
+    {page?.markdown && <link rel="alternate" type="text/markdown" href={origin + page.markdown} />}
+    {page && meta && (
+      <>
+        <link rel="canonical" href={meta.url} />
+        <meta property="og:type" content={meta.article ? "article" : "website"} />
+        <meta property="og:site_name" content="Byname" />
+        <meta property="og:locale" content="en_US" />
+        <meta property="og:title" content={meta.socialTitle} />
+        <meta property="og:description" content={page.description} />
+        <meta property="og:url" content={meta.url} />
+        <meta property="og:image" content={meta.image} />
+        <meta property="og:image:type" content="image/jpeg" />
+        <meta property="og:image:width" content={String(cardWidth)} />
+        <meta property="og:image:height" content={String(cardHeight)} />
+        <meta property="og:image:alt" content={meta.imageAlt} />
+        {page.date && <meta name="author" content={postAuthor} />}
+        {page.date && <meta property="article:published_time" content={page.date} />}
+        {meta.article && page.updated && <meta property="article:modified_time" content={page.updated} />}
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:title" content={meta.socialTitle} />
+        <meta name="twitter:description" content={page.description} />
+        <meta name="twitter:image" content={meta.image} />
+        <meta name="twitter:image:alt" content={meta.imageAlt} />
+        <script is:inline type="application/ld+json" set:html={meta.json} />
+      </>
+    )}
   </head>
   <body class={bodyClass}>
     <a class="skip" href="#main">Skip to content</a>
@@ -120,6 +120,7 @@ const links = [
           <li><a href="/#social">Social</a></li>
           <li><a href="/#agents">Agents</a></li>
           <li><a href="/#brands">Several brands</a></li>
+          <li><a href="/#faq">Common questions</a></li>
           <li><a href="/#deploy">Deploy on Unkey</a></li>
         </ul></nav>
         <nav aria-labelledby="f-docs"><h2 id="f-docs">Docs</h2><ul>

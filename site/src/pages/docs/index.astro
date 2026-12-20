@@ -3,13 +3,13 @@ import Base from "../../layouts/Base.astro";
 import Intro from "../../components/Intro.astro";
 import "../../styles/directory.css";
 import { allDocs, description, headings, label } from "../../lib/docs";
-import { sections } from "../../lib/site";
+import { docsIndex, sections } from "../../lib/site";
 
 const docs = await allDocs();
 const byId = new Map(docs.map((d) => [d.id, d]));
 const intro = "Set up Byname, read your reports and connect the tools you use.";
 ---
-<Base title="Documentation · Byname" description={intro} path="/docs/" markdown="/llms.txt" section="docs">
+<Base page={docsIndex}>
   <main id="main">
     <Intro>
       <Fragment slot="title">Byname <em>docs.</em></Fragment>

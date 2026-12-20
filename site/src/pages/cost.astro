@@ -2,11 +2,8 @@
 import Page from "../layouts/Page.astro";
 import Related from "../components/Related.astro";
 import { guide } from "../lib/reading";
-import { faqNode, graph, webPageNode } from "../lib/seo";
-import { origin } from "../lib/site";
 
 const page = guide("/cost");
-const updated = "2026-12-19";
 const faqs = [
   {
     q: "What does Byname cost?",
@@ -21,13 +18,9 @@ const faqs = [
     a: "No. Byname does not sell seats, and it does not sell a hosted plan. Deploying on Unkey still means you run Byname. Unkey is not a Byname subscription.",
   },
 ];
-const jsonLd = graph(
-  webPageNode({ title: page.title, description: page.description, url: origin + page.path, date: updated }),
-  faqNode(faqs),
-);
 ---
-<Page page={page} updated={updated} jsonLd={jsonLd}>
-  <Fragment slot="title">What Byname <em>costs</em></Fragment>
+<Page page={page} faqs={faqs}>
+  <Fragment slot="title">What does Byname <em>cost?</em></Fragment>
   <p>{faqs[0].a}</p>
   <dl class="sample" aria-label="Sample check on November 26, 2026">
     <div><dt>Questions</dt><dd>13</dd></div>

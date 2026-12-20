@@ -1,4 +1,6 @@
 import { defineMiddleware } from "astro:middleware";
+import { guides } from "./lib/reading";
+import { docsIndex, origin, sections } from "./lib/site";
 
 // Every page and endpoint passes through here: it sets the security and
 // caching headers, and adds the Databuddy analytics tag when
@@ -30,14 +32,33 @@ const csp = [
   "frame-ancestors 'none'",
 ].join("; ");
 
-export const onRequest = defineMiddleware(async (_context, next) => {
-  const response = await next();
+// Preserve /docs/ as the directory URL and use the linked, slashless form
+// for individual pages. Only redirect known aliases, never arbitrary paths.
+const wwwHost = "www." + new URL(origin).hostname;
+const aliases = new Map([["/docs", docsIndex.path]]);
+for (const { path } of guides) aliases.set(`${path}/`, path);
+for (const { pages } of sections) {
+  for (const id of pages) aliases.set(`/docs/${id}/`, `/docs/${id}`);
+}
+
+export const onRequest = defineMiddleware(async (context, next) => {
+  // Prerendered cards have no request headers and are served as static files.
+  if (context.isPrerendered) return next();
+  const { pathname, search } = context.url;
+  const alias = aliases.get(pathname);
+  // The standalone adapter uses localhost for Request.url by default. Match
+  // the exact alias without trusting forwarded headers or reflecting the Host.
+  const host = context.request.headers.get("host")?.toLowerCase().replace(/:\d+$/, "");
+  const target = host === wwwHost ? origin + (alias ?? pathname) : alias;
+  const response = target ? context.redirect(target + search, 301) : await next();
   const type = response.headers.get("Content-Type") ?? "";
   const isHTML = type.startsWith("text/html");
 
   let out = response;
   if (isHTML && analyticsTag) {
-    const body = (await response.text()).replace("</head>", `${analyticsTag}</head>`);
+    // A rewrite (for example a missing doc) runs middleware again.
+    const html = await response.text();
+    const body = html.includes(analyticsTag) ? html : html.replace("</head>", `${analyticsTag}</head>`);
     out = new Response(body, { status: response.status, headers: response.headers });
   }
 
