@@ -1,6 +1,8 @@
 # Social
 
-**Social** finds public conversations about your brand on X, Reddit, Hacker News, LinkedIn, YouTube, Threads and Bluesky. Byname separates posts about your product from posts that happen to use its name. Only relevant mentions count in **This week** and digests.
+Find mentions on seven social networks, exclude your team’s accounts and choose which posts count toward your reports.
+
+**Social** searches public conversations on X, Reddit, Hacker News, LinkedIn, YouTube, Threads and Bluesky. Byname separates posts about your product from posts that happen to use its name. Only relevant mentions count in **This week** and digests.
 
 Six networks are searched through Treg with your Treg token. Bluesky is searched through its own public API, which needs no key and costs nothing. Without a Treg token, Byname searches Bluesky only.
 

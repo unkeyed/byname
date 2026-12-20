@@ -8,6 +8,7 @@ import { faqNode, graph, webPageNode } from "../../lib/seo";
 import { origin } from "../../lib/site";
 
 const page = guide("/alternatives/ahrefs");
+const updated = "2026-11-26";
 const faqs = [
   {
     q: "Who is Ahrefs Brand Radar a better fit for?",
@@ -19,13 +20,12 @@ const faqs = [
   },
 ];
 const jsonLd = graph(
-  webPageNode({ title: page.title, description: page.description, url: origin + page.path, date: "2026-11-26" }),
+  webPageNode({ title: page.title, description: page.description, url: origin + page.path, date: updated }),
   faqNode(faqs),
 );
 ---
-<Page title={page.title} description={page.description} path={page.path} kicker="Alternatives" kickerHref="/alternatives" section="alternatives" jsonLd={jsonLd}>
-  <h1>Byname and Ahrefs Brand Radar</h1>
-  <p class="byline">Updated <time datetime="2026-11-26">November 26, 2026</time></p>
+<Page page={page} updated={updated} jsonLd={jsonLd}>
+  <Fragment slot="title">Byname and <em>{page.product}</em></Fragment>
   <p>Ahrefs Brand Radar studies how a brand shows up in AI answers. Byname is an open source AI visibility tracker (AEO / GEO) you run yourself. Brand Radar starts from Ahrefs's keyword index. Byname starts from the questions you type in.</p>
   <p>This page is a description, not a ranking.</p>
 

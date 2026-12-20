@@ -1,16 +1,25 @@
 ---
 import Base from "../layouts/Base.astro";
-import "../styles/docs.css";
+import Intro from "../components/Intro.astro";
 Astro.response.status = 404;
 ---
-<Base title="Not found · Byname" description="This page does not exist." path={Astro.url.pathname} bodyClass="docs">
-  <main class="wrap docs-layout" id="main" style="grid-template-columns: 1fr">
-    <article class="docs-main">
-      <p class="docs-kicker">404</p>
-      <div class="prose">
-        <h1>Nothing here</h1>
-        <p class="lede-doc">This page does not exist. Try the <a href="/docs/">docs</a> or the <a href="/">home page</a>.</p>
-      </div>
-    </article>
+<Base title="Page not found · Byname" description="This page does not exist." path={Astro.url.pathname}>
+  <main id="main">
+    <Intro section="Error 404">
+      <Fragment slot="title">Page <em>not found.</em></Fragment>
+      <p>We couldn’t find a page at this address.</p>
+    </Intro>
+    <nav class="wrap" aria-label="Where to go next">
+      <a class="go" href="/">Back to Byname</a>
+      <a class="go" href="/docs/">Browse the docs</a>
+      <a class="go" href="/blog">Read the blog</a>
+    </nav>
   </main>
 </Base>
+
+<style>
+  nav { display: flex; flex-wrap: wrap; gap: 12px 6vw; padding-block: clamp(42px, 6vw, 96px); }
+  a { display: flex; align-items: center; min-height: 44px; font: 450 clamp(28px, 2.4vw, 38px)/1.2 var(--serif); letter-spacing: -.03em; }
+  a::after { font: 400 .8em/1 var(--sans); color: var(--you); }
+  a:hover { color: var(--you); }
+</style>

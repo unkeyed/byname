@@ -1,10 +1,10 @@
 ---
-import instruments from "../assets/instruments.webp";
+import Engraving from "./Engraving.astro";
 ---
 <section class="wrap" aria-label="Following up after a check">
-  <div class="follow-up" style={{ "--instruments": `url(${instruments.src})` }}>
+  <div class="follow-up">
     <article id="lost">
-      <div class="engraving" aria-hidden="true"></div>
+      <Engraving instrument="telescope" />
       <h2>Catch a drop.</h2>
       <p>Get a Slack message or email when your brand disappears from an answer. Compare checks to see who took your place.</p>
       <details>
@@ -22,7 +22,7 @@ import instruments from "../assets/instruments.webp";
       </details>
     </article>
     <article id="noise">
-      <div class="engraving" aria-hidden="true"></div>
+      <Engraving instrument="sextant" />
       <h2>Rule out noise.</h2>
       <p>Ask the same question up to five times per check. Byname shows how often you appeared and whether a shift could be chance.</p>
       <details>
@@ -41,7 +41,7 @@ import instruments from "../assets/instruments.webp";
       </details>
     </article>
     <article id="fix">
-      <div class="engraving" aria-hidden="true"></div>
+      <Engraving instrument="book" />
       <h2>Test your fix.</h2>
       <p>Publish a page that answers a missed question. Link it in Byname to see when AI apps start citing it and naming you again.</p>
       <details>

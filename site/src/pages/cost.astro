@@ -6,15 +6,15 @@ import { faqNode, graph, webPageNode } from "../lib/seo";
 import { origin } from "../lib/site";
 
 const page = guide("/cost");
-const updated = "2026-11-26";
+const updated = "2026-12-19";
 const faqs = [
   {
     q: "What does Byname cost?",
-    a: "Byname is free and open source. You pay your own AI provider call costs, and you pay for the computer and the Postgres database you run it on. There is no seat price and no hosted plan.",
+    a: "Byname is free and open source. You pay for provider calls, the machine that runs Byname and a Postgres database. There’s no per-seat fee.",
   },
   {
     q: "What did one check cost?",
-    a: "A check on November 26, 2026 ran 390 answers and cost $2.96. Answers on the apps used in that check cost $0.0024 to $0.015 each. The estimate for a check of that size every 3 days is $44.12 a month.",
+    a: "On November 26, 2026, a check ran 13 questions across 10 app and model combinations, three times each. Providers charged $2.96 for the 390 answers, with individual answers costing between $0.0024 and $0.015.",
   },
   {
     q: "Is there a seat price or a hosted plan?",
@@ -26,23 +26,26 @@ const jsonLd = graph(
   faqNode(faqs),
 );
 ---
-<Page title={page.title} description={page.description} path={page.path} kicker="Cost" section="cost" jsonLd={jsonLd}>
-  <h1>What Byname costs</h1>
-  <p class="byline">Updated <time datetime={updated}>November 26, 2026</time></p>
-  <h2>{faqs[0].q}</h2>
+<Page page={page} updated={updated} jsonLd={jsonLd}>
+  <Fragment slot="title">What Byname <em>costs</em></Fragment>
   <p>{faqs[0].a}</p>
+  <dl class="sample" aria-label="Sample check on November 26, 2026">
+    <div><dt>Questions</dt><dd>13</dd></div>
+    <div><dt>Answers</dt><dd>390</dd></div>
+    <div><dt>Provider fees</dt><dd>$2.96</dd></div>
+  </dl>
 
   <h2>{faqs[1].q}</h2>
   <p>{faqs[1].a}</p>
-  <p>That check asked 13 questions in 10 AI app lines, 3 times each. The default schedule in Byname is every 3 days. A spend cap per check stops a check that passes it. The default cap is $5, so a check of this size fits under it.</p>
-  <p>The $2.96 is what that check cost. It is not a price Byname charges. If you use <a href="https://treg.to">Treg</a>, Treg bills you per answer. If you use your own provider key or gateway, that provider bills you.</p>
+  <p>If you use <a href="/docs/engines/treg#cost">Treg</a>, Treg bills you per answer. Otherwise your provider or gateway bills you directly. <strong>Check now</strong> shows an estimate before you start. Once a check passes its spending cap, $5 by default, Byname stops asking new questions.</p>
 
-  <h2>A month</h2>
-  <p>The estimate for running a check of that size every 3 days is $44.12 a month. Your number will differ if you change the questions, the AI apps, how many times each question is asked, or the schedule.</p>
-  <p>Token-billed apps cost a different amount on every answer. The developer tools are the expensive ones. In the sample below, Claude Code is $55 per 1,000 answers and Codex CLI is $73 per 1,000. They are off until you turn them on.</p>
+  <h2>Estimate your monthly spend</h2>
+  <p>Open <strong>Settings → Schedule and limits</strong> to see your monthly estimate, actual spend and caps. The estimate uses your questions, enabled apps and models, repeats and schedule. It also includes paid social searches if you turn them on.</p>
+  <p>The sample setup had a separate estimate of $44.12 a month on a three-day schedule. A single check can cost more or less than projected, especially when providers bill by the number of tokens in an answer.</p>
 
   <h2>Sample cost per AI app</h2>
-  <p>Byname shows this sample before your first check. It is what 1,000 calls cost at the price one call cost in a sample on November 21, 2026. The <a href="/docs/engines/surfaces">AI apps page</a> is the list the app follows, and <code>GET /v1/costs</code> returns the current sample.</p>
+  <p>These figures use the cost of a single call on November 21, 2026, scaled to 1,000 answers. See the <a href="/docs/engines/surfaces">accuracy labels</a> for how each answer is collected. For your current rates, use <code>GET /v1/costs</code>.</p>
+  <div class="table-scroll cost-table" tabindex="0" role="region" aria-label="Sample costs by AI app">
   <table>
     <thead>
       <tr><th>AI app</th><th>Label</th><th>Sample per 1,000 answers</th></tr>
@@ -62,6 +65,7 @@ const jsonLd = graph(
       <tr><td>Perplexity app</td><td>Stand-in, not the real app</td><td>$6.10</td></tr>
     </tbody>
   </table>
+  </div>
   <p>The ChatGPT app, the Gemini app, and Google AI Mode are on by default. No developer tool is on by default.</p>
 
   <h2>Social search</h2>
@@ -78,3 +82,24 @@ const jsonLd = graph(
     links={[{ href: "/docs/self-hosting", title: "Self-host Byname" }]}
   />
 </Page>
+
+<style>
+  .sample {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    border-block: 1px solid var(--rule-2);
+    padding-block: 28px;
+    margin: 32px 0;
+    text-align: center;
+  }
+  .sample div { display: flex; flex-direction: column-reverse; justify-content: end; gap: 6px; }
+  .sample div + div { border-left: 1px solid var(--rule); }
+  dt { font: 500 15px/1.35 var(--sans); }
+  dd { font: 450 clamp(38px, 5vw, 60px)/1 var(--serif); margin: 0; letter-spacing: -.04em; color: var(--ink); }
+  .sample div:last-child dd { color: var(--you); }
+  @media (max-width: 520px) {
+    .sample { padding-block: 20px; grid-template-columns: 1fr 1fr 1.25fr; }
+    dt { font-size: 13px; }
+    dd { font-size: 34px; }
+  }
+</style>

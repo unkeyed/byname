@@ -1,13 +1,13 @@
 // Structured data for the cost page, the comparisons, and the posts.
 // Nodes omit @context. The layout wraps them in one @graph.
 
-export function articleNode(opts: { title: string; description: string; url: string; date: string }) {
+export function articleNode(opts: { title: string; description: string; url: string; date: string; updated?: string }) {
   return {
     "@type": "Article",
     headline: opts.title,
     description: opts.description,
     datePublished: opts.date,
-    dateModified: opts.date,
+    dateModified: opts.updated ?? opts.date,
     author: { "@type": "Person", name: "James Perkins" },
     publisher: { "@type": "Organization", name: "Byname", url: "https://byname.dev" },
     mainEntityOfPage: opts.url,

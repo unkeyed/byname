@@ -1,0 +1,28 @@
+/* Documentation and comparison indexes. */
+.directory { padding-block: clamp(38px, 4.4vw, 72px) 42px; }
+.directory section:not([hidden]) ~ section { margin-top: clamp(42px, 4vw, 72px); }
+.directory section > h2 { font-size: clamp(35px, 3.2vw, 49px); line-height: 1.1; letter-spacing: -.042em; margin-bottom: 22px; }
+.directory-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 6vw; }
+.directory-list a {
+  position: relative;
+  padding: 24px 44px 26px 0;
+  text-decoration: none;
+  border-top: 1px solid var(--rule-2);
+}
+.directory-list a::after { content: "→"; position: absolute; top: 24px; right: 4px; color: var(--you); font: 400 24px/1 var(--sans); transition: transform .15s; }
+.directory-list a:hover { color: var(--you); }
+.directory-list a:hover::after { transform: translateX(4px); }
+.directory-list :is(h2, h3) { font: 450 clamp(26px, 2vw, 33px)/1.16 var(--serif); letter-spacing: -.029em; margin: 0; }
+.directory-list p { margin: 8px 0 0; color: var(--ink-2); line-height: 1.55; font-size: 16px; }
+.directory-note { border-top: 1px solid var(--rule-2); margin-top: 30px; padding-top: 24px; font-size: 15px; color: var(--ink-3); }
+.directory-note p { max-width: 54em; margin: 0; }
+.directory-note a { color: var(--you); text-underline-offset: 3px; }
+@media (max-width: 760px) {
+  .directory { padding-block: 32px; }
+  .directory-list { grid-template-columns: minmax(0, 1fr); }
+  .directory-list a { padding: 20px 0; }
+  .directory-list a::after { top: 21px; font-size: 21px; }
+  .directory-list :is(h2, h3) { padding-right: 34px; }
+  .directory section > h2 { margin-bottom: 16px; }
+  .directory-note { margin-top: 22px; }
+}

@@ -1,6 +1,8 @@
 # Other brands and logos
 
-People new to AI answers rarely know who they compete with there. The brands an AI app suggests instead of you are often not the ones you would list yourself. So Byname reads each answer for the brands it offers as a choice, and lists the ones you don't track under **AI answers > Competitors > Also named in answers**. One click tracks a brand as a competitor.
+Find brands that AI apps recommend alongside yours, review their logos and choose which competitors to track.
+
+Open **AI answers > Competitors > Also named in answers** to see brands the answers offer as alternatives. Select **Track** to add one as a competitor.
 
 Byname also shows a logo next to every brand in its lists: your brand, your competitors and the brands you don't track.
 
@@ -50,7 +52,7 @@ Each brand shows how many of the answers in the selected range named it, the que
 - **Track** makes it a competitor, with every spelling answers used as an alias. It counts in share of mentions and every other score from then on, and Byname scores every past answer again, locally and for free, so its history is there at once.
 - **Not a competitor** takes it off the list. Its answers are still read, and **Not competitors** above the list brings it back.
 
-**This week** has a to-do for a brand you don't track that the latest check named in at least 3 answers and a fifth of them, with **Track** next to it. The question drawer and the full answer show the brands an answer named that you don't track, set apart from yours: a dashed outline in the drawer, and a dashed underline in the answer.
+**Next actions** on **This week** can suggest up to two untracked brands that appeared in at least three answers and at least a fifth of the latest check. Select **Track** to add one. The question drawer and the full answer show the brands an answer named that you don't track, set apart from yours: a dashed outline in the drawer, and a dashed underline in the answer.
 
 ## Brands you don't track never change a score
 

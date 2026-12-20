@@ -1,0 +1,24 @@
+---
+import instruments from "../assets/instruments.webp";
+interface Props {
+  instrument: "telescope" | "sextant" | "book";
+}
+const position = { telescope: "left", sextant: "center", book: "right" };
+---
+<div
+  class="engraving"
+  style={{ backgroundImage: `url(${instruments.src})`, backgroundPosition: position[Astro.props.instrument] }}
+  aria-hidden="true"
+></div>
+
+<style>
+  .engraving {
+    aspect-ratio: 1;
+    background-size: 300% auto;
+    background-repeat: no-repeat;
+    mix-blend-mode: multiply;
+  }
+  @media (prefers-color-scheme: dark) {
+    .engraving { filter: invert(1); mix-blend-mode: screen; }
+  }
+</style>

@@ -115,13 +115,14 @@ function openLinkedDetails() {
 addEventListener("hashchange", openLinkedDetails);
 openLinkedDetails();
 
-// The sticky masthead and mobile menu.
+// The sticky masthead and the site and guide menus.
 if ($(".mast")) {
   const mast = $(".mast");
   const onScroll = () => mast.classList.toggle("scrolled", scrollY > 8);
   addEventListener("scroll", onScroll, { passive: true });
   onScroll();
-  const menu = $(".mast-menu");
+}
+for (const menu of $$(".mast-menu, .docs-menu")) {
   $$("a", menu).forEach((a) => a.addEventListener("click", () => { menu.open = false; }));
   document.addEventListener("click", (e) => {
     if (menu.open && !menu.contains(e.target)) menu.open = false;

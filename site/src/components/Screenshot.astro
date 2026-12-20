@@ -1,0 +1,117 @@
+---
+interface Props {
+  wide: ImageMetadata;
+  phone: ImageMetadata;
+  dark?: ImageMetadata;
+  phoneDark?: ImageMetadata;
+  alt: string;
+  title: string;
+}
+const { wide, phone, dark, phoneDark, alt, title } = Astro.props;
+---
+<div class="screenshot">
+  <a href={wide.src} aria-label={`Enlarge the ${title} screenshot`}>
+    <picture>
+      {phoneDark && <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset={phoneDark.src} width={phoneDark.width} height={phoneDark.height} />}
+      <source media="(max-width: 600px)" srcset={phone.src} width={phone.width} height={phone.height} />
+      {dark && <source media="(prefers-color-scheme: dark)" srcset={dark.src} width={dark.width} height={dark.height} />}
+      <img src={wide.src} width={wide.width} height={wide.height} loading="lazy" decoding="async" alt={alt} />
+    </picture>
+    <span class="expand" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M15 3h6v6M21 3l-7 7M9 21H3v-6m0 6 7-7"/></svg>
+    </span>
+  </a>
+  <dialog aria-label="Enlarged app screenshot" class="screenshot-dialog">
+    <button class="dismiss" type="button" aria-label="Close screenshot">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg>
+    </button>
+    <button class="resize" type="button" aria-label="Zoom in" aria-pressed="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+        <circle cx="10" cy="10" r="7" /><path d="m15 15 6 6M7 10h6" /><path class="plus" d="M10 7v6" />
+      </svg>
+    </button>
+  </dialog>
+</div>
+
+<script>
+  // The full-resolution file is also a direct link for opening in another tab.
+  for (const frame of document.querySelectorAll(".screenshot")) {
+    const link = frame.querySelector("a")!;
+    const zoom = frame.querySelector("dialog")!;
+    const resize = zoom.querySelector<HTMLButtonElement>(".resize")!;
+
+    function setZoom(large: boolean) {
+      zoom.classList.toggle("large", large);
+      resize.setAttribute("aria-pressed", String(large));
+      resize.setAttribute("aria-label", large ? "Fit to screen" : "Zoom in");
+    }
+
+    link.addEventListener("click", event => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || !zoom.showModal) return;
+      event.preventDefault();
+      const source = link.querySelector("img")!;
+      const img = new Image();
+      img.src = source.currentSrc || link.href;
+      img.alt = source.alt;
+      zoom.append(img);
+      zoom.showModal();
+    });
+    zoom.addEventListener("click", event => {
+      const target = event.target as Element;
+      if (target === zoom || target.closest(".dismiss")) zoom.close();
+      else if (target.closest(".resize, img")) setZoom(!zoom.classList.contains("large"));
+    });
+    zoom.addEventListener("close", () => {
+      zoom.querySelector("img")?.remove();
+      setZoom(false);
+    });
+  }
+</script>
+
+<style>
+  .screenshot > a {
+    position: relative;
+    display: block;
+    cursor: zoom-in;
+    border-radius: 16px;
+    box-shadow: var(--screenshot-shadow, 0 0 0 1px var(--rule), 0 12px 32px -15px rgb(0 10 47 / .2));
+  }
+  .screenshot > a img { width: 100%; border-radius: inherit; }
+  .screenshot > a picture { display: block; border-radius: inherit; }
+  .expand, .screenshot-dialog button {
+    display: grid;
+    place-items: center;
+    height: 44px;
+    width: 44px;
+    border-radius: 50%;
+    border: 1px solid rgb(255 255 255 / .32);
+    background: var(--navy);
+    color: white;
+    box-shadow: 0 4px 16px rgb(0 10 47 / .25);
+  }
+  .expand { position: absolute; bottom: 18px; right: 18px; transition: transform .2s; }
+  .expand svg, .screenshot-dialog svg { width: 20px; height: 20px; }
+  .screenshot > a:hover .expand { transform: scale(1.1); }
+  .screenshot-dialog {
+    background: transparent;
+    border: 0;
+    padding: 0;
+    margin: auto;
+    max-width: 100%;
+    max-height: 100%;
+    overflow: visible;
+  }
+  .screenshot-dialog::backdrop { background: rgb(1 9 33 / .9); }
+  .screenshot-dialog :global(img) { width: auto; height: auto; cursor: zoom-in; max-height: 94dvh; max-width: 96vw; border-radius: 12px; }
+  .screenshot-dialog button { position: fixed; right: 14px; top: 14px; cursor: pointer; z-index: 1; }
+  .screenshot-dialog .resize { top: 68px; }
+  .screenshot-dialog.large { overflow: auto; border-radius: 10px; max-width: 98vw; max-height: 96dvh; }
+  .screenshot-dialog.large :global(img) { cursor: zoom-out; max-width: none; max-height: none; }
+  .screenshot-dialog.large .plus { display: none; }
+  :global(html:has(.screenshot-dialog[open])) { overflow: hidden; }
+  .screenshot-dialog button:focus-visible { outline-color: var(--gold); }
+  @media (max-width: 600px) {
+    .screenshot { max-width: 360px; margin-inline: auto; }
+    .expand { right: 10px; bottom: 10px; }
+  }
+</style>

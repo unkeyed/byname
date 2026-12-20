@@ -1,0 +1,160 @@
+/* Shared reading styles for articles and rendered Markdown. The docs
+   navigation and the article measure have independent layouts. */
+.prose {
+  min-width: 0;
+  font-size: 17px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+  color: var(--ink-2);
+}
+.article-body { --max: 746px; padding-block: clamp(40px, 4.4vw, 76px) 42px; font-size: 18px; }
+.prose :is(h1, h2, h3, h4, strong) { color: var(--ink); }
+.prose h1 { font-size: clamp(44px, 4.2vw, 64px); line-height: 1.04; letter-spacing: -.042em; margin-bottom: 20px; }
+.prose h2 { font-size: clamp(32px, 2.65vw, 42px); line-height: 1.12; letter-spacing: -.035em; margin: 1.55em 0 16px; }
+.prose h3 { font: 600 21px/1.35 var(--sans); letter-spacing: -.018em; margin: 34px 0 10px; }
+.prose h4 { font: 600 17px/1.4 var(--sans); margin: 26px 0 8px; }
+.prose :is(h2, h3, h4) { position: relative; }
+.prose :first-child:is(h2, h3) { margin-top: 0; }
+.prose p, .prose ul, .prose ol, .prose pre, .prose blockquote { margin: 0 0 1.1em; }
+.article-body > p:first-child { font: 420 clamp(21px, 1.55vw, 24px)/1.55 var(--sans); letter-spacing: -.012em; color: var(--ink); }
+.prose ul, .prose ol { padding-left: 1.4em; }
+.prose li { padding-left: .24em; }
+.prose li + li { margin-top: 10px; }
+.prose li > :is(ul, ol, pre) { margin-top: 12px; }
+.prose li::marker { color: var(--you); font-weight: 550; }
+.prose strong { font-weight: 600; }
+.prose a { color: var(--you); text-decoration: underline; text-underline-offset: .18em; text-decoration-thickness: 1px; }
+.prose a:hover { text-decoration-thickness: 2px; }
+.prose .anchor {
+  position: absolute;
+  right: 100%;
+  padding-right: .25em;
+  opacity: 0;
+  font: 400 .65em/1.65 var(--mono);
+  text-decoration: none;
+  transition: opacity .15s;
+}
+.prose :is(h2, h3, h4):hover .anchor, .prose .anchor:focus-visible { opacity: 1; }
+.prose code {
+  padding: .06em .28em;
+  border-radius: 5px;
+  background: var(--you-wash);
+  color: var(--ink);
+  font-size: .85em;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.prose a code { color: inherit; }
+.prose pre {
+  padding: 19px 21px;
+  border-radius: 12px;
+  background-color: #0c1c41 !important; /* Also behind Astro's inline syntax colors. */
+  color: #e8ecfe;
+  overflow-x: auto;
+  font-size: 14px;
+  line-height: 1.65;
+  tab-size: 4;
+}
+.prose pre code { padding: 0; background: none; color: inherit; font-size: inherit; }
+.prose blockquote { padding: 2px 0 2px 22px; border-left: 2px solid var(--you); }
+.prose blockquote > :last-child { margin-bottom: 0; }
+.prose hr { border: 0; border-top: 1px solid var(--rule); margin: 40px 0; }
+
+.snippet {
+  position: relative;
+  margin: 16px 0 22px;
+  color: #d4defb;
+  background: #0c1c41;
+  border: 1px solid rgb(148 172 239 / .2);
+  border-radius: 13px;
+}
+.snippet::before {
+  content: attr(data-language);
+  display: block;
+  padding: 0 19px;
+  font: 500 12px/43px var(--mono);
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  border-bottom: 1px solid rgb(197 213 255 / .16);
+}
+.prose .snippet pre { margin: 0; padding-block: 16px; }
+.snippet pre:focus-visible { outline-offset: -3px; outline-color: var(--gold); }
+.snippet button {
+  position: absolute;
+  top: 0;
+  right: 0;
+  height: 43px;
+  padding: 0 19px;
+  cursor: pointer;
+  color: var(--gold);
+  background: none;
+  border: 0;
+  font: 550 14px/1 var(--sans);
+}
+.snippet button:hover { text-decoration: underline; text-underline-offset: 4px; }
+.snippet button:focus-visible { outline-color: var(--gold); outline-offset: -4px; }
+
+/* Keep wide comparisons and long API names scrollable within their own
+   table while allowing shorter tables to fit on phones. */
+.table-scroll {
+  max-width: 100%;
+  margin: 24px 0;
+  overflow-x: auto;
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  background: var(--sheet);
+}
+.prose table { width: 100%; border-collapse: collapse; font-size: 15px; line-height: 1.5; }
+.prose th, .prose td { padding: 13px 16px; text-align: left; vertical-align: top; min-width: 8.5em; overflow-wrap: normal; }
+.prose th { background: var(--sheet-2); color: var(--ink); font-size: 14px; font-weight: 600; }
+.prose td { border-top: 1px solid var(--rule); }
+.prose td:first-child { color: var(--ink); font-weight: 500; }
+.prose td code { overflow-wrap: break-word; }
+.prose td:first-child code { white-space: nowrap; }
+.prose td:last-child { min-width: 11em; }
+.prose .table-scroll:not(.stacked) tr:hover td { background-color: var(--you-wash); }
+.prose .compare-table { margin-inline: min(0px, max(-176px, (746px - 100vw) / 2 + var(--gutter))); max-width: none; }
+.compare-table td { min-width: 10em; }
+.compare-table td:first-child, .compare-table th:first-child { min-width: 7em; background: var(--sheet-2); }
+.compare-table :is(td, th):nth-child(2) { background: var(--you-wash); color: var(--ink); }
+.cost-table :is(th, td):last-child { text-align: right; font-variant-numeric: tabular-nums; }
+.cell-label { display: none; }
+.stacked :is(table, tbody, tr) { display: block; }
+.stacked thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.stacked tr { padding: 0 0 12px; }
+.stacked tr + tr { border-top: 1px solid var(--rule); }
+.prose .stacked td {
+  display: grid;
+  grid-template-columns: min(28%, 10rem) minmax(0, 1fr);
+  gap: 16px;
+  border: 0;
+  padding: 5px 18px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.prose .stacked td:first-child { background: var(--sheet-2); padding-block: 12px; font-weight: 600; margin-bottom: 8px; }
+.prose .stacked td code { white-space: normal; overflow-wrap: anywhere; }
+.stacked .cell-label { display: block; padding-top: 1px; color: var(--ink-3); font-size: .92em; font-weight: 550; }
+@media (max-width: 480px) {
+  .prose .stacked td { gap: 10px; padding-inline: 14px; }
+  .prose .stacked td:first-child, .prose .stacked td.long-value { display: block; }
+  .stacked td.long-value .cell-label { margin-bottom: 5px; }
+  .stacked td:first-child .cell-label { display: none; }
+  .stacked td:first-child code { font-size: .98em; }
+}
+@media (max-width: 759px) {
+  .prose { font-size: 16px; line-height: 1.65; }
+  .article-body { font-size: 17px; }
+  .article-body > p:first-child { font-size: 19px; }
+  .prose h1 { font-size: clamp(37px, 9.6vw, 50px); }
+  .prose h2 { font-size: 31px; }
+  .prose h3 { font-size: 19px; }
+  .prose pre { font-size: 13px; padding: 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .prose li > .snippet { margin-left: -1.64em; }
+  .prose .anchor { font-size: .5em; line-height: 2; }
+  .prose th, .prose td { padding: 11px 12px; }
+  .prose table { font-size: 14px; }
+}
+@media (forced-colors: active) {
+  .table-scroll, .prose pre { border: 1px solid CanvasText; }
+}

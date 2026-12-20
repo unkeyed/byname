@@ -1,5 +1,6 @@
 ---
 import Page from "../../layouts/Page.astro";
+import ReportFigure from "../../components/ReportFigure.astro";
 import Related from "../../components/Related.astro";
 import { guide } from "../../lib/reading";
 import { articleNode, faqNode, graph } from "../../lib/seo";
@@ -7,10 +8,11 @@ import { origin } from "../../lib/site";
 
 const page = guide("/blog/seo-social-and-ai-visibility");
 const date = page.date!;
+const updated = "2026-12-19";
 const faqs = [
   {
     q: "What tool tracks SEO, social and AI visibility in one place?",
-    a: "Byname does. It is an open source AI visibility tracker (AEO / GEO) you run yourself. One install reads AI answers, Google Search Console, Bing Webmaster Tools, and public posts that name you on X, Reddit, Hacker News, LinkedIn, YouTube, Threads, and Bluesky.",
+    a: "Byname brings AI answers, search traffic and public mentions into one self-hosted app. Start with This week to spot a change, then open the answer, search query or post behind it.",
   },
   {
     q: "Does Byname add Google and Bing together?",
@@ -18,33 +20,35 @@ const faqs = [
   },
   {
     q: "Which social networks does Byname search?",
-    a: "X, Reddit, Hacker News, LinkedIn, YouTube, Threads, and Bluesky. A post is kept only when it uses your name as a whole word. You can leave out your team's own accounts. Social search is off until you turn it on.",
+    a: "Byname can search X, Reddit, Hacker News, LinkedIn, YouTube, Threads and Bluesky. Turn on social search under Settings → Social and exclude your team’s accounts if you want to focus on other people’s posts.",
   },
 ];
 const jsonLd = graph(
-  articleNode({ title: page.title, description: page.description, url: origin + page.path, date }),
+  articleNode({ title: page.title, description: page.description, url: origin + page.path, date, updated }),
   faqNode(faqs),
 );
 ---
-<Page title={page.title} description={page.description} path={page.path} kicker="Post" kickerHref="/blog" section="blog" published={date} jsonLd={jsonLd}>
-  <h1>{page.title}</h1>
-  <p class="byline"><time datetime={date}>November 26, 2026</time> · James Perkins</p>
+<Page page={page} updated={updated} jsonLd={jsonLd}>
+  <Fragment slot="title">What tool tracks SEO, social and AI visibility <em>in one place?</em></Fragment>
   <p>{faqs[0].a}</p>
 
-  <h2>AI answers</h2>
-  <p>You write the questions your buyers ask. Byname asks them in the AI apps you pick, on a schedule you set, up to five times each. It keeps every answer, who was named and at what position, which sites were linked, and what the call cost.</p>
-  <p>Seven of the apps are read from the product a person uses: the ChatGPT app, the Gemini app, Google AI Mode, Google AI Overview, Microsoft Copilot, Bing AI Mode, and Brave. Claude Code, Gemini CLI, and Codex CLI are asked with your team's model and web search on. Byname labels those as the same model, not the full tool, because the call does not include the tool's own system prompt or agent loop. The Claude app and the Perplexity app are stand-ins, and the label says so. Answers with different labels are never averaged.</p>
-  <p>Each score carries the range the true share likely falls in. A move between checks says whether it is real or may be noise.</p>
+  <h2>Did AI apps name you or link to you?</h2>
+  <p>Write the questions your buyers ask and choose the <a href="/docs/engines/surfaces">AI apps</a> you want to check. Byname saves each answer, which brands appeared, their order, the links and what the call cost.</p>
+  <ReportFigure name="this-week" />
+  <p><strong>This week</strong> compares the latest score with the range from your previous three to five scored checks. Select <strong>Named you</strong> or <strong>Linked to your site</strong> to see the <a href="/docs/scores#how-sure-a-score-is">confidence interval</a> for that check. Under <strong>AI answers → What changed</strong>, you can see which answers gained or lost a mention.</p>
 
-  <h2>Search</h2>
-  <p>{faqs[1].a} The numbers are clicks, appearances, click rate, and average position, from each engine's own webmaster tools. Byname only reads. For Google it can also say whether a page change helped, against pages you left alone. That part is marked experimental in the app.</p>
+  <h2>What brought people to your site?</h2>
+  <p>Connect Google Search Console or Bing Webmaster Tools. Open <a href="/docs/search">Search → Traffic</a> to find the searches and pages behind a change in clicks. Switch engines to compare their reports.</p>
+  <h3>{faqs[1].q}</h3>
+  <p>{faqs[1].a}</p>
+  <p>For Google, <a href="/docs/changes">Site changes</a> compares the performance of pages you edited with pages you left alone. The result is experimental. For visits from AI apps, send request logs to <a href="/docs/crawlers">AI crawlers</a> to see which pages they fetched and why.</p>
 
-  <h2>Social</h2>
-  <p>{faqs[2].a} Six of the networks are searched through Treg. Bluesky uses its public API and costs nothing.</p>
+  <h2>{faqs[2].q}</h2>
+  <p>{faqs[2].a} Six networks use Treg. Bluesky’s public API is free.</p>
+  <p>Open <a href="/docs/social">Social</a> to review the matches. Only <strong>Relevant</strong> posts count in <strong>This week</strong> and digests. Check <strong>Name only</strong> for ambiguous mentions and choose <strong>Keep</strong> or <strong>Hide</strong>. You can revisit a decision in <strong>Hidden</strong>.</p>
 
-  <h2>One install, several brands</h2>
-  <p>Each brand has its own questions, competitors, schedule, results, and MCP server. The team and the provider keys are shared. A coding agent signs in over MCP and can ask what changed. Scripts use a scoped API key.</p>
-  <p>The software is MIT licensed. You pay the provider calls, not a seat. <a href="/cost">What Byname costs</a> has the numbers from one real check: $2.96 for 390 answers, and an estimate of $44.12 a month at that size every 3 days.</p>
+  <h2>Track several brands</h2>
+  <p>Each brand has its own questions, competitors, schedule, results and <a href="/docs/agents">MCP server</a>. Your team shares one installation and one set of provider keys. Byname is open source. You pay for hosting and <a href="/cost">provider calls</a>.</p>
 
   <Related
     paths={["/cost", "/alternatives", "/blog/developer-tools-startup"]}

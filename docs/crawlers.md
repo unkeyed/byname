@@ -1,6 +1,8 @@
 # AI crawlers
 
-ChatGPT, Claude, Perplexity and other AI apps fetch your pages for three reasons: live, because a person asked the app something; to build the index the app searches before it answers; and to train models. These crawlers do not run JavaScript, so an analytics script or a tracking pixel never sees them. Your site's request logs do. **Search > AI crawlers** shows which AI crawlers fetched your site, why, which pages and when, from the logs your platform already makes.
+Send request logs to Byname to see which AI crawlers visit your site, which pages they fetch and why.
+
+Open **Search > AI crawlers** to see requests for live questions, search indexing and model training. Crawlers that skip JavaScript can visit a page without triggering your analytics script. Their requests still appear in your server logs.
 
 You send the logs to one URL. Byname reads whatever shape your platform sends, keeps only the requests from a crawler in [the crawler table](#the-crawlers-byname-recognizes), and drops every other line.
 

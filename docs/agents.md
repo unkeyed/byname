@@ -1,8 +1,10 @@
 # Connect agents to Byname
 
-Agents reach Byname in two ways. The MCP servers, at `/mcp` and at `/e/<slug>/mcp` for each entity, give an agent tools to read results and, with the right scopes, change the setup or start a check. The REST API under `/v1` does the same over plain HTTP. Both call the same code as the web UI, so an agent sees exactly what your team sees.
+Use MCP or the REST API to read the same results as your team, change settings or start a check.
 
-They sign in differently. An MCP client signs in as you, in your browser, and needs no key. The REST API takes an API key. Both carry scopes, so you decide what each agent can do.
+Connect an MCP client to `/mcp` for the first brand or `/e/<slug>/mcp` for another brand. The REST API under `/v1` offers the same operations over HTTP. Both use the same code as the web UI.
+
+An MCP client signs in as you through your browser and needs no key. The REST API takes an API key. Both carry scopes, so you decide what each agent can do.
 
 In the examples, replace `https://byname.example.com` with your Byname URL, which is its `PUBLIC_URL`.
 

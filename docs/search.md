@@ -1,8 +1,10 @@
 # Search engines
 
-Byname reads how often your site appears in Google and Bing results and how many people click, from each engine's own webmaster tools, Google Search Console and Bing Webmaster Tools. It puts each engine's numbers on **Search > Traffic**, on the same timeline as your AI answers: daily clicks, appearances (impressions), click rate (CTR, clicks divided by appearances) and average position (1 is the top), clicks from searches with your name against searches without it, top pages and searches, and progress toward goals. Byname calls each engine's API directly and only reads. No third party sits in between, and Treg is not involved.
+Connect Google Search Console or Bing Webmaster Tools to see clicks, impressions, rankings and top searches alongside AI answers.
 
-Connect one engine or both. Once two or more engines are connected or have data, **Search > Traffic** shows a **Search engine** switch with **Google** and **Bing**. Byname never adds Google and Bing together, because their days and what they count differ. [How Google and Bing differ](#how-google-and-bing-differ) lists each difference. **This week** shows a **Google clicks** card and a **Bing clicks** card, one for each engine with data. Until an engine is connected, it shows Admins **Connect a search engine** under **Finish setting up**.
+Open **Search > Traffic** for daily clicks, appearances (impressions), click rate (clicks divided by appearances) and average position (1 is the top). You can also compare searches with and without your name, see top pages and searches, and track progress toward goals. Byname reads each engine's API directly, without Treg.
+
+Connect one engine or both. Once two or more engines are connected or have data, **Search > Traffic** shows a **Search engine** switch with **Google** and **Bing**. Byname never adds Google and Bing together, because their days and what they count differ. [How Google and Bing differ](#how-google-and-bing-differ) lists each difference. **This week** shows a **Google clicks** card and a **Bing clicks** card, one for each engine with data. Until an engine is connected, Admins can open **Finish setting up** and select **Connect one**.
 
 Site changes, URL Inspection and Sign in with Google work with Google only. See [Site changes](changes.md).
 
@@ -10,7 +12,7 @@ Site changes, URL Inspection and Sign in with Google work with Google only. See 
 
 ## Connect an engine
 
-You connect engines in onboarding's fifth step, **Search engines**, or later under **Settings > Search engines**, which has one card per engine. Both offer the same forms and site picker. Only an Admin can connect an engine, and connecting needs a sign-in within the last 15 minutes. In onboarding, someone who is not an Admin sees a note to skip the step. The step is optional. It offers **Skip** until any engine has a site picked, and **Continue** after.
+You connect engines during onboarding in **Search engines**, or later under **Settings > Search engines**, which has one card per engine. Both offer the same forms and site picker. Only an Admin can connect an engine, and connecting needs a sign-in within the last 15 minutes. In onboarding, someone who is not an Admin sees a note to skip the step. The step is optional. It offers **Skip** until any engine has a site picked, and **Continue** after.
 
 | Engine | Method | You need | Best when |
 |---|---|---|---|
@@ -110,7 +112,7 @@ Byname syncs each connected engine once a day, inside the container, as the `sea
 
 ## How Google and Bing differ
 
-| | Google | Bing |
+| Reporting | Google | Bing |
 |---|---|---|
 | Days | Pacific Time days, as Google counts them | UTC days, as Bing counts them |
 | Site totals | Per day, web search only | Per day, every kind of Bing result: web, chat (Copilot), news, images and videos |

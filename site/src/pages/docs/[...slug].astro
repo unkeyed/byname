@@ -1,34 +1,100 @@
 ---
 import Base from "../../layouts/Base.astro";
 import DocsSidebar from "../../components/DocsSidebar.astro";
+import Star from "../../components/Star.astro";
+import ReportFigure from "../../components/ReportFigure.astro";
+import Prose from "../../components/Prose.astro";
 import "../../styles/docs.css";
-import { allDocs, description, headings, html, sectionOf, title } from "../../lib/docs";
+import { allDocs, description, headings, html, label, sectionOf, title } from "../../lib/docs";
 import { repo } from "../../lib/site";
 
 const docs = await allDocs();
-const doc = docs.find((d) => d.id === Astro.params.slug?.replace(/\/$/, ""));
-if (!doc) return Astro.rewrite("/404");
-const toc = headings(doc).filter((h) => h.depth === 2);
+const slug = Astro.params.slug?.replace(/\/$/, "");
+const index = docs.findIndex(d => d.id === slug);
+if (index === -1) return Astro.rewrite("/404");
+const doc = docs[index];
+const previous = docs[index - 1];
+const next = docs[index + 1];
+const toc = headings(doc).filter(h => h.depth === 2);
+const path = `/docs/${doc.id}`;
+const example = doc.id === "scores" ? "this-week" : doc.id === "handled" ? "handled" : undefined;
+// Show the relevant report after the introduction, before the first section.
+const content = html(doc);
+const start = example ? content.indexOf("<h2 ") : -1;
 ---
-<Base title={`${title(doc)} · Byname docs`} description={description(doc)} path={`/docs/${doc.id}`} type="article" markdown={`/docs/${doc.id}.md`} bodyClass="docs" docs>
-  <main class="wrap docs-layout" id="main">
+<Base title={`${title(doc)} · Byname docs`} description={description(doc)} path={path} type="article" markdown={`${path}.md`} bodyClass="doc-page" section="docs">
+  <div class="wrap docs-layout">
     <DocsSidebar docs={docs} active={doc.id} />
-    <article class="docs-main">
-      <a class="docs-back" href="/docs/">&larr; All docs</a>
-      <p class="docs-kicker">{sectionOf(doc.id)}</p>
-      <div class="prose" set:html={html(doc)} />
-      <div class="docs-edit">
-        <a href={`/docs/${doc.id}.md`}>View as Markdown</a>
-        <a href={`${repo}/blob/main/docs/${doc.id}.md`}>Edit this page on GitHub</a>
+    <main class="docs-main" id="main">
+      <div class="docs-tools">
+        <a class="all-docs" href="/docs/">All docs</a>
+        {toc.length > 1 && (
+          <details class="docs-menu">
+            <summary>On this page</summary>
+            <nav aria-label="On this page">
+              {toc.map(h => <a href={`#${h.slug}`}>{h.text}</a>)}
+            </nav>
+          </details>
+        )}
       </div>
-    </article>
-    <aside class="docs-toc" aria-label="On this page">
-      {toc.length > 1 && (
-        <nav class="toc">
-          <p class="side-title">On this page</p>
-          <ul>{toc.map((h) => <li><a href={`#${h.slug}`}>{h.text}</a></li>)}</ul>
-        </nav>
-      )}
-    </aside>
-  </main>
+      <p class="eyebrow"><Star />{sectionOf(doc.id)}</p>
+      <Prose>
+        {example && start !== -1 ? (
+          <>
+            <Fragment set:html={content.slice(0, start)} />
+            <ReportFigure name={example} />
+            <Fragment set:html={content.slice(start)} />
+          </>
+        ) : <Fragment set:html={content} />}
+      </Prose>
+      <div class="docs-edit">
+        <a href={`${path}.md`}>View as Markdown</a>
+        <a href={`${repo}/blob/main/docs/${doc.id}.md`}>Edit this page on GitHub ↗</a>
+      </div>
+      <nav class="docs-pager" aria-label="More documentation">
+        {previous && <a href={`/docs/${previous.id}`} rel="prev"><span>← Previous</span>{label(previous)}</a>}
+        {next && <a href={`/docs/${next.id}`} rel="next"><span>Next →</span>{label(next)}</a>}
+      </nav>
+    </main>
+    {toc.length > 1 && (
+      <nav class="docs-toc docs-rail" aria-label="On this page">
+        <p class="side-title">On this page</p>
+        {toc.map(h => (
+          <a href={`#${h.slug}`}>{h.text.split(/(?<=_)/).map((part, i) => <>{i > 0 && <wbr />}{part}</>)}</a>
+        ))}
+      </nav>
+    )}
+  </div>
 </Base>
+
+<script>
+  // Keep the current guide visible in a short sidebar without moving the page.
+  const sidebar = document.querySelector<HTMLElement>(".docs-groups")!;
+  const current = sidebar.querySelector<HTMLElement>('[aria-current="page"]')!;
+  function revealGuide() {
+    if (!sidebar.clientHeight) return;
+    const top = current.offsetTop - sidebar.scrollTop;
+    if (top < 0 || top + current.offsetHeight > sidebar.clientHeight) {
+      sidebar.scrollTop = current.offsetTop - sidebar.clientHeight / 2;
+    }
+  }
+  document.fonts.ready.then(revealGuide);
+  new ResizeObserver(revealGuide).observe(sidebar);
+
+  const links = document.querySelectorAll<HTMLAnchorElement>(".docs-toc a");
+  const headings = [...links].map(link => document.getElementById(link.hash.slice(1))!);
+  const mast = document.querySelector(".mast")!;
+  const tools = document.querySelector(".docs-tools")!;
+  let active = -1;
+  function updateOutline() {
+    const top = mast.clientHeight + tools.clientHeight + 36;
+    const index = headings.findLastIndex(heading => heading.getBoundingClientRect().top <= top);
+    if (index === active) return;
+    links[active]?.removeAttribute("aria-current");
+    active = index;
+    links[active]?.setAttribute("aria-current", "location");
+  }
+  window.addEventListener("scroll", updateOutline, { passive: true });
+  window.addEventListener("resize", updateOutline);
+  updateOutline();
+</script>

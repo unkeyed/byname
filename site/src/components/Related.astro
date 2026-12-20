@@ -18,7 +18,29 @@ const fromGuides = (Astro.props.paths ?? []).map((p) => {
 });
 const items = [...fromGuides, ...(Astro.props.links ?? [])];
 ---
-<h2>Related</h2>
-<ul>
-  {items.map((item) => <li><a href={item.href}>{item.title}</a></li>)}
-</ul>
+<nav class="related" aria-labelledby="related-title">
+  <h2 id="related-title">Related reading</h2>
+  {items.map(item => (
+    <a href={item.href}>{item.title}<span aria-hidden="true">→</span></a>
+  ))}
+</nav>
+
+<style>
+  .related { margin-top: clamp(48px, 6vw, 86px); }
+  .related a {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 20px;
+    padding-block: 18px;
+    border-top: 1px solid var(--rule);
+    text-decoration: none;
+    color: var(--ink);
+    font: 450 clamp(22px, 1.9vw, 28px)/1.2 var(--serif);
+    letter-spacing: -.022em;
+  }
+  .related a:last-child { border-bottom: 1px solid var(--rule); }
+  .related a:hover, span { color: var(--you); }
+  span { font: 400 22px/1 var(--sans); transition: transform .15s; margin-right: 4px; }
+  a:hover span { transform: translateX(4px); }
+</style>

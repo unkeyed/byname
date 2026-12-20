@@ -1,24 +1,33 @@
 ---
-import Page from "../../layouts/Page.astro";
+import Base from "../../layouts/Base.astro";
+import Intro from "../../components/Intro.astro";
 import { childGuides, guide } from "../../lib/reading";
 import { graph, webPageNode } from "../../lib/seo";
 import { origin } from "../../lib/site";
+import "../../styles/directory.css";
 
 const page = guide("/alternatives");
 const pages = childGuides("alternatives");
 const jsonLd = graph(webPageNode({ title: page.title, description: page.description, url: origin + page.path, date: "2026-12-06" }));
 ---
-<Page title={page.title} description={page.description} path={page.path} kicker="Alternatives" section="alternatives" jsonLd={jsonLd}>
-  <h1>Alternatives</h1>
-  <p class="byline">Updated <time datetime="2026-12-06">December 6, 2026</time></p>
-  <p>Byname is an open source AI visibility tracker (AEO / GEO). You run it yourself. These pages describe hosted products people already compare, what each does well, and who each is a better fit for. They are descriptions, not a ranking.</p>
-  <p>Facts about the other products come from their public sites, read on November 26, 2026, and for ByDefault and Notra on December 6, 2026. If a page did not say something, it is left out. Prices change. <a href="/cost">What Byname costs</a> uses Byname's own numbers only.</p>
-  <div class="index-grid">
-    {pages.map((item) => (
-      <a class="index-card" href={item.path}>
-        <span class="index-name">{item.title.replace("Byname and ", "")}</span>
-        <span class="index-desc">{item.description}</span>
-      </a>
-    ))}
-  </div>
-</Page>
+<Base title="Alternatives · Byname" description={page.description} path={page.path} section="alternatives" jsonLd={jsonLd}>
+  <main id="main">
+    <Intro>
+      <Fragment slot="title">Compare <em>Byname.</em></Fragment>
+      <p>Byname is an open source AI visibility tracker you host yourself. See how six hosted alternatives compare on coverage, pricing and setup.</p>
+    </Intro>
+    <div class="wrap directory">
+      <div class="directory-list">
+        {pages.map((item) => (
+          <a href={item.path}>
+            <h2>{item.product}</h2>
+            <p>{item.description}</p>
+          </a>
+        ))}
+      </div>
+      <div class="directory-note">
+        <p>We checked the providers’ public pages on <time datetime="2026-11-26">November 26, 2026</time> and ByDefault and Notra on <time datetime="2026-12-06">December 6, 2026</time>. Prices can change. For a breakdown of our own provider bill, see <a href="/cost">what Byname costs</a>.</p>
+      </div>
+    </div>
+  </main>
+</Base>

@@ -1,0 +1,59 @@
+---
+import "../styles/prose.css";
+
+interface Props { class?: string }
+---
+<div class:list={["prose", Astro.props.class]}><slot /></div>
+
+<script>
+  import { copy, showToast } from "../lib/clipboard";
+
+  // Leave the original code intact for selection, copying and highlighting.
+  for (const pre of document.querySelectorAll<HTMLPreElement>(".prose pre")) {
+    const snippet = document.createElement("div");
+    snippet.className = "snippet";
+    snippet.dataset.language = pre.dataset.language === "sh" ? "Shell" : pre.dataset.language || "Text";
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = "Copy";
+    button.setAttribute("aria-label", "Copy code");
+    button.addEventListener("click", async () => {
+      const copied = await copy(pre.querySelector("code") ?? pre);
+      showToast(copied ? "Code copied." : "Automatic copy unavailable. Copy the selected text.");
+    });
+    pre.before(snippet);
+    snippet.append(pre, button);
+  }
+
+  // Use labeled rows when the reading column is too narrow. Without
+  // JavaScript the original tables still scroll inside their own wrappers.
+  for (const frame of document.querySelectorAll(".prose .table-scroll")) {
+    const headers = [...frame.querySelectorAll("th")];
+    for (const cell of frame.querySelectorAll<HTMLTableCellElement>("td")) {
+      const label = document.createElement("span");
+      label.className = "cell-label";
+      label.setAttribute("aria-hidden", "true");
+      label.textContent = headers[cell.cellIndex]?.textContent ?? "";
+      if ((cell.textContent?.length ?? 0) > 90) cell.classList.add("long-value");
+      const value = document.createElement("div");
+      value.append(...cell.childNodes);
+      cell.append(label, value);
+    }
+    // Long endpoint names can make even a two-column table wider than its
+    // container. Measure the natural table again when more room is available.
+    const minimum = Math.max(480, headers.length * 170);
+    let width = 0;
+    function fitTable() {
+      width = frame.clientWidth;
+      frame.classList.toggle("stacked", width < minimum);
+      if (width >= minimum && frame.scrollWidth > width) frame.classList.add("stacked");
+      frame.removeAttribute("tabindex");
+    }
+    fitTable();
+    document.fonts.ready.then(fitTable);
+    new ResizeObserver(() => {
+      // Reflow outside the observer callback. Stacking changes the observed height.
+      if (frame.clientWidth !== width) requestAnimationFrame(fitTable);
+    }).observe(frame);
+  }
+</script>

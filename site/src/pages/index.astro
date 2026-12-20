@@ -1,5 +1,6 @@
 ---
 import Base from "../layouts/Base.astro";
+import Star from "../components/Star.astro";
 import AppCoverage from "../components/AppCoverage.astro";
 import AnswerReport from "../components/AnswerReport.astro";
 import CheckExamples from "../components/CheckExamples.astro";
@@ -37,10 +38,7 @@ const wide = "(min-width: 760px), (min-width: 560px) and (max-height: 520px)";
     </div>
     <div class="wrap night-copy">
       <p class="eyebrow">
-        <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
-          <path d="M12 0c.9 10.1 1.9 11.1 12 12-10.1.9-11.1 1.9-12 12C11.1 13.9 10.1 12.9 0 12 10.1 11.1 11.1 10.1 12 0Z" />
-          <path d="M4.5 4.5 12 10l7.5-5.5L14 12l5.5 7.5L12 14l-7.5 5.5L10 12Z" />
-        </svg>
+        <Star />
         Open source AI visibility tracker
       </p>
       <h1 id="hero-title">When buyers <br class="phone-break" />ask AI,<br class="wide-break" /> does it say <em>your name?</em></h1>

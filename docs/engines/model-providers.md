@@ -1,6 +1,8 @@
 # Model providers
 
-An AI app can call a model provider's API directly with your own key: OpenAI, Anthropic, Google Gemini or Perplexity. A model API is not the app, so an app on this route is a Stand-in (not the real app). A developer tool stays Same model, not the full tool while the provider accepts the model and its test call searched.
+Use your own API key to ask models from OpenAI, Anthropic, Google Gemini or Perplexity directly.
+
+A model API stands in for the app, so Byname labels these answers **Stand-in (not the real app)**. A developer tool keeps the **Same model, not the full tool** label while the provider accepts the model and the test call confirms it searched.
 
 ## Which AI apps each provider stands in for
 

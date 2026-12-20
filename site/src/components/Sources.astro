@@ -6,8 +6,16 @@ interface Props {
 }
 const { links, read = "November 26, 2026" } = Astro.props;
 ---
-<h2>Sources</h2>
-<p>Read on {read}. These pages can change. If a price or a limit matters, check the live page before you rely on it.</p>
-<ul>
-  {links.map((l) => <li><a href={l.href}>{l.label}</a></li>)}
-</ul>
+<section class="sources">
+  <h2>Sources</h2>
+  <p>Read on {read}. Check the linked pages for current prices and limits.</p>
+  <ul>
+    {links.map(l => <li><a href={l.href}>{l.label}</a></li>)}
+  </ul>
+</section>
+
+<style>
+  .sources { margin-top: 48px; color: var(--ink-3); font-size: 16px; }
+  .sources ul { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 0; padding: 0; list-style: none; }
+  .sources li { margin: 0; padding: 0; }
+</style>

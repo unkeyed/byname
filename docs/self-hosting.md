@@ -1,6 +1,8 @@
 # Self-host Byname
 
-Byname is one container plus a Postgres database. This guide runs it with Docker Compose on your own machine, then on any host that runs containers. To run it on Unkey, follow [Deploy Byname to Unkey](deploy-unkey.md).
+Run Byname and Postgres with Docker Compose, or deploy the app on any host that runs containers.
+
+Byname runs the app and scheduler in one container. If you use Unkey Compute, follow [Deploy Byname to Unkey](deploy-unkey.md).
 
 ## Run it with Docker Compose
 
@@ -33,7 +35,8 @@ You need Docker with Compose v2.
 
    Open the link, enter your name and email, and register a passkey with your fingerprint, face or device PIN. You are the first user and an Admin. The link works once. [Sign-in](sign-in.md) covers providers, roles, two-factor and passwords.
 
-4. Finish onboarding. Byname opens it after you sign in. It asks for your brand and domain, competitors, questions, the AI apps to ask with a Treg token or your own keys, the search engines to read, social mentions, and the schedule and spend caps. The last step shows what a check and a month cost, and the monthly spend cap finishing sets. Nothing runs until you finish, and a test call for each AI app and model must pass before you can.
+4. Add your brand, domain, competitors and questions. Choose your **AI apps** and supply a Treg token or your own keys. Select **Test and continue** to test each app and model. Every test must pass. You can also connect search engines and turn on social mentions.
+5. Review the schedule, spend caps and estimated costs per check and per month. Select **Start first check**. Open **This week** to see the [scores](scores.md) and **Next actions**.
 
 Postgres keeps its data in the `db` volume that `docker-compose.yml` declares. `docker compose down` stops the stack and keeps the data. `docker compose down -v` also deletes the data.
 

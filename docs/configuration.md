@@ -1,6 +1,8 @@
 # Configuration
 
-Byname reads its configuration from environment variables when it starts. `cmd/byname/main.go` reads them all in `loadConfig`, and this page lists every one. A change takes effect on the next start.
+Set the database connection, encryption key, public URL and sign-in options with environment variables.
+
+Byname reads these variables at startup in `loadConfig` in `cmd/byname/main.go`. Restart Byname after changing a value.
 
 Environment variables hold only secrets and infrastructure. Everything about your brand, questions, AI apps, schedule, provider keys, search engines, site changes and notifications lives in Postgres. You set those in onboarding, in **Settings**, or through the REST API and MCP, so there are no schedule or provider-key variables.
 

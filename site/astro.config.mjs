@@ -20,6 +20,8 @@ export default defineConfig({
     "/vs/ahrefs": { status: 301, destination: "/alternatives/ahrefs" },
   },
   devToolbar: { enabled: false },
+  // Keep highlighted comments legible on the navy code panels in both themes.
+  markdown: { shikiConfig: { theme: "github-dark-default" } },
   // Emit every asset, fonts included, as a file instead of a data: URL, so
   // the Content-Security-Policy can stay at font-src 'self'.
   vite: { build: { assetsInlineLimit: 0 } },

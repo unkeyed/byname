@@ -1,6 +1,8 @@
 # Scraping providers
 
-Every pinned endpoint belongs to one of three scraping providers: DataForSEO, cloro or SerpApi. If you already have an account with one, an AI app can call the same endpoint at that provider with your key instead of through Treg. The answer is the same one Treg would return, so an app stays a Real app answer.
+Connect your own DataForSEO, cloro or SerpApi account to collect answers from the apps they support.
+
+Each app uses the same pinned endpoint it would use through Treg. The answer keeps its **Real app answer** label.
 
 ## Which AI apps each provider serves
 

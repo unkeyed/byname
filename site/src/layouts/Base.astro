@@ -7,7 +7,9 @@ import "@fontsource/ibm-plex-mono/400.css";
 import "@fontsource/ibm-plex-mono/400-italic.css";
 import "@fontsource/ibm-plex-mono/500.css";
 import "../styles/base.css";
-import homeCard from "../assets/observatory-share.jpg";
+import share from "../assets/observatory-share.jpg";
+import dawn from "../assets/observatory-dawn.webp";
+import moon from "../assets/observatory-moon.webp";
 import { origin, repo } from "../lib/site";
 
 interface Props {
@@ -20,7 +22,6 @@ interface Props {
   /** The page as Markdown, for agents. */
   markdown?: string;
   bodyClass?: string;
-  docs?: boolean;
   /** Which nav item is the current section. */
   section?: "cost" | "alternatives" | "blog" | "docs";
   /** ISO date, for article pages. Also sets article:published_time. */
@@ -28,26 +29,20 @@ interface Props {
   /** Schema.org graph. Rendered as JSON-LD. */
   jsonLd?: unknown;
 }
-const { title, description, ogDescription = description, path, type = "website", markdown, bodyClass, docs = false, section, published, jsonLd } = Astro.props;
+const { title, description, ogDescription = description, path, type = "website", markdown, bodyClass, section, published, jsonLd } = Astro.props;
 const url = origin + path;
-const home = path === "/";
-const card = home ? new URL(homeCard.src, origin).href : origin + "/og.png";
-const cardAlt = home
-  ? "Byname. When buyers ask AI, does it say your name? An observatory under the stars above a mountain valley."
-  : "Byname: when buyers ask AI, does it say your name? An AI answer marked up by Byname: Unkey circled at position 2, the products named instead underlined.";
+const card = new URL(share.src, origin).href;
+const cardAlt = "Byname. When buyers ask AI, does it say your name? An observatory under the stars above a mountain valley.";
 const json = jsonLd ? JSON.stringify(jsonLd).replace(/</g, "\\u003c") : "";
 const links = [
   { href: "/#questions", label: "How it works" },
-  ...(home ? [{ href: "/#tour", label: "Product tour" }] : []),
+  { href: "/#tour", label: "Product tour" },
   { href: "/cost", label: "Cost", current: section === "cost" },
   { href: "/alternatives", label: "Alternatives", current: section === "alternatives" },
   { href: "/blog", label: "Blog", current: section === "blog" },
   { href: "/#agents", label: "Agents" },
-  { href: "/docs/", label: "Docs", current: docs || section === "docs" },
-  { href: repo, label: "GitHub" },
+  { href: "/docs/", label: "Docs", current: section === "docs" },
 ];
-// The homepage already links to the repository alongside the main action.
-const desktopLinks = home ? links.filter(link => link.href !== repo) : links;
 ---
 <!doctype html>
 <html lang="en" class="no-js">
@@ -57,8 +52,7 @@ const desktopLinks = home ? links.filter(link => link.href !== repo) : links;
     <slot name="head" />
     <title>{title}</title>
     <meta name="description" content={description} />
-    <meta name="theme-color" content={home ? "#051747" : "#f4f1ea"} media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content={home ? "#051747" : "#1a1814"} media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#051747" />
     <link rel="canonical" href={url} />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     {markdown && <link rel="alternate" type="text/markdown" href={markdown} />}
@@ -86,17 +80,17 @@ const desktopLinks = home ? links.filter(link => link.href !== repo) : links;
       <div class="wrap mast-in">
         <a class="logo" href="/" aria-label="Byname home">by<span class="mk" data-mark="circle" data-pad="6 5">name</span></a>
         <nav class="mast-links" aria-label="Site">
-          {desktopLinks.map((l) => <a href={l.href} aria-current={l.current ? "page" : undefined}>{l.label}</a>)}
+          {links.map((l) => <a href={l.href} aria-current={l.current ? "page" : undefined}>{l.label}</a>)}
         </nav>
         <a class="btn btn-sm" href="/#deploy">
           Deploy on Unkey
-          {home && <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 10h15m-6-6 6 6-6 6" /></svg>}
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 10h15m-6-6 6 6-6 6" /></svg>
         </a>
         <details class="mast-menu">
           <summary aria-label="Menu"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M3 6.5h14M3 13.5h14" /></svg></summary>
           <nav class="mast-sheet sheet" aria-label="Menu">
-            {links.map((l) => <a href={l.href}>{l.label}</a>)}
-            {!home && <a class="btn" href="/#deploy">Deploy on Unkey</a>}
+            {links.map((l) => <a href={l.href} aria-current={l.current ? "page" : undefined}>{l.label}</a>)}
+            <a href={repo}>GitHub</a>
           </nav>
         </details>
       </div>
@@ -104,6 +98,10 @@ const desktopLinks = home ? links.filter(link => link.href !== repo) : links;
 
     <slot />
 
+    <picture class="valley">
+      <source media="(prefers-color-scheme: dark)" srcset={moon.src} width={moon.width} height={moon.height} />
+      <img src={dawn.src} width={dawn.width} height={dawn.height} loading="lazy" decoding="async" alt="" />
+    </picture>
     <footer class="foot">
       <div class="wrap foot-grid">
         <div>
@@ -112,6 +110,7 @@ const desktopLinks = home ? links.filter(link => link.href !== repo) : links;
           <p class="foot-meta">MIT licensed. Provided by <a href="https://www.unkey.com">Unkey</a>.</p>
         </div>
         <nav aria-labelledby="f-product"><h2 id="f-product">Product</h2><ul>
+          <li><a href="/#tour">Product tour</a></li>
           <li><a href="/#questions">Questions</a></li>
           <li><a href="/#lost">Notifications</a></li>
           <li><a href="/#noise">Real moves</a></li>
@@ -124,9 +123,11 @@ const desktopLinks = home ? links.filter(link => link.href !== repo) : links;
           <li><a href="/#deploy">Deploy on Unkey</a></li>
         </ul></nav>
         <nav aria-labelledby="f-docs"><h2 id="f-docs">Docs</h2><ul>
+          <li><a href="/docs/">All docs</a></li>
           <li><a href="/docs/self-hosting">Self-host</a></li>
           <li><a href="/docs/engines/surfaces">AI apps and accuracy labels</a></li>
           <li><a href="/docs/search">Search engines</a></li>
+          <li><a href="/docs/crawlers">AI crawlers</a></li>
           <li><a href="/docs/notifications">Notifications</a></li>
           <li><a href="/docs/agents">Agents</a></li>
           <li><a href="/llms.txt">llms.txt</a></li>
@@ -134,6 +135,7 @@ const desktopLinks = home ? links.filter(link => link.href !== repo) : links;
         <nav aria-labelledby="f-read"><h2 id="f-read">Read</h2><ul>
           <li><a href="/cost">What it costs</a></li>
           <li><a href="/alternatives">Alternatives</a></li>
+          <li><a href="/blog">All posts</a></li>
           <li><a href="/blog/seo-social-and-ai-visibility">SEO, social, and AI</a></li>
           <li><a href="/blog/developer-tools-startup">Developer tools startups</a></li>
           <li><a href="/blog/recommended-by-chatgpt">Recommended by ChatGPT</a></li>

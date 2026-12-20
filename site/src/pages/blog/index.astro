@@ -1,28 +1,60 @@
 ---
-import Page from "../../layouts/Page.astro";
-import { childGuides, guide } from "../../lib/reading";
+import Base from "../../layouts/Base.astro";
+import Intro from "../../components/Intro.astro";
+import Engraving from "../../components/Engraving.astro";
+import { childGuides, guide, written } from "../../lib/reading";
 import { graph, webPageNode } from "../../lib/seo";
 import { origin } from "../../lib/site";
 
 const page = guide("/blog");
 const posts = childGuides("blog");
+const instruments = ["telescope", "sextant", "book"] as const;
 const jsonLd = graph(webPageNode({ title: page.title, description: page.description, url: origin + page.path }));
-
-const months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-function written(iso: string) {
-  const [y, m, d] = iso.split("-").map(Number);
-  return `${months[m - 1]} ${d}, ${y}`;
-}
 ---
-<Page title={page.title} description={page.description} path={page.path} kicker="Posts" section="blog" jsonLd={jsonLd}>
-  <h1>Posts</h1>
-  <p class="lede-doc">Short answers to questions people ask about AI visibility. Byname is an open source AI visibility tracker (AEO / GEO).</p>
-  <div class="index-grid index-stack">
-    {posts.map((post) => (
-      <a class="index-card" href={post.path}>
-        <span class="index-name">{post.title}</span>
-        <span class="index-desc">{post.date ? `${written(post.date)}. ` : ""}{post.description}</span>
-      </a>
-    ))}
-  </div>
-</Page>
+<Base title="Blog · Byname" description={page.description} path={page.path} section="blog" jsonLd={jsonLd}>
+  <main id="main">
+    <Intro>
+      <Fragment slot="title">The Byname <em>blog.</em></Fragment>
+      <p>Practical guides to tracking AI recommendations, search traffic and the conversations about your product.</p>
+    </Intro>
+    <div class="wrap posts">
+      {posts.map((post, i) => (
+        <article>
+          <Engraving instrument={instruments[i % instruments.length]} />
+          {post.date && <time datetime={post.date}>{written(post.date)}</time>}
+          <h2><a href={post.path}>{post.title}</a></h2>
+          <p>{post.description}</p>
+          <span class="go" aria-hidden="true">Read post</span>
+        </article>
+      ))}
+    </div>
+  </main>
+</Base>
+
+<style>
+  .posts {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: clamp(34px, 4.5vw, 76px);
+    padding-block: clamp(38px, 4.2vw, 76px) 48px;
+  }
+  article { position: relative; display: grid; grid-row: span 5; grid-template-rows: subgrid; align-items: start; }
+  .posts :global(.engraving) { width: clamp(130px, 12vw, 178px); margin: 0 0 26px -4%; }
+  time { color: var(--ink-3); font: 400 13px/1.5 var(--mono); }
+  h2 { margin: 13px 0 16px; font-size: clamp(29px, 2.52vw, 42px); letter-spacing: -.036em; line-height: 1.11; text-wrap: pretty; }
+  a { text-decoration: none; }
+  a::after { content: ""; position: absolute; inset: 0; }
+  article:hover h2, .go { color: var(--you); }
+  article:hover .go::after { transform: translateX(4px); }
+  article p { color: var(--ink-2); line-height: 1.55; margin: 0; }
+  .go { font-size: 16px; font-weight: 600; margin-top: 20px; }
+  @media (max-width: 940px) {
+    .posts { grid-template-columns: 1fr; padding-block: 8px 24px; }
+    article { display: block; padding-block: 30px; }
+    article + article { border-top: 1px solid var(--rule-2); }
+    .posts :global(.engraving) { float: right; width: clamp(90px, 21vw, 148px); margin: -6px 0 10px 14px; }
+    h2 { margin-block: 10px 14px; }
+    article p { font-size: 16px; }
+    .go { display: block; margin-top: 14px; }
+  }
+</style>

@@ -1,6 +1,8 @@
 # Treg
 
-[Treg](https://treg.to) is the service that runs each question and bills you per answer. It is the default route. One Treg token covers every app in [AI apps](surfaces.md), each through its pinned endpoint, and Treg reports the cost of every call. You need no account with DataForSEO, cloro or SerpApi.
+Connect all 12 AI apps with one [Treg](https://treg.to) token and see what each call costs.
+
+Treg is the default route for [AI apps](surfaces.md). It runs each question through the app's pinned endpoint, bills you per answer and reports the cost to Byname. You don't need an account with DataForSEO, cloro or SerpApi.
 
 ## Add the token
 

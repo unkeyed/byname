@@ -1,0 +1,43 @@
+---
+import Screenshot from "./Screenshot.astro";
+
+// Reuse the light, dark and phone versions maintained for the README.
+const images = import.meta.glob<ImageMetadata>("../../../docs/images/*.webp", { eager: true, import: "default" });
+const reports = {
+  "this-week": {
+    title: "This week",
+    alt: "Northstar’s weekly report shows 69% named, 34% linked and a 42% share of mentions.",
+    caption: "In this example, 138 of 200 answers named Northstar and 68 linked to its site.",
+  },
+  missed: {
+    title: "Missed questions",
+    alt: "Evidence and next steps shows a cited sprint planning guide that lists Linear and Asana.",
+    caption: "All four apps left Northstar out when asked how to plan a sprint across time zones.",
+  },
+  handled: {
+    title: "Handled questions",
+    alt: "The Handled tab shows Northstar’s published guide and the answers that linked to it.",
+    caption: "After Northstar linked its guide, eight answers across three questions cited it.",
+  },
+};
+interface Props { name: keyof typeof reports }
+const { name } = Astro.props;
+const report = reports[name];
+const image = (suffix = "") => images[`../../../docs/images/${name}${suffix}.webp`];
+---
+<figure class="report">
+  <Screenshot
+    title={report.title} alt={report.alt}
+    wide={image()} phone={image("-phone")} dark={image("-dark")} phoneDark={image("-phone-dark")}
+  />
+  <figcaption>{report.caption}</figcaption>
+</figure>
+
+<style>
+  .report { margin-block: 32px; }
+  .report :global(.expand) { width: 36px; height: 36px; right: -10px; bottom: -10px; }
+  figcaption { margin: 16px auto 0; max-width: 56ch; text-align: center; color: var(--ink-3); font: 400 15px/1.5 var(--sans); text-wrap: balance; }
+  @media (max-width: 600px) {
+    figcaption { max-width: 37ch; font-size: 14px; }
+  }
+</style>

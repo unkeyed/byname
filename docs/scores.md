@@ -1,6 +1,8 @@
 # How answers are scored
 
-Every answer Byname stores says whether it named you, whether it linked to your site, and where you came among the brands it named. The scores on **This week**, **AI answers > Competitors**, **AI answers > Missed questions**, **AI answers > What changed** and every chart add those up. This page covers how sure a score is, and the two things that most often make a score look better or worse than it is: questions that name your brand, and aliases that are everyday words.
+Learn how Byname counts mentions and links, calculates your share of mentions and flags changes outside your normal range.
+
+Open **This week** to see the latest scored check. **Named you** and **Linked to your site** show the share of scored answers that mention your brand or link to one of your domains. **Share of mentions** shows your share of all mentions of your brand and tracked competitors. For a breakdown by question, open **AI answers > Questions**. To compare two checks, open **AI answers > What changed**.
 
 ## Named you
 
@@ -16,7 +18,9 @@ Changing a tracked brand scores every stored answer again, locally and for free:
 
 A check asks each question once in each AI app unless you raise it, as below. Asked again, an AI app can answer differently, so a score moves a little between checks even when nothing changed.
 
-The band is the range the true share likely falls in. **This week** shows it next to how often AI apps named you, as in "32%, likely 24% to 42%". It is a 95% band. It treats each answer as an independent draw. The same questions are asked in every check, so if anything the band overstates how far a score swings between checks.
+On **This week**, select a metric to see its details. The **normal range** spans the lowest and highest values from the previous three to five scored checks. The current check stays out of that calculation. From the fourth score onward the card shows **In range**, **Above normal** or **Below normal**.
+
+For **Named you** and **Linked to your site**, the details also show a **95% confidence interval** for the current check. This band estimates uncertainty from the number of answers in that check. It treats each answer as an independent draw. Repeating the same questions in every check can make the band wider than the swings you actually see.
 
 A move between two checks is real when it is larger than chance gives. Byname compares each question in each AI app with itself across the two checks, and weighs the answers that started naming you against the ones that stopped. A question that named you both times, or neither time, says nothing about a move. The move is real when chance alone gives one that large less than 5 times in 100. **AI answers > What changed** and the **Check completed** notification say which it is.
 

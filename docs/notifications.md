@@ -1,6 +1,10 @@
 # Notifications
 
-Byname tells people when something moves: a check finished and some AI apps started or stopped naming you on a question, a check stopped, a spend cap was reached, a model was paused, a search goal on Google or Bing was reached, search clicks moved, a site change got its final result, a day or week of social posts ended, or the GitHub token for site changes is about to expire. Every notification shows in the app behind the bell, at the top of the sidebar or at the top right on a phone. The bell shows how many you have not read. Each notification is a short card that says what happened and links to the page with the details, and opening it marks it read. To also get notifications by email, in Slack or at your own endpoint, an Admin adds where they go under **Settings > Notification delivery**, or in onboarding's **Schedule and spend caps** step. With nowhere added, notifications stay in the app. The API calls a notification an alert, as in `GET /v1/alerts`.
+Follow changes in AI answers, search traffic and social mentions in Byname, by email, in Slack or through a webhook.
+
+Open the bell at the top of the sidebar, or at the top right on a phone, to see your notifications. The badge shows how many are unread. Opening a notification marks it as read and takes you to the details.
+
+An Admin can set up delivery under **Settings > Notification delivery** or during onboarding in **Schedule and spend caps**. Until then, notifications stay in the app. The API calls a notification an alert, as in `GET /v1/alerts`.
 
 ## Where notifications go
 

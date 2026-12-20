@@ -1,10 +1,12 @@
 # Handled questions
 
-A missed question is one where an AI app answered without naming you. The usual fix is a page on your site that answers it. Once that page is live, mark the question as handled by it. From then on Byname watches every answer for links to the page and shows whether the question starts naming you.
+Link a published page to a missed question and track whether later answers cite the page or name your product.
+
+An AI app misses your brand when it answers a question without naming you. Open **AI answers > Missed questions** and select **Read answers** to see what the apps said. Expand **Evidence and next steps** to review the pages they cited. **Prompt for your agent** creates a brief for a page that answers the question.
 
 ## Mark a question
 
-Under **AI answers > Missed questions**, select **Link a published page** next to **Prompt for your agent**. Paste the page's address and press **Save**. You can leave out `https://`. The question drawer has the same button. If the question already has a page, select **Link another page**.
+Once the page is live, select **Link a published page** next to **Prompt for your agent**. Paste the page's address and press **Save**. You can leave out `https://`. The question drawer has the same button. If the question already has a page, select **Link another page**.
 
 A question can have several pages, and one page can answer several questions. Marking the same page on the same question again keeps the first mark. Editors and admins can mark and remove pages. Viewers see which pages are marked.
 

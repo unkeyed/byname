@@ -1,6 +1,4 @@
 ---
-import dawn from "../assets/observatory-dawn.webp";
-import moon from "../assets/observatory-moon.webp";
 import { deployPrompt } from "../lib/prompt";
 import { repo } from "../lib/site";
 
@@ -54,17 +52,13 @@ docker compose logs app | grep -A2 'Open this link'`;
       </div>
     </fieldset>
   </div>
-  <picture class="valley">
-    <source media="(prefers-color-scheme: dark)" srcset={moon.src} width={moon.width} height={moon.height} />
-    <img src={dawn.src} width={dawn.width} height={dawn.height} loading="lazy" decoding="async" alt="" />
-  </picture>
 </section>
 
 <script>
+  import { copy, showToast } from "../lib/clipboard";
+
   const install = document.querySelector<HTMLFieldSetElement>(".install")!;
   const unkey = install.querySelector<HTMLInputElement>('[value="unkey"]')!;
-  const toast = document.querySelector<HTMLElement>(".toast")!;
-  let dismiss: number;
 
   // Keep the masthead and footer shortcut pointed at the Unkey instructions.
   document.querySelectorAll('a[href="/#deploy"]').forEach(link => {
@@ -77,46 +71,13 @@ docker compose logs app | grep -A2 'Open this link'`;
     if (location.hash === "#deploy") unkey.checked = true;
   });
 
-  async function copy(source: HTMLElement) {
-    const value = source.textContent ?? "";
-    try {
-      await navigator.clipboard.writeText(value);
-    } catch {
-      // Self-hosted HTTP sites may have no Clipboard API. Fall back to
-      // selectable text, and leave it selected if automatic copy fails.
-      const details = source.closest("details");
-      const wasOpen = details?.open;
-      if (details) details.open = true;
-      const range = document.createRange();
-      range.selectNodeContents(source);
-      const selection = getSelection();
-      selection?.removeAllRanges();
-      selection?.addRange(range);
-      try {
-        if (document.execCommand("copy")) {
-          selection?.removeAllRanges();
-          if (details && !wasOpen) details.open = false;
-          return true;
-        }
-      } catch {
-        // The visitor can still copy the original selection.
-      }
-      source.scrollIntoView({ block: "nearest" });
-      return false;
-    }
-    return true;
-  }
-
   install.querySelectorAll<HTMLButtonElement>("[data-copy]").forEach(button => {
     button.addEventListener("click", async () => {
       const source = document.getElementById(button.dataset.copy!)!;
       const copied = await copy(source);
-      toast.textContent = !copied ? "Automatic copy unavailable. Copy the selected text."
+      showToast(!copied ? "Automatic copy unavailable. Copy the selected text."
         : source.id === "agent-prompt" ? "Prompt copied. Paste it into your coding agent."
-        : source.id === "docker-commands" ? "Docker commands copied." : "Command copied.";
-      toast.classList.add("show");
-      clearTimeout(dismiss);
-      dismiss = window.setTimeout(() => toast.classList.remove("show"), 3600);
+        : source.id === "docker-commands" ? "Docker commands copied." : "Command copied.");
     });
   });
   install.classList.add("can-copy");

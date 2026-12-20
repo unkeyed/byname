@@ -1,38 +1,112 @@
 ---
 import Base from "../../layouts/Base.astro";
-import DocsSidebar from "../../components/DocsSidebar.astro";
-import "../../styles/docs.css";
-import { allDocs, description, label } from "../../lib/docs";
+import Intro from "../../components/Intro.astro";
+import "../../styles/directory.css";
+import { allDocs, description, headings, label } from "../../lib/docs";
 import { sections } from "../../lib/site";
 
 const docs = await allDocs();
 const byId = new Map(docs.map((d) => [d.id, d]));
-const intro = "Run Byname yourself or on Unkey, choose where your questions are asked, connect Search Console, and give your agents access.";
+const intro = "Set up Byname, read your reports and connect the tools you use.";
 ---
-<Base title="Documentation · Byname docs" description={intro} path="/docs/" type="article" markdown="/llms.txt" bodyClass="docs" docs>
-  <main class="wrap docs-layout" id="main">
-    <DocsSidebar docs={docs} />
-    <article class="docs-main">
-      <p class="docs-kicker">Docs</p>
-      <div class="prose">
-        <h1>Documentation</h1>
-        <p class="lede-doc">{intro}</p>
-        <p>Want a turnkey solution instead of running it yourself? Use <a href="https://usenotra.com">Notra</a>.</p>
-      </div>
+<Base title="Documentation · Byname" description={intro} path="/docs/" markdown="/llms.txt" section="docs">
+  <main id="main">
+    <Intro>
+      <Fragment slot="title">Byname <em>docs.</em></Fragment>
+      <p>{intro}</p>
+      <search hidden>
+        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+          <circle cx="10.5" cy="10.5" r="7.5" /><path d="m16 16 5 5" />
+        </svg>
+        <input type="search" placeholder="Find a guide" aria-label="Find a guide" aria-controls="guides" />
+      </search>
+    </Intro>
+    <div class="wrap directory" id="guides">
+      <p role="status" class="sr-only"></p>
+      <p class="empty" hidden>No matching guides. <button type="button">Show all guides</button></p>
       {sections.map((s) => (
-        <>
-          <h2 class="index-title">{s.title}</h2>
-          <div class="index-grid">
-            {s.pages.map((id) => (
-              <a class="index-card" href={`/docs/${id}`}>
-                <span class="index-name">{label(byId.get(id)!)}</span>
-                <span class="index-desc">{description(byId.get(id)!)}</span>
-              </a>
-            ))}
+        <section>
+          <h2>{s.title}</h2>
+          <div class="directory-list">
+            {s.pages.map((id) => {
+              const doc = byId.get(id)!;
+              const topics = headings(doc).map(h => h.text).join(" ");
+              return (
+                <a href={`/docs/${id}`} data-topics={`${s.title} ${topics}`}>
+                  <h3>{label(doc)}</h3>
+                  <p>{description(doc)}</p>
+                </a>
+              );
+            })}
           </div>
-        </>
+        </section>
       ))}
-    </article>
-    <aside class="docs-toc" aria-label="On this page"></aside>
+      <div class="directory-note">
+        <p>Prefer a hosted service? Try <a href="https://usenotra.com">Notra</a>. For agents, get the <a href="/llms.txt">Markdown index</a> or the <a href="/llms-full.txt">full documentation</a>.</p>
+      </div>
+    </div>
   </main>
 </Base>
+
+<style>
+  search {
+    position: relative;
+    max-width: min(450px, 54%);
+    margin-top: 27px;
+    color: var(--navy);
+  }
+  search svg { position: absolute; left: 19px; top: calc(50% - 10px); pointer-events: none; }
+  input {
+    display: block;
+    width: 100%;
+    height: 52px;
+    padding: 0 20px 0 52px;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    color: inherit;
+    background: var(--ivory);
+    color-scheme: light;
+    font: 500 16px/1.3 var(--sans);
+  }
+  input::placeholder { color: #475472; }
+  .empty { margin: 0; }
+  .empty button { border: 0; background: none; color: var(--you); padding: 0; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+  @media (max-width: 759px) {
+    search { margin-top: 18px; max-width: 440px; }
+    input { height: 46px; }
+  }
+</style>
+
+<script>
+  const search = document.querySelector("search")!;
+  const field = search.querySelector("input")!;
+  const directory = document.querySelector("#guides")!;
+  const status = directory.querySelector('[role="status"]')!;
+  const empty = directory.querySelector<HTMLElement>(".empty")!;
+  const groups = directory.querySelectorAll("section");
+
+  function filter() {
+    const words = field.value.toLowerCase().trim().split(/\s+/);
+    let count = 0;
+    for (const group of groups) {
+      let matches = 0;
+      for (const link of group.querySelectorAll("a")) {
+        const terms = [link.dataset.topics, link.textContent].join(" ").toLowerCase();
+        link.hidden = !words.every(word => terms.includes(word));
+        if (!link.hidden) matches++;
+      }
+      group.hidden = !matches;
+      count += matches;
+    }
+    empty.hidden = count > 0;
+    status.textContent = count === 1 ? "1 guide" : `${count} guides`;
+  }
+  search.hidden = false;
+  field.addEventListener("input", filter);
+  empty.querySelector("button")!.addEventListener("click", () => {
+    field.value = "";
+    filter();
+    field.focus();
+  });
+  window.addEventListener("pageshow", filter);
+</script>

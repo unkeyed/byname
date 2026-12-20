@@ -1,6 +1,6 @@
 # Deploy Byname to Unkey
 
-Run Byname on [Unkey Compute](https://www.unkey.com/docs/compute/get-started/deploy-from-github). You can create a PlanetScale Postgres database through Unkey, connect an existing one, or bring your own Postgres URL.
+Deploy Byname on [Unkey Compute](https://www.unkey.com/docs/compute/get-started/deploy-from-github) with a new or existing PlanetScale database, or bring your own Postgres URL.
 
 The deploy prompt on the [landing page](https://byname.dev/#deploy) has a coding agent do these nine steps for you through Unkey's MCP server, and points the agent at this page for Byname's settings. Each step below says what the agent does and how to do it by hand.
 

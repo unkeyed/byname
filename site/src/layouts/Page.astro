@@ -1,36 +1,49 @@
 ---
-// A prose page: cost, a comparison, or a post. Same paper sheet as the docs.
+// Posts, comparisons and the cost guide share the same reading width.
 import Base from "./Base.astro";
-import "../styles/docs.css";
+import Intro from "../components/Intro.astro";
+import { written, type Guide } from "../lib/reading";
+import Prose from "../components/Prose.astro";
 
 interface Props {
-  title: string;
-  description: string;
-  path: string;
-  kicker: string;
-  kickerHref?: string;
-  section: "cost" | "alternatives" | "blog";
-  published?: string;
-  jsonLd?: unknown;
+  page: Guide;
+  updated?: string;
+  jsonLd: unknown;
 }
-const { title, description, path, kicker, kickerHref, section, published, jsonLd } = Astro.props;
+const { page, updated, jsonLd } = Astro.props;
+const { title, description, path, date, group } = page;
+const sections = { blog: "Blog", alternatives: "Alternatives", cost: "Cost" };
 ---
 <Base
   title={`${title} · Byname`}
   description={description}
   path={path}
-  type={published ? "article" : "website"}
-  published={published}
+  type={date ? "article" : "website"}
+  published={date}
   jsonLd={jsonLd}
-  section={section}
-  bodyClass="docs"
+  section={group}
 >
-  <main class="wrap docs-layout article-layout" id="main">
-    <article class="docs-main">
-      <p class="docs-kicker">{kickerHref ? <a href={kickerHref}>{kicker}</a> : kicker}</p>
-      <div class="prose">
+  <main id="main">
+    <article>
+      <Intro section={sections[group]} href={group === "cost" ? undefined : `/${group}`}>
+        <slot slot="title" name="title">{title}</slot>
+        <p class="byline">
+          {date && <>James Perkins · <time datetime={date}>{written(date)}</time></>}
+          {updated && <span class:list={{ revised: date }}>Updated <time datetime={updated}>{written(updated)}</time></span>}
+        </p>
+      </Intro>
+      <Prose class="wrap article-body">
         <slot />
-      </div>
+      </Prose>
     </article>
   </main>
 </Base>
+
+<style>
+  .byline span { white-space: nowrap; }
+  .revised::before { content: " · "; }
+  @media (max-width: 600px) {
+    .revised { display: block; }
+    .revised::before { content: none; }
+  }
+</style>

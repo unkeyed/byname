@@ -1,6 +1,8 @@
 # MCP server grade
 
-If your product has an MCP server, AI apps and agents use it to act for your users. Byname grades it against the MCP spec essentials and tells you what to fix. Add your server's URL in **MCP checker** and Byname scores it from 0 to 100, gives it a letter, scores each of six categories, and lists every check with what it saw and, when it falls short, how to fix it.
+Use **MCP checker** to grade your server, inspect its tool definitions and see how to fix failed checks.
+
+Enter your server's URL to get a score from 0 to 100, a letter grade and a breakdown across six categories. Each check shows what Byname found and how to address any issues.
 
 The grade reads the server's metadata and its tool list. It never calls a tool. It is free: no model reads anything, and nothing goes through Treg. A model can also review each tool's documentation on request. That review is paid, shown beside the grade and never part of its score. See [AI review of tool docs](#ai-review-of-tool-docs).
 
@@ -16,13 +18,13 @@ The URL must use `https`. Plain `http` works only for `localhost` and other loop
 
 Who can do what:
 
-| | Viewer | Editor | Admin |
+| Action | Viewer | Editor | Admin |
 |---|---|---|---|
 | See the grade | Yes | Yes | Yes |
-| Set or remove the URL | | Yes | Yes |
-| Grade again | | Yes | Yes |
-| Review tool docs | | Yes | Yes |
-| Sign in to the server or sign out | | | Yes |
+| Set or remove the URL | No | Yes | Yes |
+| Grade again | No | Yes | Yes |
+| Review tool docs | No | Yes | Yes |
+| Sign in to the server or sign out | No | No | Yes |
 
 An agent does the same with an API key or over MCP. See [Agents](agents.md).
 

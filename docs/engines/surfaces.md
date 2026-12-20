@@ -1,6 +1,8 @@
 # AI apps
 
-Byname asks your questions where your buyers ask them: the ChatGPT app, a Google results page, Claude Code in a developer's terminal. You pick these AI apps, not models or providers, and each AI app is pinned to the endpoint that comes closest to what a person sees there. This page lists every AI app, what its accuracy label means, and what Byname cannot reach yet.
+Choose which AI apps to check and see how closely each answer matches what a buyer would see.
+
+Each app uses the endpoint that comes closest to the experience of a person asking the question. The accuracy label tells you whether the answer came from the real app, the same model without the full tool, or a stand-in.
 
 You choose AI apps in onboarding's **AI apps** step and under **Settings > AI apps**. Each row shows what one answer costs. In onboarding one button, **Test and continue**, saves your picks, asks each AI app and model one short test question, and moves on once every test passes. `internal/engines/registry.go` is the one list of AI apps, and this page follows it. The code and the API call an AI app a surface, as in `GET /v1/surfaces`.
 

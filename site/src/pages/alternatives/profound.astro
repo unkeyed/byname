@@ -8,6 +8,7 @@ import { faqNode, graph, webPageNode } from "../../lib/seo";
 import { origin } from "../../lib/site";
 
 const page = guide("/alternatives/profound");
+const updated = "2026-11-26";
 const faqs = [
   {
     q: "Who is Profound a better fit for?",
@@ -19,13 +20,12 @@ const faqs = [
   },
 ];
 const jsonLd = graph(
-  webPageNode({ title: page.title, description: page.description, url: origin + page.path, date: "2026-11-26" }),
+  webPageNode({ title: page.title, description: page.description, url: origin + page.path, date: updated }),
   faqNode(faqs),
 );
 ---
-<Page title={page.title} description={page.description} path={page.path} kicker="Alternatives" kickerHref="/alternatives" section="alternatives" jsonLd={jsonLd}>
-  <h1>Byname and Profound</h1>
-  <p class="byline">Updated <time datetime="2026-11-26">November 26, 2026</time></p>
+<Page page={page} updated={updated} jsonLd={jsonLd}>
+  <Fragment slot="title">Byname and <em>{page.product}</em></Fragment>
   <p>Profound is a hosted AI marketing platform. Byname is an open source AI visibility tracker (AEO / GEO) you run yourself. Profound covers measurement, prompt research, and content agents in one subscription. Byname covers measurement, and leaves the writing to you and your own agent.</p>
   <p>This page is a description, not a ranking.</p>
 

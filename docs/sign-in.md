@@ -1,6 +1,8 @@
 # Sign-in
 
-People sign in to the Byname UI with a passkey or with an account at a configured provider. A password exists only when you turn it on, and it is never enough alone. Each person has a role that decides what they can see and change. Agents and scripts sign in differently, with OAuth or API keys, and [Agents](agents.md) covers them.
+Set up passkeys or a sign-in provider, invite teammates and choose what each role can see and change.
+
+Passwords are optional and always require a second factor. For agent and script access with OAuth or API keys, see [Connect agents to Byname](agents.md).
 
 ## Sign-in methods
 

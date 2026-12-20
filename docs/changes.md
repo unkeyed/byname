@@ -1,6 +1,8 @@
 # Site changes
 
-**Search > Site changes** answers one question: did a change you shipped to your site help the page in Google once Google saw it? Byname records each change to a page, waits until Google sees the change, which is Google's first crawl of the page after it, and then compares the page's Search Console numbers before and after with comparison pages: a few steady pages you promise not to edit.
+Check whether a page edit helped in Google Search by comparing it with pages you left alone.
+
+Open **Search > Site changes** to follow a change from publication to its first Google crawl. Once Google sees the edit, Byname compares the page's Search Console numbers before and after the crawl with the same periods for your comparison pages. The results are experimental.
 
 A change comes from one of two places. Byname reads pull requests merged into your site's GitHub repository, or someone logs the change by hand. Either way, seeing Google's crawl and working out the results need Google Search Console. Without it, Byname still records changes but cannot see Google crawl them or work out their results. Bing's numbers play no part in site changes. [Search engines](search.md) explains the connection and the daily sync.
 
