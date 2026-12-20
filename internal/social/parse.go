@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/url"
 	"regexp"
 	"strconv"
@@ -162,30 +163,14 @@ func parseCrawl4AI(row func(raw json.RawMessage, at time.Time) (Post, error)) fu
 	}
 }
 
-// postRow is a Reddit or Hacker News row.
+// postRow holds the fields Reddit and Hacker News have in common.
 type postRow struct {
 	ID       string  `json:"id"`
 	Author   string  `json:"author"`
-	Created  string  `json:"created"`
 	Title    *string `json:"title"`
 	Text     *string `json:"text"`
 	URL      string  `json:"url"`
-	HNURL    string  `json:"hn_url"`
-	Score    *int    `json:"score"`
-	Points   *int    `json:"points"`
 	Comments *int    `json:"comments"`
-}
-
-func readPostRow(raw json.RawMessage) (postRow, time.Time, error) {
-	var r postRow
-	if err := json.Unmarshal(raw, &r); err != nil {
-		return r, time.Time{}, fmt.Errorf("a row: %w", err)
-	}
-	at, err := time.Parse(time.RFC3339, r.Created)
-	if err != nil {
-		return r, at, fmt.Errorf("row %s: created %q is not a time", r.ID, r.Created)
-	}
-	return r, at.UTC(), nil
 }
 
 // joinText is a post's title, then its body when it has one.
@@ -199,24 +184,78 @@ func joinText(parts ...*string) string {
 	return strings.Join(out, "\n\n")
 }
 
-func redditRow(raw json.RawMessage, _ time.Time) (Post, error) {
-	r, at, err := readPostRow(raw)
-	return Post{ID: r.ID, URL: r.URL, AuthorHandle: r.Author, Text: joinText(r.Title, r.Text), PostedAt: at,
-		Engagement: Engagement{Score: r.Score, Replies: r.Comments}}, err
+// Reddit search can return posts without a publication date. Keep them
+// with the time we found them until a later search supplies the date.
+func redditRow(raw json.RawMessage, at time.Time) (Post, error) {
+	var r struct {
+		postRow
+		Created    json.RawMessage `json:"created"`
+		CreatedUTC json.RawMessage `json:"created_utc"`
+		Score      *int            `json:"score"`
+	}
+	if err := json.Unmarshal(raw, &r); err != nil {
+		return Post{}, fmt.Errorf("a Reddit post: %w", err)
+	}
+	posted := redditTime(r.Created)
+	if posted.IsZero() {
+		posted = redditTime(r.CreatedUTC)
+	}
+	approx := posted.IsZero()
+	if approx {
+		posted = at.UTC()
+	}
+	return Post{ID: r.ID, URL: r.URL, AuthorHandle: r.Author, Text: joinText(r.Title, r.Text), PostedAt: posted, PostedApprox: approx,
+		Engagement: Engagement{Score: r.Score, Replies: r.Comments}}, nil
+}
+
+// Prefer the recipe's RFC 3339 date, but also accept Unix seconds from
+// Reddit as a number or string. A bad date affects only this post.
+func redditTime(raw json.RawMessage) time.Time {
+	if len(raw) == 0 {
+		return time.Time{}
+	}
+	var s string
+	if err := json.Unmarshal(raw, &s); err != nil {
+		s = string(raw)
+	}
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return time.Time{}
+	}
+	if t, err := time.Parse(time.RFC3339, s); err == nil {
+		return t.UTC()
+	}
+	// Ten-digit seconds exclude zero placeholders and out-of-range dates.
+	if seconds, err := strconv.ParseFloat(s, 64); err == nil && seconds >= 1e9 && seconds < 1e10 {
+		return time.UnixMicro(int64(math.Round(seconds * 1e6))).UTC()
+	}
+	return time.Time{}
 }
 
 // hackerNewsRow links to the story's Hacker News page, where the mention
 // is, not to the page the story links to.
 func hackerNewsRow(raw json.RawMessage, _ time.Time) (Post, error) {
-	r, at, err := readPostRow(raw)
+	var r struct {
+		postRow
+		Created string `json:"created"`
+		HNURL   string `json:"hn_url"`
+		Points  *int   `json:"points"`
+	}
+	if err := json.Unmarshal(raw, &r); err != nil {
+		return Post{}, fmt.Errorf("a Hacker News story: %w", err)
+	}
+	at, err := time.Parse(time.RFC3339, r.Created)
+	if err != nil {
+		return Post{}, fmt.Errorf("row %s: created %q is not a time", r.ID, r.Created)
+	}
 	link := r.HNURL
 	if link == "" {
 		link = "https://news.ycombinator.com/item?id=" + r.ID
 	}
-	post := Post{ID: r.ID, URL: link, AuthorHandle: r.Author, Text: joinText(r.Title, r.Text), PostedAt: at,
+	post := Post{ID: r.ID, URL: link, AuthorHandle: r.Author, Text: joinText(r.Title, r.Text), PostedAt: at.UTC(),
 		Engagement: Engagement{Score: r.Points, Replies: r.Comments}}
 	post.addLink(r.URL)
-	return post, err
+	return post, nil
 }
 
 // youTubeRow is a video whose title or description names the brand. The

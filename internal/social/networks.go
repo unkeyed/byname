@@ -59,9 +59,8 @@ type Post struct {
 	AuthorName   string
 	Text         string
 	PostedAt     time.Time
-	// PostedApprox is true when the network gives only an age, such as
-	// YouTube's "2 years ago", so PostedAt is worked out from the call's
-	// time.
+	// PostedApprox marks a time inferred from a video's age on YouTube
+	// or the first search that found an undated Reddit post.
 	PostedApprox bool
 	Engagement   Engagement
 }

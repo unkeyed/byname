@@ -9516,7 +9516,7 @@ components:
           format: date-time
         posted_approx:
           type: boolean
-          description: True when the network gave only an age, as YouTube does.
+          description: True when posted_at is the first sighting of an undated Reddit post or an estimate from a YouTube video's age.
         engagement:
           $ref: "#/components/schemas/Engagement"
         term:

@@ -284,6 +284,47 @@ func TestFetchStoresEachPostOnce(t *testing.T) {
 	}
 }
 
+func TestRedditUsesFirstSeenUntilThePostDateIsKnown(t *testing.T) {
+	e := newEnv(t, true)
+	const tool = "crawl4ai.reddit.search.posts"
+	const body = `{"rows":[
+		{"id":"1xbnsst","created":"","author":"alice","title":"Using Northwind Cloud","url":"https://www.reddit.com/r/dev/comments/1xbnsst/"},
+		{"id":"other","created":"2026-11-15T11:00:00Z","title":"Northwind Cloud review","url":"https://www.reddit.com/r/dev/comments/other/"}
+	]}`
+	first := e.now
+	posted := first.Add(-24 * time.Hour)
+	for _, tc := range []struct {
+		stage   string
+		created string
+		want    time.Time
+		approx  bool
+	}{
+		{"undated", "", first, true},
+		{"still undated", "", first, true},
+		{"date supplied", posted.Format(time.RFC3339), posted, false},
+		{"date missing again", "", posted, false},
+	} {
+		reply := strings.Replace(body, `"created":""`, `"created":"`+tc.created+`"`, 1)
+		e.treg.SetBody(tool, []byte(reply))
+		e.fetch()
+		if status, msg := e.lastJob(); status != "completed" || msg != "" {
+			t.Fatalf("%s: %s %s", tc.stage, status, msg)
+		}
+		list := e.mentions(social.MentionQuery{Network: social.Reddit})
+		if len(list.Mentions) != 2 || list.Mentions[0].PostID != "1xbnsst" || list.Mentions[1].PostedApprox {
+			t.Fatalf("%s: got %+v, want both posts once", tc.stage, list)
+		}
+		m := list.Mentions[0]
+		if !m.FirstSeenAt.Equal(first) || !m.PostedAt.Equal(tc.want) || m.PostedApprox != tc.approx {
+			t.Fatalf("%s: first seen %v, posted %v (approx %v), want %v, %v (approx %v)", tc.stage, m.FirstSeenAt, m.PostedAt, m.PostedApprox, first, tc.want, tc.approx)
+		}
+		e.now = e.now.Add(6 * time.Hour)
+	}
+	if n := e.count(`SELECT count(*) FROM social_call WHERE network = 'reddit' AND status = 'ok' AND posts = 2`); n != 4 || e.toolCalls(tool) != 4 {
+		t.Fatalf("got %d successful calls out of %d, want one per fetch", n, e.toolCalls(tool))
+	}
+}
+
 // Leaving an account out hides its mentions, past ones included, at read
 // time; taking it off the list brings them back. Nothing is deleted.
 func TestLeftOutAccountsAreHiddenAtReadTime(t *testing.T) {

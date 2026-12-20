@@ -1710,7 +1710,7 @@ export interface SocialMention {
   author_name: string;
   text: string;
   posted_at: Timestamp;
-  /** The network gave only an age, as YouTube does. */
+  /** posted_at is when we first saw an undated Reddit post or an estimate from a YouTube video's age. */
   posted_approx: boolean;
   engagement: Engagement;
   term: string;

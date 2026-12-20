@@ -291,6 +291,9 @@ func (s *Service) call(ctx context.Context, treg engines.Treg, n spec, q search)
 				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $16, coalesce($17::text[], '{}'))
 				ON CONFLICT (network, post_id) DO UPDATE SET url = excluded.url, author_name = excluded.author_name, text = excluded.text,
 					linked_hosts = excluded.linked_hosts,
+					posted_at = CASE WHEN social_mention.posted_approx AND NOT excluded.posted_approx
+						THEN excluded.posted_at ELSE social_mention.posted_at END,
+					posted_approx = social_mention.posted_approx AND excluded.posted_approx,
 					likes = coalesce(excluded.likes, social_mention.likes), replies = coalesce(excluded.replies, social_mention.replies),
 					reposts = coalesce(excluded.reposts, social_mention.reposts), score = coalesce(excluded.score, social_mention.score),
 					views = coalesce(excluded.views, social_mention.views), last_seen_at = excluded.last_seen_at`,

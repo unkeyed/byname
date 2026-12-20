@@ -56,6 +56,8 @@ Byname checks the network’s results for a whole search term in the post or a l
 
 Each network's answer is parsed into one shape: the post, its link, the author's handle and name, the text, when it was posted, and the engagement the network reports. A count the network does not report is empty, not 0. YouTube search gives only a video's age, such as "2 years ago", so its posting time is worked out from the time of the search and marked approximate. YouTube posts are ranked by views. Posts on the other networks are ranked by likes, replies, reposts and score added up.
 
+When a Reddit result has no usable posting date, the feed labels it **First seen**. Sorting and date filters use the time Byname first found it. Repeat searches keep that time until Reddit supplies the posting date. The CSV's **Date source** column distinguishes **First seen**, **Posted** and **Estimated** dates.
+
 ## Set it up
 
 Anyone can read **Settings > Social**. An Editor or Admin can change it.

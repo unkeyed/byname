@@ -91,6 +91,11 @@ export function engagementParts(network: SocialNetwork, e: Engagement): string[]
 
 export const formatCount = (n: number) => count.format(n);
 
+export function mentionDateSource(m: SocialMention) {
+  if (!m.posted_approx) return "Posted";
+  return m.network === "reddit" ? "First seen" : "Estimated";
+}
+
 /** "Nov 16 to Nov 22", or one day for a daily digest. */
 export function periodLabel(from: string, to: string): string {
   const fmt = (d: string) => new Date(d + "T00:00:00Z").toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" });

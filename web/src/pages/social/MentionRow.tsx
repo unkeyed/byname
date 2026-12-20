@@ -6,7 +6,7 @@ import { useToast } from "../../components/Toaster";
 import { keys, useSocialMentions } from "../../queries";
 import { Button, cx, ErrorNote, Icon, inputClass, Pending, RelativeTime } from "../../ui";
 import { MatchingDialog } from "./Matching";
-import { authorLabel, engagementParts, filtersPath, formatCount, leftOutPath, NetworkMark, networks, postLink } from "./model";
+import { authorLabel, engagementParts, filtersPath, formatCount, leftOutPath, mentionDateSource, NetworkMark, networks, postLink } from "./model";
 
 type Props = {
   m: SocialMention;
@@ -25,6 +25,7 @@ export function MentionRow({ m, settings, canEdit, busy, selected, onSelect, onR
   const link = postLink(m);
   const parts = engagementParts(m.network, m.engagement);
   const author = authorLabel(m.network, m.author_handle, m.author_name);
+  const dateSource = mentionDateSource(m);
   const excluded = !!(m.left_out_as || m.filtered_by);
   const selecting = selected !== undefined;
   const more = m.text.length > 440 || m.text.split("\n").length > 6;
@@ -48,8 +49,9 @@ export function MentionRow({ m, settings, canEdit, busy, selected, onSelect, onR
           <span className="text-sm font-semibold [overflow-wrap:anywhere]">{author}</span>
           {m.author_name && !networks[m.network].byName && m.author_handle && <span className="text-muted [overflow-wrap:anywhere]">{m.author_name}</span>}
           {m.subreddit && <span className="text-muted">r/{m.subreddit}</span>}
-          <span className="text-faint" title={m.posted_approx ? "The network gave only an approximate date." : undefined}>
-            <RelativeTime iso={m.posted_at} />{m.posted_approx && " (approx.)"}
+          <span className="text-faint" title={dateSource === "Estimated" ? "The network gave only an approximate date." : undefined}>
+            {dateSource === "First seen" && <span title="Reddit did not provide a posting date.">First seen </span>}
+            <RelativeTime iso={m.posted_at} />{dateSource === "Estimated" && " (approx.)"}
           </span>
           <span className={cx("rounded-inner px-1.5 py-0.5 text-xs [overflow-wrap:anywhere] sm:ml-auto", m.hidden ? "bg-subtle text-muted" : "bg-accent-soft text-accent")}>
             {m.filtered_by && !m.left_out_as && "Filter · "}{m.reason}

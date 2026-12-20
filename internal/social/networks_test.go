@@ -80,6 +80,67 @@ func TestParsersReadTheirFixtures(t *testing.T) {
 	}
 }
 
+func TestRedditKeepsPostsWithoutDates(t *testing.T) {
+	sp, _ := lookup(Reddit)
+	page, err := sp.parse([]byte(`{"rows":[
+		{"id":"before","created":"2026-11-20T15:00:00+05:00"},
+		{"id":"1xbnsst","created":"","title":"Unkey API keys","author":"someone","score":9},
+		{"id":"null","created":null},
+		{"id":"missing"},
+		{"id":"blank","created":"  "},
+		{"id":"malformed","created":"unknown"},
+		{"id":"after","created":"2026-11-20T10:00:00Z"}
+	]}`), callAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Posts) != 7 {
+		t.Fatalf("got %d posts, want all 7", len(page.Posts))
+	}
+	for i, p := range page.Posts {
+		approx := i != 0 && i != 6
+		want := callAt
+		if !approx {
+			want = time.Date(2026, 11, 20, 10, 0, 0, 0, time.UTC)
+		}
+		if p.PostedApprox != approx || p.PostedAt != want {
+			t.Errorf("%s: got %v (approx %v), want %v (approx %v)", p.ID, p.PostedAt, p.PostedApprox, want, approx)
+		}
+	}
+	if p := page.Posts[1]; p.ID != "1xbnsst" || p.Text != "Unkey API keys" || p.AuthorHandle != "someone" || p.Engagement.Score == nil || *p.Engagement.Score != 9 {
+		t.Errorf("lost Reddit post data: %+v", p)
+	}
+}
+
+func TestRedditPrefersAnAvailableTimestampToTheSearchTime(t *testing.T) {
+	for _, tc := range []struct {
+		row  string
+		want time.Time
+	}{
+		{`{"created":" 2026-11-20T10:00:00Z ","created_utc":1700000000}`, time.Date(2026, 11, 20, 10, 0, 0, 0, time.UTC)},
+		{`{"created":"","created_utc":1700000000.25}`, time.Unix(1700000000, 250000000).UTC()},
+		{`{"created_utc":"1700000000"}`, time.Unix(1700000000, 0).UTC()},
+		{`{"created":1700000000}`, time.Unix(1700000000, 0).UTC()},
+		{`{"created":0,"created_utc":null}`, callAt},
+	} {
+		p, err := redditRow([]byte(tc.row), callAt)
+		if err != nil || p.PostedAt != tc.want || p.PostedApprox != (tc.want == callAt) {
+			t.Errorf("%s: got %v (approx %v), %v, want %v", tc.row, p.PostedAt, p.PostedApprox, err, tc.want)
+		}
+	}
+}
+
+func TestRedditDateFallbackDoesNotHideOtherErrors(t *testing.T) {
+	reddit, _ := lookup(Reddit)
+	if _, err := reddit.parse([]byte(`{"rows":[{"id":"broken","created":"","title":{}}]}`), callAt); err == nil {
+		t.Error("accepted an invalid Reddit title")
+	}
+	hn, _ := lookup(HackerNews)
+	if _, err := hn.parse([]byte(`{"rows":[{"id":"123","created":""}]}`), callAt); err == nil {
+		t.Error("accepted a missing Hacker News timestamp")
+	}
+}
+
 // Reddit's catalog note says its public feed carries no score or comment
 // count; a row without them parses to nil counts, never 0.
 func TestMissingEngagementIsNil(t *testing.T) {

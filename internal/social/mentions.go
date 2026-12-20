@@ -36,7 +36,7 @@ type Mention struct {
 	AuthorName   string     `json:"author_name"`
 	Text         string     `json:"text"`
 	PostedAt     time.Time  `json:"posted_at"`
-	PostedApprox bool       `json:"posted_approx" jsonschema:"true when the network gave only an age, such as YouTube's 2 years ago, so posted_at is approximate"`
+	PostedApprox bool       `json:"posted_approx" jsonschema:"true when posted_at is the first sighting of an undated Reddit post or an estimate from a YouTube video's age"`
 	Engagement   Engagement `json:"engagement"`
 	Term         string     `json:"term" jsonschema:"the search term that found it"`
 	FirstSeenAt  time.Time  `json:"first_seen_at"`

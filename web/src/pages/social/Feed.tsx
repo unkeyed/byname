@@ -9,7 +9,7 @@ import { useView } from "../../view";
 import { AnalyticsActions } from "../results/AnalyticsActions";
 import { MatchingButton, matchingSummary } from "./Matching";
 import { MentionRow } from "./MentionRow";
-import { filtersPath, formatCount, networkOrder, networks, settingsPath, tregPath } from "./model";
+import { filtersPath, formatCount, mentionDateSource, networkOrder, networks, settingsPath, tregPath } from "./model";
 
 const pageSize = 25;
 const periods = [7, 30, 90];
@@ -103,8 +103,8 @@ export function Feed({ settings: s }: { settings: SocialSettings }) {
               page="social-mentions" exportLabel="Export this page"
               scope={[labels[tab], since ? `Since ${since}` : "All time", network || "All networks", search, sort, `Page ${page}`].filter(Boolean).join(" · ")}
               csv={list && !busy ? {
-                headers: ["Date", "Network", "Author", "Post", "URL", "Engagement", "Status", "Reason", "Decision", "Search term"],
-                rows: list.mentions.map((m) => [m.posted_at, m.network, m.author_handle || m.author_name, m.text, m.url, m.engagement.total, m.status, m.reason, m.decision, m.term]),
+                headers: ["Date", "Network", "Author", "Post", "URL", "Engagement", "Status", "Reason", "Decision", "Search term", "Date source"],
+                rows: list.mentions.map((m) => [m.posted_at, m.network, m.author_handle || m.author_name, m.text, m.url, m.engagement.total, m.status, m.reason, m.decision, m.term, mentionDateSource(m)]),
               } : undefined}
             />
           </div>
