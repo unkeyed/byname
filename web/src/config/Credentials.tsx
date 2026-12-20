@@ -45,6 +45,9 @@ export function CredentialForm({
   const qc = useQueryClient();
   const [secret, setSecret] = useState("");
   const [orgValue, setOrgValue] = useState(org ?? "");
+  const [personal, setPersonal] = useState(!!org || !compact);
+  const saveLabel = compact && kind === "treg" ? "Save token" : "Save";
+  const incomplete = !secret.trim() || (compact && kind === "treg" && personal && !orgValue.trim());
   const save = useReauthMutation({
     mutationFn: async () => {
       await api.credentials.set(kind, secret.trim(), treg({ kind }) ? orgValue.trim() || undefined : undefined);
@@ -52,18 +55,18 @@ export function CredentialForm({
     },
     onSuccess: async () => {
       setSecret("");
-      await Promise.all([qc.invalidateQueries({ queryKey: keys.credentials }), qc.invalidateQueries({ queryKey: ["models"] })]);
+      await Promise.all([qc.invalidateQueries({ queryKey: keys.credentials }), qc.invalidateQueries({ queryKey: ["models"] }), qc.invalidateQueries({ queryKey: keys.costs })]);
       onDone?.();
     },
   });
   const submit = (e: FormEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    if (secret.trim()) save.mutate();
+    if (!incomplete && !save.isPending) save.mutate();
   };
   return (
     <form onSubmit={submit} className="space-y-2">
-      <div className={compact ? "flex flex-col gap-2 sm:flex-row sm:items-end" : "space-y-2"}>
+      <div className={compact ? cx("flex gap-2", kind === "treg" && !personal && !set ? "items-end" : "flex-col sm:flex-row sm:items-end") : "space-y-2"}>
         <div className="min-w-0 flex-1">
           <Field label={`${title} ${kind === "treg" ? "token" : "key"}`} hint={hint}>
             <input
@@ -77,10 +80,10 @@ export function CredentialForm({
             />
           </Field>
         </div>
-        {treg({ kind }) && (
+        {treg({ kind }) && personal && (
           <div className={compact ? "sm:w-48" : undefined}>
-            <Field label="Treg organization">
-              <input className={inputClass} value={orgValue} onChange={(e) => setOrgValue(e.target.value)} autoCapitalize="none" spellCheck={false} placeholder="Only for a personal token" />
+            <Field label="Treg team slug">
+              <input className={inputClass} value={orgValue} onChange={(e) => setOrgValue(e.target.value)} autoCapitalize="none" spellCheck={false} placeholder="my-team" />
             </Field>
           </div>
         )}
@@ -90,16 +93,20 @@ export function CredentialForm({
               Cancel
             </Button>
           )}
-          <Button type="submit" variant="primary" disabled={!secret.trim() || save.isPending}>
-            <SteadyLabel labels={["Save", "Replace", "Checking…"]} current={save.isPending ? "Checking…" : set ? "Replace" : "Save"} />
+          <Button type="submit" variant="primary" disabled={incomplete || save.isPending}>
+            <SteadyLabel labels={[saveLabel, "Replace", "Checking…"]} current={save.isPending ? "Checking…" : set ? "Replace" : saveLabel} />
           </Button>
         </div>
       </div>
-      {treg({ kind }) && (
-        <p className="text-xs text-muted">
-          A team token works on its own. A personal token belongs to you and can reach several Treg organizations, so give the organization&apos;s name too.
-        </p>
-      )}
+      {treg({ kind }) && (compact ? (
+        <div className="flex flex-wrap items-center justify-between gap-x-3 text-xs text-muted">
+          <span>Saving the token is free.</span>
+          <button type="button" className="min-h-11 underline underline-offset-2 hover:text-fg md:min-h-6"
+            aria-expanded={personal} onClick={() => { setPersonal(!personal); setOrgValue(""); }}>
+            {personal ? "Use a team token" : "Using a personal token?"}
+          </button>
+        </div>
+      ) : <p className="text-xs text-muted">A team token works on its own. For a personal token, enter your team’s short name in Treg too.</p>)}
       <ErrorNote error={save.error} />
     </form>
   );

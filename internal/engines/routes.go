@@ -197,6 +197,17 @@ func (rs RouteSpec) TakesModel() bool {
 	return rs.Spec.Endpoint.TakesModel()
 }
 
+// UnavailableReason explains a known market restriction before the user
+// pays to test a selection. Only the ChatGPT scraper needs a location code.
+func (rs RouteSpec) UnavailableReason(market string) string {
+	if rs.Spec.Surface == ChatGPTApp && !rs.Route.answersFromAPI() {
+		if _, ok := dataforseoLocationCodes[market]; !ok {
+			return fmt.Sprintf("ChatGPT app answers are unavailable in your market (%s).", market)
+		}
+	}
+	return ""
+}
+
 // EndpointID is stored on each answer, so changing route, provider or
 // gateway starts a new series.
 func (rs RouteSpec) EndpointID(baseURL string) string {

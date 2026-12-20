@@ -57,7 +57,7 @@ Run `/mcp`, choose **unkey** and select **Authenticate**. Copy the [deploy promp
 ### Run your first check
 
 1. **Add your brand, domain and questions.** Write questions a buyer might ask before they know your name. By default, Byname [excludes questions that name you from your scores](docs/scores.md#questions-that-name-your-brand). You can add competitors now or later.
-2. **Choose your [AI apps](docs/engines/surfaces.md).** One [Treg token](docs/engines/treg.md#add-the-token) covers all 12. You can also use your own [scraping provider](docs/engines/scraping-providers.md), [model provider](docs/engines/model-providers.md) or [gateway](docs/engines/gateways.md). **Test and continue** makes a short call for each app and model you select.
+2. **Start with the recommended [AI apps](docs/engines/surfaces.md).** Byname selects ChatGPT, Gemini and Google AI Mode where available. The apps choose their own models. Add a [Treg token](docs/engines/treg.md#add-the-token), check the estimated cost and select **Test and continue**. Use **Customize** to change apps or connect your own [scraping provider](docs/engines/scraping-providers.md), [model provider](docs/engines/model-providers.md) or [gateway](docs/engines/gateways.md).
 3. **Set a schedule and spend caps.** Review the estimated cost per check and per month, then select **Start first check**. Results appear on **This week**.
 
 Each answer shows whether it came from the real app, the same model without the full tool, or a stand-in. Byname charts these [accuracy labels](docs/engines/surfaces.md#accuracy-labels) separately and flags calls that report no cost.

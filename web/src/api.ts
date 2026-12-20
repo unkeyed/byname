@@ -357,6 +357,8 @@ export type SearchControl = "by_app" | "forceable" | "enable_only" | "always" | 
 
 export interface RouteOption {
   route: Route;
+  /** Set when this connection cannot serve the brand's market. */
+  unavailable_reason?: string;
   /** The key it calls with; "treg" for the Treg route. */
   credential: CredentialKind;
   provider: string;
@@ -399,7 +401,7 @@ export interface Surface {
   /** Every route this surface can take, Treg first. */
   routes: RouteOption[];
   enabled: boolean;
-  /** Ticked at the start of onboarding. */
+  /** Recommended at the start of onboarding for this market and connection. */
   default_on: boolean;
   pairs: Pair[];
 }

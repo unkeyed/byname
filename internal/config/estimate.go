@@ -200,7 +200,7 @@ type AnswerCost struct {
 	Route            engines.Route   `json:"route"`
 	Endpoint         string          `json:"endpoint"`
 	Enabled          bool            `json:"enabled"`
-	DefaultOn        bool            `json:"default_on" jsonschema:"ticked by default in onboarding"`
+	DefaultOn        bool            `json:"default_on" jsonschema:"recommended in onboarding for this market and connection"`
 	Models           []string        `json:"models" jsonschema:"the models turned on, each charged this per answer; empty on an app surface"`
 	CostPerAnswerUSD *float64        `json:"cost_per_answer_usd" jsonschema:"null when no past answer reported a cost and the route has no sampled price"`
 	Source           CostSource      `json:"source" jsonschema:"history (the mean of past answers), sample (the registry's sampled price) or unknown"`

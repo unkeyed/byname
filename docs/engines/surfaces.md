@@ -2,9 +2,19 @@
 
 Choose which AI apps to check and see how closely each answer matches what a buyer would see.
 
-Each app uses the endpoint that comes closest to the experience of a person asking the question. The accuracy label tells you whether the answer came from the real app, the same model without the full tool, or a stand-in.
+**For a first check, keep the recommended apps.** ChatGPT and Gemini cover AI chat. Google AI Mode covers questions asked in Google Search. Byname selects these apps where available in your market. Each app chooses its own model, so you can start without knowing any model names.
 
-You choose AI apps in onboarding's **AI apps** step and under **Settings > AI apps**. Each row shows what one answer costs. In onboarding one button, **Test and continue**, saves your picks, asks each AI app and model one short test question, and moves on once every test passes. `internal/engines/registry.go` is the one list of AI apps, and this page follows it. The code and the API call an AI app a surface, as in `GET /v1/surfaces`.
+In the **AI apps** step, add a [Treg token](treg.md#add-the-token). Check the estimated costs for one check, a month and the connection tests. **Test and continue** saves your choices and asks one short question for each active app or model that still needs a test. If one fails, fix its connection or deselect it. Byname skips tests that already passed. Review your choices before starting the first check.
+
+## When to customize
+
+Open **Customize** during setup or **Settings > AI apps** later.
+
+- Add another chat or search app if you know your buyers use it. Google AI Overview tracks summaries above search results. A search can succeed without showing a summary.
+- Add a developer tool if your buyers use it to write code. For example, choose Claude Code if they use Claude in the terminal.
+- Choose Claude app or Perplexity app if you want to follow their models. These are stand-ins. The apps themselves may answer differently.
+
+**Use recommended apps** restores the selection of apps. It leaves saved connections in place. In Settings you can discard changes before saving. **Test all** sends a new test for every active app and model, including ones that already passed.
 
 ## Accuracy labels
 
@@ -41,11 +51,17 @@ Each AI app calls one pinned Treg endpoint, never a routed one that picks a prov
 | Claude app | `claude_app` | `dataforseo.x.ai-optimization-claude-llm-responses-live` | Stand-in (not the real app) | $55.00 |
 | Perplexity app | `perplexity_app` | `dataforseo.x.ai-optimization-perplexity-llm-responses-live` | Stand-in (not the real app) | $6.10 |
 
-The ChatGPT app, the Gemini app and Google AI Mode are ticked by default in onboarding. They are what most buyers use, and each answer costs well under a cent. No developer tool is ticked: they cost about ten times more an answer and matter only when developers are your buyers. Token-billed endpoints, the developer tools and stand-ins, cost a different amount on every answer, so the review step labels the cost per check as an estimate. `GET /v1/costs` gives the cost of one answer in every AI app. See [Treg](treg.md#cost).
+Each row in **Customize** shows the estimated cost of asking your questions. For an app with a model picker, that price is per model. The total also includes [finding other brands](../other-brands.md) when enabled. If the estimate exceeds a saved spend cap, Byname warns you before you save. Token-billed answers can cost a different amount each time. See [Treg](treg.md#cost) for an example.
+
+The API calls an AI app a surface. `GET /v1/surfaces` lists the apps, their connections and any known market restrictions. `GET /v1/costs` gives the estimated cost of one answer on each saved connection.
 
 ## Models
 
-Apps take no model. The app decides, and Byname stores the model name when the endpoint reports one. Developer tools and the stand-ins take one or more models each, picked from the endpoint's live model list. Each model you pick is charted on its own line with its own label, so the questions asked per check are questions times each AI app and model, times how many times each question is asked.
+For a real app answer the app decides which model to use. Byname saves the model name when the app reports one.
+
+For a developer tool or a stand-in, **start with one model**. When you first add one through Treg, Byname looks for a model with web search in the live list. For Claude it prefers Sonnet, for Codex it prefers a Codex model, for Gemini CLI it prefers Pro and for Perplexity it prefers Sonar. It favors undated releases and skips previews. A suggestion is a starting point. It cannot tell which model your buyers use.
+
+If you know the model your buyers use, open **Change model** and search for it. That replaces your current choice. To keep both, use **Compare models**. Each model gets a separate chart line, answers every question and is billed separately. With 10 questions asked once, a second model adds 10 answers per check.
 
 How web search is turned on depends on the endpoint:
 
@@ -70,7 +86,7 @@ Each endpoint's success rate over recent checks shows on **Settings > Check hist
 
 ## Routes
 
-Every AI app works through [Treg](treg.md), the service that runs each question and bills you per answer, with one token. You can move any AI app to another route under **Settings > AI apps**, in its **Advanced: own key or gateway** options. **Don't use Treg?** opens them for every AI app at once.
+One [Treg](treg.md) token covers all 12 apps. To change how Byname asks a question, select an app and open **Connection** under **Settings > AI apps**. During setup, **Use your own keys** opens the connection options for all selected apps.
 
 | Route | Calls | Label for an app | Page |
 |---|---|---|---|
@@ -87,5 +103,5 @@ Moving an AI app to another route resets each model's test, and the stored endpo
 - No endpoint exists for Grok, Meta AI or DeepSeek.
 - Google shows an AI Overview for some queries and not others. A search with none is stored as a `no_answer` result, which counts as not naming anyone.
 - Treg's catalog marks the Copilot endpoint's parameter names as unconfirmed. `engine=bing_copilot` and `q` work.
-- The ChatGPT app scrape takes a DataForSEO location code. Byname maps 17 markets: AU, BR, CA, DE, ES, FR, GB, IE, IN, IT, JP, MX, NL, NZ, SE, SG and US. With any other market, ChatGPT app calls fail.
+- Byname can read ChatGPT app answers in 17 markets with a DataForSEO location code (AU, BR, CA, DE, ES, FR, GB, IE, IN, IT, JP, MX, NL, NZ, SE, SG and US). Elsewhere it leaves ChatGPT out of the initial selection. Changing markets keeps your saved choices and flags an unavailable connection.
 - Byname never sets temperature, and does not know the providers' defaults. It does not know whether the app scrapes run signed in or with personalization, so a signed-in person may see a different answer.

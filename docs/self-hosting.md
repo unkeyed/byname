@@ -35,7 +35,7 @@ You need Docker with Compose v2.
 
    Open the link, enter your name and email, and register a passkey with your fingerprint, face or device PIN. You are the first user and an Admin. The link works once. [Sign-in](sign-in.md) covers providers, roles, two-factor and passwords.
 
-4. Add your brand, domain, competitors and questions. Choose your **AI apps** and supply a Treg token or your own keys. Select **Test and continue** to test each app and model. Every test must pass. You can also connect search engines and turn on social mentions.
+4. Add your brand, domain, competitors and questions. Keep the [recommended AI apps](engines/surfaces.md) or choose **Customize**. Supply a Treg token or your own keys. **Test and continue** tests each active app and model that still needs a test. You can also connect search engines and turn on social mentions.
 5. Review the schedule, spend caps and estimated costs per check and per month. Select **Start first check**. Open **This week** to see the [scores](scores.md) and **Next actions**.
 
 Postgres keeps its data in the `db` volume that `docker-compose.yml` declares. `docker compose down` stops the stack and keeps the data. `docker compose down -v` also deletes the data.

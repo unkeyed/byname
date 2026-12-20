@@ -1,136 +1,95 @@
-import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Suspense, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
-import { api, type Costs, type Fidelity, type Pair, type PairTest, type Route, type RouteOption, type SearchControl, type Surface, type SurfaceGroup, type SurfaceInput, type SurfaceKey } from "../api";
+import { api, type Costs, type Fidelity, type Pair, type PairTest, type Route, type Surface, type SurfaceGroup, type SurfaceKey } from "../api";
+import { useToast } from "../components/Toaster";
 import { fidelityInfo } from "../lines";
 import { money } from "../money";
 import { keys, useCan, useCosts, useIsAdmin, useSurfaces } from "../queries";
-import { Badge, Button, Card, cx, ErrorNote, errorMessage, Icon, inputClass, labelClass, Pending, RelativeTime, Spinner, SteadyLabel, useLoading, type Tone } from "../ui";
+import { Badge, Button, Card, cx, ErrorNote, errorMessage, Icon, inputClass, labelClass, lazyPage, Pending, RelativeTime, Spinner, SteadyLabel, useLoading, type Tone } from "../ui";
 import { CredentialForm, useCredentials } from "./Credentials";
-import { Disclosure, FieldNote, NoteSlot, type Footer } from "./forms";
+import { FieldNote, type Footer } from "./forms";
+import { AppMark, CheckEstimate, count, RecommendedApps } from "./AppSummary";
+import { changeRoute, choiceFidelity, fromServer, modelLabel, optionFor, pricePerAnswer, same, selectionEstimate, testable, toInput, validGateway, type Draft } from "./appSelection";
 
-export const groupInfo: Record<SurfaceGroup, { title: string; detail: string }> = {
-  apps: { title: "AI apps and AI search", detail: "Byname reads the answer a person sees in the app, word for word." },
-  developer_tools: { title: "Developer tools", detail: "Only if developers are your buyers. Byname asks the model the tool uses, with the same web search." },
-  approximations: { title: "Stand-ins", detail: "Byname can't read these apps' own answers yet, so the closest model stands in. Their answers are labeled and charted apart." },
+// The recommended apps do not need a model picker or any catalog requests.
+const ModelPicker = lazyPage(() => import("./ModelPicker").then((m) => m.ModelPicker));
+
+const groupInfo: Record<SurfaceGroup | "recommended", { title: string; detail: string }> = {
+  recommended: { title: "Recommended apps", detail: "Start with AI chat and Google Search. On Treg, these apps pick their own models." },
+  apps: { title: "More chat and search apps", detail: "Add a service if your customers use it to research products." },
+  developer_tools: { title: "Developer tools", detail: "Add a tool your buyers use to write code. Byname asks the model without the coding tool’s own instructions." },
+  approximations: { title: "Model stand-ins", detail: "Byname can only ask the underlying models here. The apps may answer differently, so these results are shown separately." },
+};
+
+const appDetail: Record<string, string> = {
+  chatgpt_app: "Recommendations in ChatGPT conversations.",
+  gemini_app: "Answers in Google’s Gemini chat app.",
+  google_ai_mode: "Answers when people ask questions in Google’s AI Mode.",
+  google_ai_overview: "Summaries above Google results. Some searches have no summary.",
+  bing_ai_mode: "AI answers in Bing search.",
+  brave: "AI answers in Brave Search.",
+  copilot: "Product research in Microsoft Copilot.",
+  claude_code: "For developers using Claude in their terminal.",
+  gemini_cli: "For developers using Gemini in their terminal.",
+  codex_cli: "For developers using Codex in their terminal.",
+  claude_app: "A Claude model stands in for the chat app.",
+  perplexity_app: "A Sonar model stands in for Perplexity search.",
 };
 
 export const routeInfo: Record<Route, { title: string; detail: string }> = {
-  treg: { title: "Treg", detail: "The default. One Treg token runs every AI app." },
-  scraper: { title: "Your own scraping key", detail: "The same scraping service, called with your key. AI apps keep the Real app answer label." },
-  provider: { title: "Your own provider key", detail: "The model provider's API, called with your key. On an AI app this makes a Stand-in." },
-  gateway: { title: "OpenAI-compatible gateway", detail: "Such as OpenRouter or Vercel AI Gateway. On an AI app this makes a Stand-in. Not yet a tested integration." },
-};
-
-export const searchInfo: Record<SearchControl, string> = {
-  by_app: "The app decides whether to search the web.",
-  forceable: "Searches the web on every answer.",
-  enable_only: "Web search is on, but this route can't force it, so some answers may not search.",
-  always: "Searches the web on every answer.",
-  by_model: "Searches the web where the model allows it. A model that refuses counts as a Stand-in.",
+  treg: { title: "Treg", detail: "One token covers all apps." },
+  scraper: { title: "Your own scraping key", detail: "Use the same service as Treg with your own key." },
+  provider: { title: "Your own provider key", detail: "Ask a model directly through its provider’s API." },
+  gateway: { title: "OpenAI-compatible gateway", detail: "Use a service such as OpenRouter or Vercel AI Gateway. Test the connection before relying on it." },
 };
 
 export const fidelityTone = (f: Fidelity): Tone => (f === "approximation" ? "warn" : f === "app" ? "success" : "info");
 
 export function FidelityBadge({ fidelity, expected }: { fidelity: Fidelity; expected?: boolean }) {
-  return (
-    <Badge tone={fidelityTone(fidelity)} title={fidelityInfo[fidelity].detail}>
-      {fidelityInfo[fidelity].label}
-      {expected && <span className="font-normal opacity-80">, expected</span>}
-    </Badge>
-  );
+  const label = expected && fidelity === "model_match" ? "Expected model match" :
+    expected && fidelity === "approximation" ? "Expected stand-in" : fidelityInfo[fidelity].label;
+  return <Badge tone={fidelityTone(fidelity)} title={fidelityInfo[fidelity].detail}>{label}</Badge>;
 }
 
-/** What the person picks for a surface before saving it. */
-interface Draft {
-  enabled: boolean;
-  route: Route;
-  base_url: string;
-  /** force is whether web search is forced, where the route can force it. */
-  models: { model: string; force: boolean }[];
-}
-
-const fromServer = (s: Surface): Draft => ({ enabled: s.enabled, route: s.route, base_url: s.base_url, models: s.pairs.filter((p) => p.model).map((p) => ({ model: p.model, force: p.force_web_search })) });
-const modelsKey = (d: Draft) => d.models.map((m) => `${m.model}:${m.force}`).join("\n");
-const same = (a: Draft, b: Draft) => a.enabled === b.enabled && a.route === b.route && a.base_url === b.base_url && modelsKey(a) === modelsKey(b);
-const optionFor = (s: Surface, route: Route): RouteOption =>
-  s.routes.find((r) => r.route === route) ?? { route: s.route, credential: s.credential, provider: "", fidelity: s.fidelity, takes_model: s.takes_model, search: s.search };
-
-/** What stops a ticked surface from saving. The row says it short, so the note fits its one reserved line on a phone; the status line under Test and continue names the surface. */
-type Problem = "no_base_url" | "no_model";
+type Problem = "no_base_url" | "no_model" | "market";
 const problemText: Record<Problem, { row: string; named: (title: string) => string }> = {
-  no_base_url: { row: "Give the gateway's base URL.", named: (t) => `Give the gateway's base URL for ${t}, under Advanced.` },
+  market: { row: "Change the connection or deselect this app.", named: (t) => t + " is unavailable in this market. Change its connection or deselect it." },
+  no_base_url: { row: "Enter a valid gateway URL in Connection.", named: (t) => "Enter a valid gateway URL in Connection for " + t + "." },
   no_model: { row: "Pick at least one model.", named: (t) => `Pick at least one model for ${t}.` },
 };
 
 function draftProblem(s: Surface, d: Draft): Problem | null {
   if (!d.enabled) return null;
-  if (d.route === "gateway" && !/^https?:\/\/\S+$/.test(d.base_url.trim())) return "no_base_url";
+  if (optionFor(s, d.route).unavailable_reason) return "market";
+  if (d.route === "gateway" && !validGateway(d.base_url)) return "no_base_url";
   if (optionFor(s, d.route).takes_model && d.models.length === 0) return "no_model";
   return null;
 }
 
-function toInput(s: Surface, d: Draft): SurfaceInput {
-  const opt = optionFor(s, d.route);
-  return {
-    enabled: d.enabled,
-    route: d.route !== s.route ? d.route : undefined,
-    base_url: d.route === "gateway" ? d.base_url.trim() : undefined,
-    // A new route that takes a model needs the models, even on a surface being turned off.
-    models:
-      opt.takes_model && (d.enabled || d.route !== s.route)
-        ? d.models.map((m) => ({ model: m.model, force_web_search: opt.search === "forceable" ? m.force : undefined }))
-        : undefined,
-  };
-}
-
-const testable = (s: Surface) => (s.enabled ? s.pairs.filter((p) => p.enabled) : []);
-
-/**
- * Where onboarding's one action is: saving the picks, testing each AI app,
- * and moving on are one press of Test and continue, which walks these.
- */
 type Run = { phase: "idle" } | { phase: "saving" } | { phase: "testing"; done: number; total: number } | { phase: "blocked"; message: string };
 
-/**
- * The AI apps Byname asks: onboarding step 4 and Settings > Where people
- * ask. Ticks, models and routes are drafts until saved; tests run against
- * what is saved. With onContinue (onboarding), one Test and continue saves,
- * tests and moves on; without it, Settings shows Save and Test all.
- */
+/** Onboarding saves and tests in one step. Settings lets people save and test independently. */
 export function WherePeopleAsk({ prefillDefaults, onContinue, footer }: { prefillDefaults?: boolean; onContinue?: () => void; footer?: Footer }) {
   const surfaces = useSurfaces();
   const costs = useCosts();
   if (surfaces.isPending) return <Pending />;
-  if (surfaces.isError) return <ErrorNote error={surfaces.error} />;
+  if (surfaces.isError && !surfaces.data) return (
+    <div className="space-y-3">
+      <ErrorNote error={surfaces.error} />
+      <Button onClick={() => void surfaces.refetch()} disabled={surfaces.isFetching}>Retry loading apps</Button>
+    </div>
+  );
   return <Body surfaces={surfaces.data ?? []} costs={costs.data} prefillDefaults={prefillDefaults} onContinue={onContinue} footer={footer} />;
 }
 
-/** One answer's estimated cost in US dollars, from GET /v1/costs. */
-function answerCost(costs: Costs | undefined, key: SurfaceKey): number | null {
-  return costs?.per_answer.find((a) => a.surface === key)?.cost_per_answer_usd ?? null;
-}
-
-/** What an AI app adds at the saved questions and schedule: "about $0.04 a check, about $0.40 a month". */
-function appCost(costs: Costs | undefined, key: SurfaceKey): string | null {
-  const answer = answerCost(costs, key);
-  if (answer == null || !costs) return null;
-  const questions = costs.checks.check.questions;
-  if (questions === 0) return `${money(answer * 1000, "about")} per 1,000 answers`;
-  const check = answer * questions * costs.checks.check.samples;
-  const month = costs.checks.checks_per_month;
-  return month > 0 ? `${money(check, "about")} a check, ${money(check * month, "about")} a month` : `${money(check, "about")} a check`;
-}
-
-/** How many times an AI app's answer a developer tool's answer costs, on average. */
-function devToolRatio(costs: Costs | undefined): number | null {
-  const mean = (g: SurfaceGroup) => {
-    const list = (costs?.per_answer ?? []).filter((a) => a.group === g && a.cost_per_answer_usd != null).map((a) => a.cost_per_answer_usd!);
-    return list.length ? list.reduce((x, y) => x + y, 0) / list.length : null;
-  };
-  const apps = mean("apps");
-  const dev = mean("developer_tools");
-  return apps && dev && dev / apps >= 2 ? Math.round(dev / apps) : null;
+function appCost(costs: Costs | undefined, s: Surface, draft: Draft): string | null {
+  if (!costs) return null;
+  const price = pricePerAnswer(costs, s, draft);
+  if (price == null) return "Price unavailable";
+  const { questions, samples } = costs.checks.check;
+  if (!questions) return money(price * 1000, "about") + " per 1,000 answers";
+  return money(price * questions * samples, "about") + " per check" + (optionFor(s, draft.route).takes_model ? " per model" : "");
 }
 
 function Body({
@@ -147,6 +106,7 @@ function Body({
   footer?: Footer;
 }) {
   const qc = useQueryClient();
+  const toast = useToast();
   const canEdit = useCan("config:write");
   const admin = useIsAdmin();
   const creds = useCredentials();
@@ -155,6 +115,7 @@ function Body({
   const [drafts, setDrafts] = useState<Record<SurfaceKey, Draft>>(() =>
     prefillDefaults && !surfaces.some((s) => s.enabled) ? Object.fromEntries(surfaces.filter((s) => s.default_on).map((s) => [s.key, { ...fromServer(s), enabled: true }])) : {},
   );
+  const [customize, setCustomize] = useState(!onboarding);
   const [advanced, setAdvanced] = useState<Record<SurfaceKey, boolean>>({});
   const [saveErrors, setSaveErrors] = useState<Record<SurfaceKey, unknown>>({});
   const [saving, setSaving] = useState(false);
@@ -171,7 +132,14 @@ function Body({
     setSaveErrors(({ [s.key]: _, ...rest }) => rest);
     if (run.phase === "blocked") setRun({ phase: "idle" });
   };
-  const putSurface = (next: Surface) => qc.setQueryData<Surface[]>(keys.surfaces, (list) => list?.map((x) => (x.key === next.key ? next : x)));
+  const putSurface = (next: Surface) => {
+    qc.setQueryData<Surface[]>(keys.surfaces, (list) => list?.map((x) => (x.key === next.key ? next : x)));
+    setTestErrors((old) => {
+      const cleared = { ...old };
+      for (const pair of next.pairs) delete cleared[pair.id];
+      return cleared;
+    });
+  };
   const putPair = (pair: Pair) =>
     qc.setQueryData<Surface[]>(keys.surfaces, (list) => list?.map((x) => (x.key === pair.surface ? { ...x, pairs: x.pairs.map((p) => (p.id === pair.id ? pair : p)) } : x)));
 
@@ -197,8 +165,12 @@ function Body({
   };
   const save = async () => {
     setTried(true);
-    if (dirty.some((s) => draftProblem(s, drafts[s.key]))) return;
-    await saveAll();
+    const invalid = dirty.find((s) => draftProblem(s, drafts[s.key]));
+    if (invalid) return showIssue(invalid.key);
+    const errors = await saveAll();
+    const firstError = Object.keys(errors)[0];
+    if (firstError) showIssue(firstError);
+    else toast("AI app settings saved.");
     void qc.invalidateQueries({ queryKey: keys.surfaces });
   };
 
@@ -209,7 +181,7 @@ function Body({
       const result = await api.pairs.test(pair.id);
       setTests((t) => ({ ...t, [pair.id]: result }));
       putPair(result.pair);
-      return result.status === "ok";
+      return result.pair.test_status === "ok";
     } catch (err) {
       setTestErrors((e) => ({ ...e, [pair.id]: err }));
       return false;
@@ -224,24 +196,67 @@ function Body({
   const allPairs = surfaces.flatMap(testable);
   const testAll = () => Promise.all(allPairs.filter((p) => !testing.has(p.id)).map(runTest)).then(() => qc.invalidateQueries({ queryKey: keys.estimate }));
 
-  const ticked = surfaces.filter((s) => draftOf(s).enabled);
-  const needsTreg = ticked.some((s) => draftOf(s).route === "treg");
-  const tregMissing = admin && needsTreg && creds.data !== undefined && !creds.data.find((c) => c.kind === "treg")?.set;
-  const failing = allPairs.filter((p) => p.test_status !== "ok");
-  // One test answer per ticked AI app and per model picked on it.
-  const testCost = ticked.reduce((sum, s) => sum + (answerCost(costs, s.key) ?? 0) * Math.max(1, draftOf(s).models.length), 0);
-
+  const selected = surfaces.filter((s) => draftOf(s).enabled);
+  const incomplete = selected.find((s) => draftProblem(s, draftOf(s)));
+  const matchesDefaults = selected.length > 0 && surfaces.every((s) => draftOf(s).enabled === s.default_on);
+  const estimate = selectionEstimate(surfaces, draftOf, costs);
+  const treg = creds.data?.find((c) => c.kind === "treg");
+  const tregMissing = estimate.needsTreg && (admin ? !treg?.set : costs?.other_brands.has_token === false);
+  const tregFailed = estimate.needsTreg && !!treg?.set && !!treg.last_test_status && treg.last_test_status !== "ok";
+  const failing = allPairs.filter((p) => p.test_status !== "ok" || testErrors[p.id] != null);
+  const simple = matchesDefaults && selected.every((s) => draftOf(s).route === "treg" && !optionFor(s, "treg").takes_model && !s.pairs.some((p) => p.enabled && p.test_status && p.test_status !== "ok"));
+  const compact = !customize && simple;
+  const unavailable = surfaces.flatMap((s) => optionFor(s, "treg").unavailable_reason ?? []);
+  const groupOf = (s: Surface) => s.default_on ? "recommended" : s.group;
+  const groups = (Object.keys(groupInfo) as (keyof typeof groupInfo)[]).map((g) => ({ g, list: surfaces.filter((s) => groupOf(s) === g) })).filter((x) => x.list.length);
+  const useRecommended = () => {
+    for (const s of surfaces) {
+      if (draftOf(s).enabled !== s.default_on) setDraft(s, { enabled: s.default_on });
+    }
+    if (onboarding) {
+      setCustomize(false);
+      requestAnimationFrame(() => document.getElementById("customize-apps")?.focus());
+    }
+    setTried(false);
+  };
+  const openApps = (connections = false) => {
+    setCustomize(true);
+    if (connections) setAdvanced(Object.fromEntries(surfaces.map((s) => [s.key, true])));
+    requestAnimationFrame(() => {
+      const heading = document.getElementById("group-recommended");
+      heading?.focus({ preventScroll: true });
+      heading?.scrollIntoView({ block: "start" });
+    });
+  };
+  const showIssue = (key: string) => {
+    setCustomize(true);
+    requestAnimationFrame(() => {
+      const field = document.getElementById("surface-" + key);
+      field?.focus({ preventScroll: true });
+      field?.scrollIntoView({ block: "center" });
+    });
+  };
   const testAndContinue = async () => {
     setTried(true);
-    const stuck = ticked.find((s) => draftProblem(s, draftOf(s)));
-    if (stuck) return setRun({ phase: "blocked", message: problemText[draftProblem(stuck, draftOf(stuck))!].named(stuck.title) });
-    if (ticked.length === 0) return setRun({ phase: "blocked", message: "Tick at least one AI app." });
-    if (tregMissing) return setRun({ phase: "blocked", message: "Paste your Treg token above first." });
+    if (!selected.length) return setRun({ phase: "blocked", message: "Choose at least one AI app or use the recommended apps." });
+    if (incomplete) {
+      showIssue(incomplete.key);
+      return setRun({ phase: "blocked", message: problemText[draftProblem(incomplete, draftOf(incomplete))!].named(incomplete.title) });
+    }
+    if (!estimate.pairs) return setRun({ phase: "blocked", message: "All selected models are paused. Choose an available model or another app." });
     setRun({ phase: "saving" });
     const errors = await saveAll();
     const failed = Object.keys(errors);
-    if (failed.length) return setRun({ phase: "blocked", message: `Couldn't save ${failed.map((k) => surfaces.find((s) => s.key === k)?.title ?? k).join(", ")}. The reason is under each one.` });
-    const fresh = await qc.fetchQuery({ queryKey: keys.surfaces, queryFn: api.surfaces.list, staleTime: 0 });
+    if (failed.length) {
+      showIssue(failed[0]);
+      return setRun({ phase: "blocked", message: "Couldn’t save all changes. Check the highlighted apps and try again." });
+    }
+    let fresh: Surface[];
+    try {
+      fresh = await qc.fetchQuery({ queryKey: keys.surfaces, queryFn: api.surfaces.list, staleTime: 0 });
+    } catch (error) {
+      return setRun({ phase: "blocked", message: "Couldn’t reload the saved apps. Try again. " + errorMessage(error) });
+    }
     const pending = fresh.flatMap(testable).filter((p) => p.test_status !== "ok");
     let done = 0;
     setRun({ phase: "testing", done, total: pending.length });
@@ -255,120 +270,135 @@ function Body({
     void qc.invalidateQueries({ queryKey: keys.estimate });
     void qc.invalidateQueries({ queryKey: keys.costs });
     const bad = results.filter((ok) => !ok).length;
-    if (bad) return setRun({ phase: "blocked", message: `${bad} of ${pending.length} ${pending.length === 1 ? "test" : "tests"} didn't pass. The reason is under each AI app. Fix it, or untick that app, and press Test and continue again.` });
+    if (bad) {
+      showIssue(pending[results.indexOf(false)].surface);
+      return setRun({ phase: "blocked", message: count(bad, "test") + " failed. Fix the connection or deselect the app, then try again. Only failed or new tests will run." });
+    }
     setRun({ phase: "idle" });
     onContinue?.();
   };
 
-  const groups = (Object.keys(groupInfo) as SurfaceGroup[]).map((g) => ({ g, list: surfaces.filter((s) => s.group === g) })).filter((x) => x.list.length > 0);
-  const ratio = devToolRatio(costs);
-  const busy = run.phase === "saving" || run.phase === "testing";
-  const label = run.phase === "saving" ? "Saving…" : run.phase === "testing" ? "Testing…" : "Test and continue";
+  const busy = run.phase === "saving" || run.phase === "testing" || saving || testing.size > 0;
+  const label = run.phase === "saving" ? "Saving…" : run.phase === "testing" ? "Testing…" : !incomplete && !estimate.pending && estimate.pairs ? "Continue" : "Test and continue";
   const status =
     run.phase === "blocked" ? (
       <FieldNote tone="error">{run.message}</FieldNote>
     ) : run.phase === "testing" ? (
       <FieldNote tone="info">
-        Asked {run.done} of {run.total}. Each AI app answers one short test question.
+        Tested {run.done} of {run.total}.
       </FieldNote>
-    ) : dirty.length === 0 && ticked.length > 0 && failing.length === 0 && allPairs.length > 0 ? (
-      <FieldNote tone="info">Every AI app here passed its test.</FieldNote>
+    ) : (tregMissing || tregFailed) && !compact ? (
+      <FieldNote tone="info">
+        {admin ? (
+          <button type="button" className="underline underline-offset-2 hover:text-fg" onClick={() => document.getElementById("treg-connection")?.focus()}>
+            {tregFailed ? "Check the Treg connection to continue" : "Save your Treg token to continue"}
+          </button>
+        ) : "Ask an admin to connect Treg."}
+      </FieldNote>
+    ) : incomplete ? (
+      <FieldNote tone="info">Finish setting up {incomplete.title} to include it in the estimate.</FieldNote>
+    ) : !estimate.pairs ? null : !estimate.pending ? (
+      <FieldNote tone="info">All active choices have passed their tests.</FieldNote>
     ) : (
-      <FieldNote tone="info">Byname asks each AI app one short test question. It takes up to a minute{testCost > 0 && <> and costs {money(testCost, "about")}</>}.</FieldNote>
+      <FieldNote tone="info">
+        {count(estimate.pending, "test answer")}{estimate.pendingUnknown ? " · Some prices are unavailable" : <> · {money(estimate.testCost, "about")} total</>}.
+        <span className={cx(!compact && "max-sm:hidden")}> You’ll review before starting a check.</span>
+      </FieldNote>
     );
 
+  const connection = onboarding ? (
+    <TregToken needed={estimate.needsTreg} failed={tregFailed} missing={tregMissing} onNoTreg={() => openApps(true)} canEdit={canEdit && !busy} />
+  ) : admin && estimate.needsTreg ? <TregLink missing={tregMissing} /> : null;
+
   return (
-    <div className="space-y-6">
-      {onboarding ? (
-        <TregToken needed={needsTreg} onNoTreg={() => setAdvanced(Object.fromEntries(surfaces.map((s) => [s.key, true])))} canEdit={canEdit} />
-      ) : (
-        <TregLink missing={tregMissing} />
+    <div className="space-y-5">
+      {compact && (
+        <RecommendedApps apps={selected} unavailable={unavailable} costs={costs} estimate={estimate} onCustomize={() => openApps()} />
       )}
-
-      {!onboarding && canEdit && dirty.length === 0 && allPairs.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2">
-          <p className="mr-auto text-xs text-muted" aria-live="polite">
-            {allPairs.length - failing.length} of {allPairs.length} AI app and model {allPairs.length === 1 ? "test" : "tests"} passed.
-          </p>
-          <Button onClick={() => void testAll()} disabled={testing.size > 0}>
-            {testing.size > 0 ? <Spinner className="size-3 border" /> : <Icon name="check" className="size-3.5" />}
-            Test all
-          </Button>
-        </div>
-      )}
-
-      {groups.map(({ g, list }) => (
-        <section key={g} aria-labelledby={`group-${g}`}>
-          <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-3">
-            <h3 id={`group-${g}`} className="text-sm font-semibold">{groupInfo[g].title}</h3>
-            <span className="text-xs text-muted tabular-nums">{list.filter((s) => draftOf(s).enabled).length} of {list.length} selected</span>
-          </div>
-          <p className="mb-2 text-xs text-muted">
-            {groupInfo[g].detail}
-            {g === "developer_tools" && ratio && ` Each answer costs about ${ratio} times more than an AI app's.`}
-          </p>
-          <Card>
-            <ul className="divide-y divide-line">
-              {list.map((s) => (
-                <SurfaceRow
-                  key={s.key}
-                  s={s}
-                  draft={draftOf(s)}
-                  dirty={dirty.includes(s)}
-                  onboarding={onboarding}
-                  cost={appCost(costs, s.key)}
-                  canEdit={canEdit}
-                  onChange={(patch) => setDraft(s, patch)}
-                  advancedOpen={advanced[s.key] ?? false}
-                  onAdvanced={(open) => setAdvanced((a) => ({ ...a, [s.key]: open }))}
-                  problem={tried ? draftProblem(s, draftOf(s)) : null}
-                  saveError={saveErrors[s.key]}
-                  tests={tests}
-                  testErrors={testErrors}
-                  testing={testing}
-                  onTest={(p) => void runTest(p)}
-                />
+      {connection}
+      {!compact && (
+        <>
+          {!onboarding && (
+            <div className={cx("space-y-2 rounded-surface border border-line bg-surface px-4 py-3 shadow-raised",
+              dirty.length > 0 && "top-0 z-10 [@media(min-height:34rem)]:sticky")}>
+              <CheckEstimate costs={costs} estimate={estimate} compact={dirty.length > 0} />
+              {canEdit && (dirty.length > 0 ? (
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  <p className="mr-auto text-xs text-muted max-sm:sr-only" aria-live="polite">{count(dirty.length, "unsaved change")}</p>
+                  <Button variant="ghost" onClick={() => { setDrafts({}); setTried(false); setSaveErrors({}); }} disabled={busy}>Discard</Button>
+                  <Button variant="primary" onClick={() => void save()} disabled={busy}>
+                    <SteadyLabel labels={["Save changes", "Saving…"]} current={saving ? "Saving…" : "Save changes"} />
+                  </Button>
+                </div>
+              ) : allPairs.length > 0 && (
+                <div className="flex items-center gap-2 border-t border-line pt-2">
+                  <p className="mr-auto text-xs text-muted" aria-live="polite">
+                    {allPairs.length - failing.length} of {allPairs.length} tests passed.{" "}
+                    {incomplete ? "Check the unavailable connection before testing all apps." :
+                      estimate.unknown ? "Some test prices are unavailable." : <>Testing all costs {money(estimate.testAllCost, "about")}.</>}
+                  </p>
+                  <Button size="sm" onClick={() => void testAll()} disabled={busy || !!incomplete}>
+                    {testing.size > 0 ? <Spinner className="size-3 border" /> : <Icon name="check" className="size-3.5" />}
+                    Test all
+                  </Button>
+                </div>
               ))}
-            </ul>
-          </Card>
-        </section>
-      ))}
+            </div>
+          )}
+          {groups.map(({ g, list }) => (
+            <section key={g} aria-labelledby={"group-" + g} className={!onboarding && dirty.length ? "[&_:focus]:scroll-mt-44" : undefined}>
+              <div className="mb-1 flex flex-wrap items-center justify-between gap-x-2">
+                <h3 id={"group-" + g} tabIndex={-1} className="scroll-mt-5 font-semibold">{groupInfo[g].title}</h3>
+                {canEdit && g === "recommended" && (!matchesDefaults || (onboarding && simple)) && (
+                  <Button size="sm" variant="ghost" onClick={useRecommended} disabled={busy}>
+                    <Icon name={matchesDefaults ? "up" : "reset"} className="size-3.5" />
+                    {matchesDefaults ? "Show summary" : "Use recommended apps"}
+                  </Button>
+                )}
+              </div>
+              <p className="mb-2 text-xs text-muted">{groupInfo[g].detail}</p>
+              <Card>
+                <ul className="divide-y divide-line">
+                  {list.map((s) => (
+                    <SurfaceRow
+                      key={s.key}
+                      s={s}
+                      draft={draftOf(s)}
+                      dirty={dirty.includes(s)}
+                      onboarding={onboarding}
+                      cost={appCost(costs, s, draftOf(s))}
+                      canEdit={canEdit}
+                      busy={busy}
+                      onChange={(patch) => setDraft(s, patch)}
+                      advancedOpen={advanced[s.key] ?? false}
+                      onAdvanced={(open) => setAdvanced((a) => ({ ...a, [s.key]: open }))}
+                      problem={tried ? draftProblem(s, draftOf(s)) : null}
+                      saveError={saveErrors[s.key]}
+                      tests={tests}
+                      testErrors={testErrors}
+                      testing={testing}
+                      onTest={(p) => void runTest(p)}
+                    />
+                  ))}
+                </ul>
+              </Card>
+            </section>
+          ))}
+        </>
+      )}
 
       {canEdit && onboarding && footer && (
-        <div className="space-y-1">
+        <div className={cx("space-y-1", !compact && "bottom-0 z-10 border-t border-line-strong bg-bg py-2 [@media(min-height:34rem)]:sticky")}>
+          {!compact && <div className="pb-2"><CheckEstimate costs={costs} estimate={estimate} compact /></div>}
           {footer(
-            <Button variant="primary" onClick={() => void testAndContinue()} disabled={busy}>
-              <SteadyLabel labels={["Test and continue", "Saving…", "Testing…"]} current={label} />
+            <Button variant="primary" onClick={() => void testAndContinue()} disabled={busy || tregMissing || tregFailed}>
+              <SteadyLabel labels={["Test and continue", "Continue", "Saving…", "Testing…"]} current={label} />
             </Button>,
           )}
-          {/* Two lines kept on phones, where the longest status wraps, so a shorter one never shortens the page under a scrolled-down reader. */}
-          <div className="flex min-h-9 justify-end md:min-h-5" aria-live="polite">
-            {status}
-          </div>
+          <div className="flex min-h-5 justify-end" aria-live="polite">{status}</div>
         </div>
       )}
 
-      {canEdit && !onboarding && (dirty.length > 0 || allPairs.length === 0) && (
-        <div className="bottom-0 z-10 border-t border-line bg-bg py-3 md:sticky">
-          <div className="flex flex-wrap items-center gap-2">
-            <p className="mr-auto text-xs text-muted" aria-live="polite">
-              {dirty.length > 0
-                ? `${dirty.length} unsaved ${dirty.length === 1 ? "change" : "changes"}. ${ticked.length} ${ticked.length === 1 ? "AI app" : "AI apps"} ticked.`
-                : "Tick the AI apps your buyers use, then save."}
-            </p>
-            {dirty.length > 0 && (
-              <>
-                <Button variant="ghost" onClick={() => setDrafts({})} disabled={saving}>
-                  Discard
-                </Button>
-                <Button variant="primary" onClick={() => void save()} disabled={saving}>
-                  <SteadyLabel labels={["Save changes", "Saving…"]} current={saving ? "Saving…" : "Save changes"} />
-                </Button>
-              </>
-            )}
-          </div>
-        </div>
-      )}
     </div>
   );
 }
@@ -377,7 +407,7 @@ function Body({
 function TregLink({ missing }: { missing: boolean }) {
   return (
     <p className="text-sm text-muted">
-      {missing ? <span className="text-warn">No AI app on the Treg route can be asked until the Treg token is saved. </span> : "Treg runs each question and bills you per answer. "}
+      {missing ? <span className="text-warn">Connect Treg to check the apps that use it. </span> : "Treg runs each question and bills you per answer. "}
       <Link to="/settings/treg" className="inline-flex min-h-11 items-center font-medium text-fg underline underline-offset-2 md:min-h-0">
         {missing ? "Add the Treg token" : "Manage the Treg token"}
       </Link>
@@ -385,64 +415,52 @@ function TregLink({ missing }: { missing: boolean }) {
   );
 }
 
-function TregToken({ needed, onNoTreg, canEdit }: { needed: boolean; onNoTreg: () => void; canEdit: boolean }) {
+function TregToken({ needed, failed, missing, onNoTreg, canEdit }: { needed: boolean; failed: boolean; missing: boolean; onNoTreg: () => void; canEdit: boolean }) {
   const admin = useIsAdmin();
   const creds = useCredentials();
   const [replacing, setReplacing] = useState(false);
   const treg = creds.data?.find((c) => c.kind === "treg");
-  const tested = treg?.set ? treg.last_test_status : "";
+  const retry = useMutation({
+    mutationFn: () => api.credentials.test("treg"),
+    onSuccess: () => creds.refetch(),
+  });
+  if (!needed) return null;
   return (
-    <Card className="p-4">
-      <div className="mb-2 flex flex-wrap items-center gap-2">
-        <h3 className="text-sm font-semibold">Connect Treg (pays for the AI answers)</h3>
-        {treg && (treg.set ? <Badge tone="success">Saved</Badge> : needed ? <Badge tone="warn">Required</Badge> : <Badge>Not needed</Badge>)}
-        {canEdit && (
-          <button type="button" onClick={onNoTreg} className="ml-auto inline-flex h-11 items-center text-xs text-muted underline underline-offset-2 hover:text-fg md:h-auto">
-            Use your own keys instead
-          </button>
-        )}
+    <Card className="px-4 py-3 sm:px-5 sm:py-4">
+      <div className="flex flex-wrap items-center gap-x-2">
+        <h3 id="treg-connection" tabIndex={-1} className="scroll-mt-8 font-semibold">{treg?.set || !admin ? "Treg" : "Connect Treg"}</h3>
+        {treg?.set && <Badge tone={failed ? "danger" : "success"}>{failed ? "Test failed" : treg.last_test_status === "ok" ? "Connected" : "Saved"}</Badge>}
+        {canEdit && <Button size="sm" variant="ghost" className="ml-auto -mr-2" onClick={onNoTreg}>Use your own keys</Button>}
       </div>
-      <p className="mb-3 text-sm text-muted">
-        Byname asks ChatGPT, Gemini, Google and the others through Treg, a service that runs each question and bills you for each answer. Each AI app below shows what it adds to a check and a month. One Treg
-        token covers every AI app below. Treg bills you, not Byname.{" "}
-        <a href="https://treg.to" target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1 font-medium text-fg underline underline-offset-2 md:min-h-0">
-          Get a token at treg.to
-          <Icon name="external" className="size-3" />
-        </a>
-      </p>
-      {!needed && <p className="mb-3 text-xs text-muted">Not needed now: every ticked AI app uses your own key or a gateway.</p>}
       {admin ? (
-        creds.isPending ? (
-          <Pending />
-        ) : creds.isError ? (
-          <ErrorNote error={creds.error} />
-        ) : treg?.set && !replacing ? (
+        creds.isPending ? <Pending /> : creds.isError ? (
           <div className="space-y-2">
-            <div className="flex flex-wrap items-center gap-2 text-sm">
-              <span className="text-muted">
-                Saved {treg.updated_at && <RelativeTime iso={treg.updated_at} />}
-                {treg.org && <> for the Treg organization {treg.org}</>}. Byname keeps it encrypted, sends it only to Treg and never shows it again.
-              </span>
-              <Button size="sm" onClick={() => setReplacing(true)}>
-                Replace
-              </Button>
-            </div>
-            {tested === "ok" ? (
-              <FieldNote tone="info">
-                <span className="text-success">Treg accepted the token.</span>
-              </FieldNote>
-            ) : tested && !tested.startsWith("untested") ? (
-              <div>
-                <FieldNote tone="error">Treg didn&apos;t accept this token. Copy it again from treg.to and replace it.</FieldNote>
-                <p className="mt-0.5 pl-4 text-xs text-muted [overflow-wrap:anywhere]">Treg said: {tested}</p>
-              </div>
-            ) : null}
+            <ErrorNote error={creds.error} />
+            <Button size="sm" onClick={() => void creds.refetch()} disabled={creds.isFetching}>Retry loading connection</Button>
+          </div>
+        ) : treg?.set && !replacing ? (
+          <div className="flex flex-wrap items-center gap-x-3">
+            <p className="min-w-0 flex-1 text-sm text-muted [overflow-wrap:anywhere]">Treg bills you per answer{treg.org && <> through {treg.org}</>}.</p>
+            {failed && <Button size="sm" onClick={() => retry.mutate()} disabled={!canEdit || retry.isPending}>Retry connection</Button>}
+            <Button size="sm" variant="ghost" className="-mr-2" onClick={() => setReplacing(true)} disabled={!canEdit || retry.isPending}>Replace token</Button>
+            {failed && <div className="basis-full"><FieldNote tone="error">Couldn’t connect to Treg. Check your token and team slug, then try again. {treg.last_test_status}</FieldNote></div>}
+            <ErrorNote error={retry.error} />
           </div>
         ) : (
-          <CredentialForm kind="treg" title="Treg" set={!!treg?.set} org={treg?.org} compact onDone={() => setReplacing(false)} onCancel={treg?.set ? () => setReplacing(false) : undefined} />
+          <>
+            <p className="mb-3 text-sm text-muted">
+              One token covers all apps. Treg bills you per answer.{" "}
+              <a href="https://treg.to/app" target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1 font-medium text-accent underline underline-offset-2 md:min-h-0">
+                Get a token <Icon name="external" className="size-3" />
+              </a>
+            </p>
+            <CredentialForm kind="treg" title="Treg" set={!!treg?.set} org={treg?.org} compact onDone={() => setReplacing(false)} onCancel={treg?.set ? () => setReplacing(false) : undefined} />
+          </>
         )
       ) : (
-        <p className="text-xs text-muted">An admin pastes the Treg token, here or under Settings &gt; Treg.</p>
+        <p className="text-sm text-muted">
+          {missing ? "Ask an admin to add a token in Settings > Treg before testing these apps." : "Treg bills per answer. An admin can manage the token in Settings."}
+        </p>
       )}
     </Card>
   );
@@ -455,6 +473,7 @@ function SurfaceRow({
   onboarding,
   cost,
   canEdit,
+  busy,
   onChange,
   advancedOpen,
   onAdvanced,
@@ -471,6 +490,7 @@ function SurfaceRow({
   onboarding: boolean;
   cost: string | null;
   canEdit: boolean;
+  busy: boolean;
   onChange: (patch: Partial<Draft>) => void;
   advancedOpen: boolean;
   onAdvanced: (open: boolean) => void;
@@ -482,244 +502,149 @@ function SurfaceRow({
   onTest: (p: Pair) => void;
 }) {
   const opt = optionFor(s, draft.route);
-  const pairs = !dirty ? testable(s) : [];
-  const id = `surface-${s.key}`;
+  const pairs = !dirty && s.enabled ? s.pairs.filter((p) => p.enabled) : [];
+  const id = "surface-" + s.key;
+  const detail = opt.unavailable_reason || (opt.fidelity === "approximation" && s.group === "apps" ? "A model answers in place of this app." : appDetail[s.key]);
+  const labels = new Map(draft.models.map((m) => [m.model, choiceFidelity(opt, m.force, pairs.find((p) => p.model === m.model))]));
+  const fidelity = labels.get(draft.models[0]?.model) ?? opt.fidelity;
+  const mixed = [...labels.values()].some((label) => label !== fidelity);
+  const expected = opt.fidelity === "model_match" && (!pairs.length || pairs.some((p) => p.test_status !== "ok"));
+  const testFor = (model: string) => {
+    const p = pairs.find((pair) => pair.model === model);
+    const badge = mixed && <FidelityBadge fidelity={labels.get(model) ?? opt.fidelity} expected={p?.test_status !== "ok"} />;
+    if (!p) return badge;
+    // A route or search change can reuse a pair ID but resets the saved test.
+    const result = tests[p.id]?.pair.last_tested_at === p.last_tested_at ? tests[p.id] : undefined;
+    return (
+      <>
+        {badge}
+        <TestStatus p={p} result={result} error={testErrors[p.id]} testing={testing.has(p.id)}
+          canTest={canEdit && !onboarding && !p.paused_reason && !opt.unavailable_reason} busy={busy} onTest={() => onTest(p)} />
+      </>
+    );
+  };
   return (
-    <li className={cx("px-4 py-3 transition-colors first:rounded-t-surface last:rounded-b-surface",
-      draft.enabled ? "bg-accent-soft/50" : canEdit && "hover:bg-header")}>
-      <label className="-mx-4 -my-3 flex items-start gap-3 px-4 py-3">
-        <input id={id} type="checkbox" className="mt-0.5" aria-labelledby={`${id}-title`} aria-describedby={`${id}-detail`}
-          checked={draft.enabled} disabled={!canEdit} onChange={(e) => onChange({ enabled: e.target.checked })} />
-        <span className="min-w-0 flex-1">
-          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span id={`${id}-title`} className="font-medium">
-              {s.title}
+    <li className={cx("px-4 py-3 first:rounded-t-surface last:rounded-b-surface",
+      draft.enabled ? "bg-accent-soft/40" : canEdit && "hover:bg-header")}>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <label className="flex min-h-11 min-w-0 flex-1 basis-64 items-center gap-3">
+          <input id={id} type="checkbox" aria-labelledby={id + "-title"} aria-describedby={id + "-detail" + (problem || saveError != null ? " " + id + "-problem" : "")}
+            checked={draft.enabled} disabled={!canEdit || busy}
+            onChange={(e) => onChange({ enabled: e.target.checked, suggest: e.target.checked && !s.pairs.length && !draft.models.length })} />
+          <AppMark app={s} />
+          <span className="min-w-0 flex-1">
+            <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span id={id + "-title"} className="font-medium">{s.title}</span>
+              {draft.enabled && !mixed && (!expected || labels.size > 0) && <FidelityBadge fidelity={fidelity} expected={expected} />}
+              {draft.route !== "treg" && <Badge tone="outline">{opt.provider || routeInfo[draft.route].title}</Badge>}
+              {dirty && !onboarding && <Badge tone="info">Unsaved</Badge>}
             </span>
-            <FidelityBadge fidelity={opt.fidelity} />
-            {draft.route !== "treg" && <Badge tone="outline">{opt.provider || routeInfo[draft.route].title}</Badge>}
-            {dirty && !onboarding && <Badge tone="info">Unsaved</Badge>}
-            {cost != null && (
-              <span className="basis-full text-xs text-muted tabular-nums sm:ml-auto sm:basis-auto sm:whitespace-nowrap">
-                {cost}{opt.takes_model && " per model"}
-              </span>
-            )}
+            <span id={id + "-detail"} className={cx("mt-0.5 block text-xs", opt.unavailable_reason ? "text-warn" : "text-muted")}>{detail}</span>
           </span>
-          <span id={`${id}-detail`} className="mt-0.5 block text-xs text-muted">{fidelityInfo[opt.fidelity].detail}</span>
-        </span>
-      </label>
+        </label>
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-x-2">
+          {cost && !opt.unavailable_reason && <span className="text-xs text-muted tabular-nums">{cost}</span>}
+          {draft.enabled && canEdit && (
+            <Button variant="ghost" size="sm" aria-label={"Connection for " + s.title} aria-expanded={advancedOpen} onClick={() => onAdvanced(!advancedOpen)}>
+              Connection <Icon name={advancedOpen ? "up" : "down"} className="size-3.5" />
+            </Button>
+          )}
+        </div>
+      </div>
 
       {draft.enabled && (
-        <div className="mt-3 space-y-3 sm:pl-7">
-          {opt.takes_model ? (
-            <ModelChips s={s} draft={draft} opt={opt} canEdit={canEdit} onChange={(models) => onChange({ models })} />
-          ) : (
-            <p className="text-xs text-muted">The app picks its own model, the way it does for a person.</p>
+        <div className="space-y-3 sm:pl-7">
+          {advancedOpen && (
+            <div className="mt-3 space-y-4 rounded-control border border-line bg-surface p-3">
+              <RoutePicker s={s} draft={draft} canEdit={canEdit && !busy} onChange={onChange} />
+            </div>
           )}
-          {opt.search !== "forceable" && <p className="text-xs text-muted">{searchInfo[opt.search]}</p>}
-
-          {pairs.length > 0 && (
-            <ul className="divide-y divide-line rounded-surface border border-line">
-              {pairs.map((p) => (
-                <PairRow key={p.id} p={p} result={tests[p.id]} error={testErrors[p.id]} testing={testing.has(p.id)} canTest={canEdit && !onboarding} onTest={() => onTest(p)} />
-              ))}
-            </ul>
-          )}
-          {dirty && s.enabled && !onboarding && <p className="text-xs text-muted">Save to test the new setup.</p>}
-
-          <Disclosure summary="Advanced: your own key or a gateway" open={advancedOpen} onToggle={onAdvanced}>
-            <RoutePicker s={s} draft={draft} canEdit={canEdit} onChange={onChange} />
-          </Disclosure>
+          {opt.takes_model && canEdit ? (
+            <fieldset className="mt-3 min-w-0" disabled={busy}>
+              <Suspense fallback={<Spinner />}>
+                <ModelPicker key={opt.route} s={s} draft={draft} opt={opt} onboarding={onboarding}
+                  onChange={(models) => onChange({ models, suggest: false })} testFor={testFor} />
+              </Suspense>
+            </fieldset>
+          ) : pairs.map((p) => (
+            <div key={p.id} className="mt-1">
+              {p.model && <p className="text-sm font-medium [overflow-wrap:anywhere]">{modelLabel(p.model)}</p>}
+              {testFor(p.model)}
+            </div>
+          ))}
         </div>
       )}
-      {dirty && (
-        <div className="sm:pl-7">
-          <NoteSlot>{problem ? <FieldNote tone="error">{problemText[problem].row}</FieldNote> : saveError != null && <FieldNote tone="error">{errorMessage(saveError)}</FieldNote>}</NoteSlot>
-        </div>
-      )}
-      {!dirty && saveError != null && (
-        <div className="mt-2 sm:pl-7">
-          <ErrorNote error={saveError} />
+      {(problem || saveError != null) && (
+        <div id={id + "-problem"} role="alert">
+          <FieldNote tone="error">{problem ? problemText[problem].row : errorMessage(saveError)}</FieldNote>
         </div>
       )}
     </li>
-  );
-}
-
-function ModelChips({ s, draft, opt, canEdit, onChange }: { s: Surface; draft: Draft; opt: RouteOption; canEdit: boolean; onChange: (models: Draft["models"]) => void }) {
-  const creds = useCredentials();
-  const admin = useIsAdmin();
-  const cred = creds.data?.find((c) => c.kind === opt.credential);
-  // Admins can see whether the route's key is set, so they wait for the
-  // credentials before asking for models: without the key it is a 400.
-  const keyMissing = admin ? !cred?.set : false;
-  // Only Treg's and DataForSEO's lists say which models search; provider and gateway lists do not, so the test call decides there.
-  const listsSearch = draft.route === "treg" || draft.route === "scraper";
-  const ready = draft.route !== "gateway" || /^https?:\/\/\S+$/.test(draft.base_url.trim());
-  const models = useQuery({
-    queryKey: keys.models(s.key, draft.route, draft.route === "gateway" ? draft.base_url.trim() : ""),
-    queryFn: async () => (await api.surfaces.models(s.key, draft.route, draft.route === "gateway" ? draft.base_url.trim() : undefined)) ?? [],
-    enabled: ready && !keyMissing,
-    staleTime: 5 * 60_000,
-    retry: false,
-  });
-  const picked = new Set(draft.models.map((m) => m.model));
-  const toggle = (name: string) =>
-    onChange(picked.has(name) ? draft.models.filter((m) => m.model !== name) : [...draft.models, { model: name, force: opt.search === "forceable" }]);
-  const setForce = (name: string, force: boolean) => onChange(draft.models.map((m) => (m.model === name ? { ...m, force } : m)));
-  const listed = new Set((models.data ?? []).map((m) => m.name));
-  const offList = draft.models.map((m) => m.model).filter((m) => !listed.has(m));
-  return (
-    <fieldset>
-      <legend className={labelClass}>
-        Models <span className="font-normal text-faint">· pick the ones your buyers use. Each model is charted on its own line.</span>
-      </legend>
-      {!ready ? (
-        <p className="text-xs text-muted">Give the gateway&apos;s base URL under Advanced to list its models.</p>
-      ) : keyMissing && cred ? (
-        <p className="text-xs text-muted">
-          Models load once the {cred.title} {cred.kind === "treg" ? "token" : "key"} is saved{cred.kind === "treg" ? " above" : " under Advanced"}.
-        </p>
-      ) : models.isPending ? (
-        <Spinner className="size-3.5" />
-      ) : models.isError ? (
-        <div className="space-y-1">
-          <ErrorNote error={models.error} />
-          {opt.route === "treg" && <p className="text-xs text-muted">Models load once the Treg token is saved.</p>}
-        </div>
-      ) : (
-        <div className="flex flex-wrap gap-1.5">
-          {[...offList.map((name) => ({ name, web_search: true, off: true })), ...(models.data ?? []).map((m) => ({ ...m, off: false }))].map((m) => {
-            const on = picked.has(m.name);
-            return (
-              <button
-                key={m.name}
-                type="button"
-                aria-pressed={on}
-                disabled={!canEdit}
-                onClick={() => toggle(m.name)}
-                title={m.off ? "Not on the route's current list" : !listsSearch ? "The test call shows whether it searches" : m.web_search ? "Searches the web" : "Can't search the web"}
-                className={cx(
-                  "inline-flex h-11 items-center gap-1 rounded-full border px-3 font-mono md:h-7 md:px-2.5 text-xs transition-colors disabled:cursor-default",
-                  on ? "border-fg bg-fg text-bg" : "border-line-strong text-muted hover:border-line-hover hover:text-fg",
-                  m.off && "border-dashed",
-                )}
-              >
-                {on && <Icon name="check" className="size-3" />}
-                {m.name}
-                {listsSearch && !m.web_search && <span className="font-sans opacity-70">· no web search</span>}
-              </button>
-            );
-          })}
-          {models.data?.length === 0 && offList.length === 0 && <p className="text-xs text-muted">This route lists no models.</p>}
-        </div>
-      )}
-      {opt.search === "forceable" && draft.models.length > 0 && (
-        <ul className="mt-2 space-y-1" aria-label="Web search per model">
-          {draft.models.map((m) => (
-            <li key={m.model}>
-              <label className="flex min-h-11 flex-wrap items-center gap-x-2 text-xs md:min-h-0">
-                <input type="checkbox" checked={m.force} disabled={!canEdit} onChange={(e) => setForce(m.model, e.target.checked)} />
-                <span>
-                  Search the web on every answer from <span className="font-mono">{m.model}</span>
-                </span>
-                {!m.force && <span className="text-warn">Without it some answers won&apos;t search, so it counts as a Stand-in.</span>}
-              </label>
-            </li>
-          ))}
-        </ul>
-      )}
-    </fieldset>
   );
 }
 
 const statusBadge: Record<PairTest["status"], { label: string; tone: Tone }> = {
   ok: { label: "Passed", tone: "success" },
-  no_answer: { label: "No answer", tone: "danger" },
+  no_answer: { label: "Passed · No AI answer", tone: "success" },
   failed: { label: "Failed", tone: "danger" },
 };
 
-function PairRow({ p, result, error, testing, canTest, onTest }: { p: Pair; result?: PairTest; error: unknown; testing: boolean; canTest: boolean; onTest: () => void }) {
-  const tested = p.test_status !== "";
-  const failed = result ? result.status !== "ok" : tested && p.test_status !== "ok";
+function TestStatus({ p, result, error, testing, canTest, busy, onTest }: {
+  p: Pair;
+  result?: PairTest;
+  error: unknown;
+  testing: boolean;
+  canTest: boolean;
+  busy: boolean;
+  onTest: () => void;
+}) {
+  const tested = !!p.test_status;
+  const failed = tested && p.test_status !== "ok";
+  const status = statusBadge[result?.status ?? (failed ? "failed" : "ok")];
   return (
-    <li className="space-y-1.5 px-3 py-2">
+    <div className="mt-1 space-y-1 text-xs text-muted">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className={cx("min-w-0 text-sm [overflow-wrap:anywhere]", p.model ? "font-mono text-xs" : "text-muted")}>{p.model || "The app picks the model"}</span>
-        <FidelityBadge fidelity={p.fidelity} expected={!tested} />
-        {p.paused_reason && (
-          <Badge tone="warn" title={p.paused_reason}>
-            Paused
-          </Badge>
+        {p.paused_reason ? <Badge tone="warn">Paused</Badge> : testing ? <Badge>Testing…</Badge> : error != null ? <Badge tone="danger">Couldn’t test</Badge> : !tested ? <Badge>Not tested</Badge> : (
+          <>
+            <Badge tone={status.tone}>{status.label}</Badge>
+            {p.last_tested_at && <RelativeTime iso={p.last_tested_at} />}
+            {!failed && p.model && p.test_searched != null && !result && (p.test_searched ? "Searched the web" : "Web search unconfirmed")}
+          </>
         )}
-        <span className="ml-auto flex items-center gap-2">
-          {testing ? (
-            <Badge>Testing…</Badge>
-          ) : result ? (
-            <Badge tone={statusBadge[result.status].tone}>{statusBadge[result.status].label}</Badge>
-          ) : tested ? (
-            <Badge tone={p.test_status === "ok" ? "success" : "danger"}>{p.test_status === "ok" ? "Passed" : "Failed"}</Badge>
-          ) : (
-            <Badge>Not tested</Badge>
-          )}
-          {canTest && (
-            <Button size="sm" variant="ghost" onClick={onTest} disabled={testing}>
-              {testing ? <Spinner className="size-3 border" /> : null}
-              <SteadyLabel labels={["Test", "Test again", "Testing…"]} current={testing ? "Testing…" : tested ? "Test again" : "Test"} />
-            </Button>
-          )}
-        </span>
+        {canTest && (
+          <Button size="sm" variant="ghost" className="ml-auto" onClick={onTest} disabled={busy}
+            aria-describedby={"surface-" + p.surface + "-title"}>
+            <SteadyLabel labels={["Test", "Test again", "Testing…"]} current={testing ? "Testing…" : tested ? "Test again" : "Test"} />
+          </Button>
+        )}
       </div>
-      {error != null ? (
-        <p className="text-xs text-danger [overflow-wrap:anywhere]">{errorMessage(error)}</p>
-      ) : result ? (
-        <TestDetails r={result} />
-      ) : (
-        tested && (
-          <p className="text-xs text-muted [overflow-wrap:anywhere]">
-            {p.test_status === "ok" ? (
-              <>
-                {p.test_searched === true ? "Searched the web. " : p.test_searched === false ? "Didn't search the web. " : ""}
-                {fidelityInfo[p.fidelity].label} confirmed
-              </>
-            ) : (
-              <span className="text-danger">{p.test_status}</span>
-            )}
-            {p.last_tested_at && (
-              <>
-                {" "}
-                · tested <RelativeTime iso={p.last_tested_at} />
-              </>
-            )}
-          </p>
-        )
-      )}
-      {!tested && !result && error == null && <p className="text-xs text-faint">The label is what this should give. A test confirms it, or lowers it to Stand-in.</p>}
-      {p.paused_reason && <p className="text-xs text-warn">{p.paused_reason}</p>}
+      {error != null ? <p className="text-danger [overflow-wrap:anywhere]">{errorMessage(error)}</p> :
+        result ? <TestDetails r={result} /> : failed && <p className="text-danger [overflow-wrap:anywhere]">{p.test_status}</p>}
+      {p.paused_reason && <p className="text-warn [overflow-wrap:anywhere]">{p.paused_reason}</p>}
       {failed && p.force_web_search && (
-        <p className="text-xs text-muted">
-          If the model refused web search, untick “Search the web on every answer” for it above and test again. It then counts as a Stand-in.
-        </p>
+        <p>If the model refused web search, clear “Require web search for every answer” above and test again. It then counts as a stand-in.</p>
       )}
-    </li>
+    </div>
   );
 }
 
 function TestDetails({ r }: { r: PairTest }) {
+  const price = r.cost_reported && r.cost_usd != null ? money(r.cost_usd) : null;
+  if (r.status === "failed") return (
+    <p className="text-danger [overflow-wrap:anywhere]">
+      {r.error || r.pair.test_status}{price && <> · Cost {price}</>}
+    </p>
+  );
   const facts = [
-    r.cost_reported && r.cost_usd != null ? `Cost ${money(r.cost_usd)}` : "Cost not reported (billed by tokens)",
-    r.searched ? "searched the web" : "didn't search the web",
-    r.cited ? `linked to ${r.citations} ${r.citations === 1 ? "page" : "pages"}` : "linked to nothing",
-    r.reported_model ? `answered with ${r.reported_model}` : "no model reported",
+    price ? "Cost " + price : "Cost unavailable",
+    r.pair.model && (r.searched ? "searched the web" : "web search unconfirmed"),
+    r.cited ? "linked to " + count(r.citations, "page") : "no links",
+    r.reported_model && "answered with " + r.reported_model,
   ];
   return (
-    <div className="space-y-0.5 text-xs text-muted">
-      {r.status !== "ok" && r.error && <p className="text-danger [overflow-wrap:anywhere]">{r.error}</p>}
-      <p className="[overflow-wrap:anywhere]">{facts.join(" · ")}</p>
-      {r.status === "ok" && (
-        <p>
-          Confirmed <span className="font-medium text-fg">{fidelityInfo[r.pair.fidelity].label}</span>.
-        </p>
-      )}
+    <div className="space-y-0.5">
+      {r.status === "no_answer" && <p>The connection worked. The app showed no AI answer for this question.</p>}
+      <p className="[overflow-wrap:anywhere]">{facts.filter(Boolean).join(" · ")}</p>
     </div>
   );
 }
@@ -730,7 +655,7 @@ function RoutePicker({ s, draft, canEdit, onChange }: { s: Surface; draft: Draft
   const opt = optionFor(s, draft.route);
   const cred = creds.data?.find((c) => c.kind === opt.credential);
   const current = optionFor(s, s.route);
-  const changed = draft.route !== s.route;
+  const changed = draft.route !== s.route || draft.base_url.trim() !== s.base_url;
   return (
     <>
       <fieldset>
@@ -744,15 +669,15 @@ function RoutePicker({ s, draft, canEdit, onChange }: { s: Surface; draft: Draft
                 name={`route-${s.key}`}
                 checked={draft.route === r.route}
                 disabled={!canEdit}
-                onChange={() => onChange({ route: r.route, models: r.takes_model ? draft.models.map((m) => ({ ...m, force: r.search === "forceable" })) : [] })}
+                onChange={() => onChange(changeRoute(s, draft, r))}
               />
               <span className="min-w-0">
                 <span className="font-medium">{routeInfo[r.route].title}</span>
-                {r.route !== "treg" && r.provider && <span className="text-muted"> · {r.provider}</span>}
+                {r.provider && r.provider !== routeInfo[r.route].title && <span className="text-muted"> · {r.provider}</span>}
                 <span className="ml-1.5 inline-block align-middle">
                   <FidelityBadge fidelity={r.fidelity} />
                 </span>
-                <span className="block text-xs text-muted">{routeInfo[r.route].detail}</span>
+                <span className="block text-xs text-muted">{r.unavailable_reason || routeInfo[r.route].detail}</span>
               </span>
             </label>
           ))}
@@ -766,7 +691,7 @@ function RoutePicker({ s, draft, canEdit, onChange }: { s: Surface; draft: Draft
             className={inputClass}
             value={draft.base_url}
             disabled={!canEdit}
-            onChange={(e) => onChange({ base_url: e.target.value })}
+            onChange={(e) => onChange({ base_url: e.target.value, models: e.target.value.trim() === s.base_url ? fromServer(s).models : [], suggest: false })}
             placeholder="https://openrouter.ai/api/v1"
             inputMode="url"
             autoCapitalize="none"
@@ -775,28 +700,24 @@ function RoutePicker({ s, draft, canEdit, onChange }: { s: Surface; draft: Draft
         </label>
       )}
 
-      <div className="rounded-control bg-subtle px-3 py-2 text-xs">
-        {changed ? (
-          <p className="flex flex-wrap items-center gap-1.5">
-            Once saved: <FidelityBadge fidelity={current.fidelity} /> <Icon name="right" className="size-3" /> <FidelityBadge fidelity={opt.fidelity} />
-            <span className="basis-full text-muted">Saving clears this app&apos;s tests, and its answers start a new line on the charts.</span>
-          </p>
-        ) : (
-          <p className="flex flex-wrap items-center gap-1.5">
-            On this route: <FidelityBadge fidelity={opt.fidelity} />
-          </p>
-        )}
-      </div>
+      {changed && s.pairs.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5 rounded-control bg-subtle px-3 py-2 text-xs">
+          {current.fidelity !== opt.fidelity && (
+            <><FidelityBadge fidelity={current.fidelity} /> <Icon name="right" className="size-3" /> <FidelityBadge fidelity={opt.fidelity} /></>
+          )}
+          <p className="basis-full text-muted">Saving clears this app’s tests and starts a new line on the charts.</p>
+        </div>
+      )}
 
       {draft.route === "treg" ? (
-        <p className="text-xs text-muted">Uses the Treg token above.</p>
+        <p className="text-xs text-muted">Uses the shared Treg token.</p>
       ) : admin ? (
         cred?.set ? (
           <p className="text-xs text-muted">
             The {cred.title} key is saved. Replace or test it under Settings &gt; Provider keys.
           </p>
         ) : (
-          <CredentialForm kind={opt.credential} title={cred?.title ?? opt.provider} hint={cred?.hint} set={false} compact />
+          <CredentialForm key={opt.credential} kind={opt.credential} title={cred?.title ?? opt.provider} hint={cred?.hint} set={false} compact />
         )
       ) : (
         <p className="text-xs text-muted">This route calls with the {opt.provider || routeInfo[draft.route].title} key. An admin must set it under Settings &gt; Provider keys.</p>

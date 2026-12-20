@@ -77,7 +77,7 @@ const views: Record<StepKey, { intro: string; render: (nav: StepNav) => ReactNod
   },
   surfaces: {
     intro:
-      "Choose the AI apps to check. Each app shows its answer type, connection status, and estimated cost.",
+      "Byname asks each app your questions and shows which brands it recommends and which pages it cites.",
     render: (nav) => <WherePeopleAsk prefillDefaults={!nav.step.saved} onContinue={nav.done} footer={(primary) => <StepFooter nav={nav}>{primary}</StepFooter>} />,
   },
   search: {

@@ -30,7 +30,7 @@ type Surface struct {
 	BaseURL    string                 `json:"base_url" jsonschema:"the gateway's base URL, only on the gateway route"`
 	Routes     []RouteOption          `json:"routes" jsonschema:"every route the surface can take, Treg first"`
 	Enabled    bool                   `json:"enabled"`
-	DefaultOn  bool                   `json:"default_on" jsonschema:"ticked by default in onboarding"`
+	DefaultOn  bool                   `json:"default_on" jsonschema:"recommended in onboarding for this market and connection"`
 	Pairs      []Pair                 `json:"pairs"`
 }
 
@@ -57,12 +57,13 @@ var defaultOn = []engines.Surface{engines.ChatGPTApp, engines.GeminiApp, engines
 // RouteOption is one way a surface can be asked, with the label its pairs
 // get there before a test, so the change shows before it is saved.
 type RouteOption struct {
-	Route      engines.Route          `json:"route"`
-	Credential engines.CredentialKind `json:"credential"`
-	Provider   string                 `json:"provider"`
-	Fidelity   engines.Fidelity       `json:"fidelity"`
-	TakesModel bool                   `json:"takes_model"`
-	Search     engines.SearchControl  `json:"search"`
+	Route             engines.Route          `json:"route"`
+	Credential        engines.CredentialKind `json:"credential"`
+	Provider          string                 `json:"provider"`
+	Fidelity          engines.Fidelity       `json:"fidelity"`
+	TakesModel        bool                   `json:"takes_model"`
+	Search            engines.SearchControl  `json:"search"`
+	UnavailableReason string                 `json:"unavailable_reason,omitempty" jsonschema:"why this route cannot serve the selected market, when known"`
 }
 
 // Pair is a surface and model pair: its own series with its own fidelity.
@@ -133,8 +134,18 @@ func (s *Service) surfaceStates(ctx context.Context, q querier) (map[engines.Sur
 	return out, rows.Err()
 }
 
+func (s *Service) market(ctx context.Context) (string, error) {
+	var market string
+	err := s.db.QueryRow(ctx, "SELECT market FROM instance_settings").Scan(&market)
+	return market, err
+}
+
 // Surfaces lists every surface in the registry, configured or not.
 func (s *Service) Surfaces(ctx context.Context) ([]Surface, error) {
+	market, err := s.market(ctx)
+	if err != nil {
+		return nil, err
+	}
 	states, err := s.surfaceStates(ctx, s.db)
 	if err != nil {
 		return nil, err
@@ -149,12 +160,12 @@ func (s *Service) Surfaces(ctx context.Context) ([]Surface, error) {
 	}
 	var out []Surface
 	for _, spec := range engines.All() {
-		out = append(out, surfaceOf(spec, states[spec.Surface], pairs))
+		out = append(out, surfaceOf(spec, states[spec.Surface], pairs, market))
 	}
 	return out, nil
 }
 
-func surfaceOf(spec engines.Spec, st surfaceState, pairs []Pair) Surface {
+func surfaceOf(spec engines.Spec, st surfaceState, pairs []Pair, market string) Surface {
 	rs, err := engines.RouteOf(spec.Surface, st.route)
 	if err != nil {
 		rs, _ = engines.RouteOf(spec.Surface, engines.RouteTreg)
@@ -163,12 +174,13 @@ func surfaceOf(spec engines.Spec, st surfaceState, pairs []Pair) Surface {
 		Key: spec.Surface, Title: spec.Title, Group: surfaceGroups[spec.Fidelity],
 		Endpoint: rs.EndpointID(st.baseURL), Fidelity: engines.PairFidelity(rs, nil), TakesModel: rs.TakesModel(), Search: rs.Search(),
 		Route: rs.Route, Credential: rs.Credential(), BaseURL: st.baseURL,
-		Enabled: st.enabled, DefaultOn: slices.Contains(defaultOn, spec.Surface), Pairs: []Pair{},
+		Enabled: st.enabled, DefaultOn: slices.Contains(defaultOn, spec.Surface) && rs.UnavailableReason(market) == "", Pairs: []Pair{},
 	}
 	for _, o := range engines.Offered(spec.Surface) {
 		out.Routes = append(out.Routes, RouteOption{
 			Route: o.Route, Credential: o.Credential(), Provider: o.Adapter.Title,
 			Fidelity: engines.PairFidelity(o, nil), TakesModel: o.TakesModel(), Search: o.Search(),
+			UnavailableReason: o.UnavailableReason(market),
 		})
 	}
 	for _, p := range pairs {
@@ -252,6 +264,10 @@ func (s *Service) PutSurface(ctx context.Context, key engines.Surface, in Surfac
 	spec, ok := engines.Lookup(key)
 	if !ok {
 		return Surface{}, fmt.Errorf("%w: no surface %q; GET /v1/surfaces lists them", core.ErrNotFound, key)
+	}
+	market, err := s.market(ctx)
+	if err != nil {
+		return Surface{}, err
 	}
 	states, err := s.surfaceStates(ctx, s.db)
 	if err != nil {
@@ -379,7 +395,7 @@ func (s *Service) PutSurface(ctx context.Context, key engines.Surface, in Surfac
 		return Surface{}, err
 	}
 	all, err := pgx.CollectRows(rows, scanPair)
-	return surfaceOf(spec, surfaceState{enabled: in.Enabled, route: route, baseURL: baseURL}, all), err
+	return surfaceOf(spec, surfaceState{enabled: in.Enabled, route: route, baseURL: baseURL}, all, market), err
 }
 
 func nullString(s string) *string {

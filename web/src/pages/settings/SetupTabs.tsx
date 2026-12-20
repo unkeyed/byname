@@ -100,7 +100,7 @@ export function Treg() {
                   )}
                 </>
               ) : (
-                "No AI app can be asked until a token is saved."
+                "Add a token to check any app that uses Treg."
               )
             }
           >
@@ -120,10 +120,10 @@ export function Treg() {
               <CredentialForm kind="treg" title="Treg" set={t.set} org={t.org} onDone={t.set ? () => setEditing(false) : undefined} />
               <p className="mt-2 text-xs text-muted">
                 Get a token at{" "}
-                <a href="https://treg.to" target="_blank" rel="noreferrer" className="font-medium text-fg underline-offset-2 hover:underline">
+                <a href="https://treg.to/app" target="_blank" rel="noreferrer" className="font-medium text-fg underline-offset-2 hover:underline">
                   treg.to
                 </a>
-                . A team token works on its own. A personal token also needs your Treg organization name.
+                .
               </p>
             </div>
           )}

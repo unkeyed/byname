@@ -16,9 +16,9 @@ A gateway calls a model API, not the app, so an app on this route is a Stand-in 
 
 ## Use a gateway
 
-1. An Admin adds the gateway's API key under **Settings > Provider keys**, as the **OpenAI-compatible gateway** key, and clicks **Test**. The test lists the gateway's models with the key.
-2. Under **Settings > AI apps**, open the AI app's **Advanced: own key or gateway** options and pick **OpenAI-compatible gateway**.
-3. Enter the gateway's base URL, such as `https://openrouter.ai/api/v1`, and choose at least one model.
+1. An Admin adds the gateway's API key under **Settings > Provider keys** as the **OpenAI-compatible gateway** key.
+2. Under **Settings > AI apps**, select an app, open **Connection** and pick **OpenAI-compatible gateway**.
+3. Enter the gateway's base URL, such as `https://openrouter.ai/api/v1`. Check the address before selecting **Load gateway models**. Byname uses your saved gateway key to read that list. Choose at least one model.
 4. Save and run each model's test call.
 
 One gateway key serves every AI app on the gateway route. Each AI app keeps its own base URL.

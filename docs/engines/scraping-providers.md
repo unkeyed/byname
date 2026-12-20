@@ -21,7 +21,7 @@ cloro and SerpApi responses carry no cost. Byname stores each of their answers w
    - cloro: a cloro API key.
    - SerpApi: a SerpApi API key.
 2. Click **Test**. DataForSEO and SerpApi have a free call that proves the key works. cloro has none, so test an AI app that uses it instead.
-3. Under **Settings > AI apps**, open the AI app's **Advanced: own key or gateway** options and pick **Your own scraping key**.
+3. Under **Settings > AI apps**, select an app, open **Connection** and pick **Your own scraping key**.
 4. Save and run the test call.
 
 Byname calls the provider's own API: `https://api.dataforseo.com`, `https://api.cloro.dev` or `https://serpapi.com`. The endpoint stored on each answer becomes `scraper:<pinned endpoint>`, so the AI app starts a new line on the charts even though the accuracy label stays the same.

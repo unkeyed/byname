@@ -4010,7 +4010,7 @@ paths:
                   description: The key as the provider shows it, with no spaces. DataForSEO takes login:password.
                 org:
                   type: string
-                  description: Treg's X-Treg-Org. Only a personal Treg token needs it.
+                  description: The team slug for Treg's X-Treg-Org. Only a personal Treg token needs it.
       responses:
         "200":
           description: The credential, without its secret.
@@ -6490,7 +6490,7 @@ components:
           type: boolean
         default_on:
           type: boolean
-          description: Ticked by default in onboarding.
+          description: Recommended in onboarding for the current market and connection.
         pairs:
           type: array
           items:
@@ -6513,6 +6513,9 @@ components:
           type: boolean
         search:
           $ref: "#/components/schemas/SearchControl"
+        unavailable_reason:
+          type: string
+          description: Present when the connection cannot serve the brand's market. An existing selection is preserved.
     PairInput:
       type: object
       required: [model]
@@ -6569,7 +6572,7 @@ components:
           type: boolean
         org:
           type: string
-          description: Treg's X-Treg-Org, empty unless a personal token needs it.
+          description: The team slug for Treg's X-Treg-Org, empty unless a personal token needs it.
         last_tested_at:
           type: [string, "null"]
           format: date-time
@@ -6759,7 +6762,7 @@ components:
                 type: boolean
               default_on:
                 type: boolean
-                description: Ticked by default in onboarding.
+                description: Recommended in onboarding for the current market and connection.
               models:
                 type: array
                 description: The models turned on, each charged this per answer. Empty on an app surface.

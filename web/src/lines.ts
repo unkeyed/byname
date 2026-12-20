@@ -1,8 +1,8 @@
 import type { Fidelity, PairRef, Series, Surface } from "./api";
 
 export const fidelityInfo: Record<Fidelity, { label: string; detail: string }> = {
-  app: { label: "Real app answer", detail: "Exactly what a person sees in the app." },
-  model_match: { label: "Same model, not the full tool", detail: "The model the tool uses, with the same web search, but without the tool's own instructions. Close to the tool, not the tool itself." },
+  app: { label: "Real app answer", detail: "Collected directly from the app or search page. Personalized answers may differ." },
+  model_match: { label: "Same model, not the full tool", detail: "Byname asks the model with web search, without the coding tool’s own instructions." },
   approximation: { label: "Stand-in (not the real app)", detail: "The closest model Byname can ask. The real app may answer differently, so it is charted apart." },
 };
 

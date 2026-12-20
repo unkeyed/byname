@@ -251,6 +251,45 @@ func TestQuestionSetsVersionEveryChange(t *testing.T) {
 	}
 }
 
+func TestRecommendedAppsFollowMarketWithoutChangingSavedChoices(t *testing.T) {
+	svc, _ := newService(t, time.Now())
+	saved, err := svc.PutSurface(ctx, engines.ChatGPTApp, config.SurfaceInput{Enabled: true})
+	if err != nil || !saved.DefaultOn {
+		t.Fatalf("ChatGPT in the default market: %+v %v", saved, err)
+	}
+
+	for _, market := range []string{"AT", "US"} {
+		cfg := settings()
+		cfg.Market = market
+		if _, err := svc.PutSettings(ctx, cfg); err != nil {
+			t.Fatal(err)
+		}
+		list, err := svc.Surfaces(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		costs, err := svc.AnswerCosts(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, app := range list {
+			want := app.Key == engines.GeminiApp || app.Key == engines.GoogleAIMode || (app.Key == engines.ChatGPTApp && market == "US")
+			if app.DefaultOn != want || costs[i].DefaultOn != want || (want && app.TakesModel) {
+				t.Errorf("%s in %s: recommended %t, costs %t, takes model %t, want recommended %t without a model", app.Key, market, app.DefaultOn, costs[i].DefaultOn, app.TakesModel, want)
+			}
+			if app.Key == engines.ChatGPTApp && (!app.Enabled || len(app.Pairs) != 1 || app.Pairs[0].ID != saved.Pairs[0].ID) {
+				t.Errorf("changing market changed the saved selection: %+v", app)
+			}
+			for _, o := range app.Routes {
+				unavailable := market == "AT" && app.Key == engines.ChatGPTApp && (o.Route == engines.RouteTreg || o.Route == engines.RouteScraper)
+				if (o.UnavailableReason != "") != unavailable || (unavailable && !strings.Contains(o.UnavailableReason, market)) {
+					t.Errorf("%s in %s via %s: unavailability %q, want unavailable %t", app.Key, market, o.Route, o.UnavailableReason, unavailable)
+				}
+			}
+		}
+	}
+}
+
 func TestSurfacesCheckModelsAgainstTheLiveList(t *testing.T) {
 	svc, treg := newService(t, time.Now())
 

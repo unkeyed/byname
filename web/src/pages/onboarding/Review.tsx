@@ -7,6 +7,8 @@ import { money } from "../../money";
 import { keys, useBrands, useCosts, useOnboarding, useSearchProviders, useQuestions, useSettings, useSocialSettings, useSurfaces } from "../../queries";
 import { Badge, Button, buttonClass, Card, CardHeader, ErrorNote, Icon, Pending, RelativeTime, ScrollX, SteadyLabel, useLoading } from "../../ui";
 import { nextCheckPhrase } from "../../checks";
+import { modelLabel } from "../../config/appSelection";
+import { SpendCapNote } from "../../config/AppSummary";
 import { Disclosure } from "../../config/forms";
 import { FidelityBadge, routeInfo } from "../../config/WherePeopleAsk";
 import type { StepNav } from "./Onboarding";
@@ -71,12 +73,13 @@ export function Review({ nav }: { nav: StepNav }) {
   const set = questions.data;
   const groups = new Set(set?.questions.map((q) => q.group));
   const leftOut = set?.questions.filter((q) => !q.count_in_scores).length ?? 0;
-  const enabled = surfaces.data.filter((x) => x.enabled);
   const pairs = new Map(surfaces.data.flatMap((x) => x.pairs.map((p) => [p.id, p] as const)));
   const byKey = new Map(surfaces.data.map((x) => [x.key, x]));
   const missing = onboarding.data?.missing ?? [];
   const next = onboarding.data?.first_scheduled_check ?? null;
   const est = c.checks.check;
+  const apps = surfaces.data.filter((app) => est.rows.some((row) => row.surface === app.key));
+  const priceKnown = est.unknown_pairs < est.pairs;
   const socialMonth = c.social.month_usd;
   const cap = s.spend_cap_month_usd ?? c.default_month_cap_usd;
   const synced = engines.data?.filter((e) => e.connected && e.site) ?? [];
@@ -84,22 +87,22 @@ export function Review({ nav }: { nav: StepNav }) {
   return (
     <div className="space-y-6">
       <Card>
-        <CardHeader title="What it costs" description="Treg bills you for each answer, not Byname. These are estimates." />
+        <CardHeader title="What it costs" description="These estimates use your selected apps, models and schedule. Your providers bill you per answer." />
         <div className="space-y-3 border-t border-line px-4 py-3 text-sm">
           <p className="text-base font-semibold tabular-nums first-letter:uppercase">
-            {money(est.known_usd, "about")} a check, {money(c.checks.month_usd, "about")} a month
+            {priceKnown ? <>{money(est.known_usd, "about")} per check{!c.checks.paused && <>, {money(c.checks.month_usd, "about")} per month</>}</> : "Check estimate unavailable"}
           </p>
           <p className="text-muted">
-            Each check asks {plural(est.questions, "question")} in {plural(est.pairs, "AI app")}
-            {est.pairs !== enabled.length && " and model"}
-            {est.samples > 1 && `, ${est.samples} times each`}, {plural(est.calls, "answer")} in all. At every {s.check_every_days === 1 ? "day" : `${s.check_every_days} days`} that is{" "}
-            {money(c.checks.month_usd, "about")} a month
-            {socialMonth > 0 ? <>, plus {money(socialMonth, "about")} a month for social mentions.</> : "."}
-            {est.unknown_pairs > 0 && ` ${plural(est.unknown_pairs, "AI app")} ${est.unknown_pairs === 1 ? "has" : "have"} no price yet, so the first check will tell.`}
+            Each check asks {plural(est.questions, "question")} across {plural(apps.length, "AI app")}
+            {est.samples > 1 && `, ${est.samples} times each`}, for {plural(est.calls, "answer")} in all.
+            {est.pairs > apps.length && " Each selected model answers separately."}
+            {c.checks.paused ? " Scheduled checks are paused." : ` Checks run ${s.check_every_days === 1 ? "daily" : `every ${s.check_every_days} days`}.`}
+            {socialMonth > 0 && <> Social mentions add {money(socialMonth, "about")} per month.</>}
+            {est.unknown_pairs > 0 && <span className="text-warn"> Some answer prices are unavailable. Your provider may charge for those answers separately.</span>}
           </p>
           {est.find_brands && (
             <p className="text-muted">
-              Each check also reads its answers for every brand they name, so you can see competitors you didn&apos;t know about: {money(est.find_brands.cost_usd, "about")} a check, included above.
+              Finding other brands in the answers costs {money(est.find_brands.cost_usd, "about")} per check{priceKnown && ", included above"}.
               Logos for those brands cost {money(c.other_brands.logos.cost_per_brand_usd, "about")} each, once, at most {c.other_brands.logos.month_limit} new brands a month. Both can be turned off in Settings &gt; Competitors.
             </p>
           )}
@@ -116,6 +119,7 @@ export function Review({ nav }: { nav: StepNav }) {
             )}{" "}
             A single check stops at {money(s.spend_cap_run_usd)}.
           </p>
+          <SpendCapNote costs={c} checkCost={est.known_usd} monthCost={c.checks.month_usd} />
         </div>
         {est.rows.length > 0 && (
           <div className="border-t border-line p-3">
@@ -144,7 +148,10 @@ export function Review({ nav }: { nav: StepNav }) {
             {leftOut > 0 && `. ${leftOut} ${leftOut === 1 ? "names" : "name"} ${s.brand.name || "you"} and ${leftOut === 1 ? "is" : "are"} left out of scores.`}
           </Section>
           <Section title="AI apps" step="surfaces">
-            {enabled.length === 0 ? "None ticked" : enabled.map((x) => (x.pairs.some((p) => p.model) ? `${x.title} (${x.pairs.filter((p) => p.enabled).map((p) => p.model).join(", ")})` : x.title)).join(", ")}
+            {apps.length === 0 ? "No active apps" : apps.map((app) => {
+              const models = est.rows.filter((row) => row.surface === app.key && row.model).map((row) => modelLabel(row.model));
+              return models.length ? `${app.title} (${models.join(", ")})` : app.title;
+            }).join(", ")}
           </Section>
           <Section title="Search engines" step="search">
             {synced.length > 0 ? synced.map((e) => `${e.title}: ${e.site}`).join(" · ") : "None connected. You can connect them later in Settings."}
@@ -153,7 +160,7 @@ export function Review({ nav }: { nav: StepNav }) {
             {social.data.enabled ? `On, from when setup is finished, for ${money(socialMonth, "about")} a month.` : "Off. You can turn it on later in Settings."}
           </Section>
           <Section title="Schedule and spend caps" step="schedule">
-            Every {plural(s.check_every_days, "day")} at {s.check_time} · {money(s.spend_cap_run_usd)} cap per check · {money(cap)} a month
+            {c.checks.paused ? "Scheduled checks paused" : `Every ${plural(s.check_every_days, "day")} at ${s.check_time}`} · {money(s.spend_cap_run_usd)} cap per check · {money(cap)} a month
           </Section>
         </div>
       </Card>
