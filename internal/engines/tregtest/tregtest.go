@@ -176,8 +176,9 @@ func (s *Server) Before(f func(Call) *Refusal) {
 }
 
 // Lose installs a hook that, for each call it returns true for, charges the
-// call and then closes the connection without answering, as when Treg's
-// answer is lost on its way back.
+// call and then cuts the connection partway through the answer, as when
+// Treg's answer is lost on its way back. An answer that never started would
+// be asked for again by Go's HTTP client itself.
 func (s *Server) Lose(f func(Call) bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -275,10 +276,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		s.mu.Unlock()
 	}
 	if lose != nil && lose(c) {
-		if conn, _, err := http.NewResponseController(w).Hijack(); err == nil {
-			_ = conn.Close()
-		}
-		return
+		_, _ = w.Write(body[:len(body)/2])
+		_ = http.NewResponseController(w).Flush()
+		panic(http.ErrAbortHandler)
 	}
 	_, _ = w.Write(body)
 }

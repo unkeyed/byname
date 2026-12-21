@@ -20,8 +20,9 @@ import (
 	"github.com/unkeyed/byname/internal/panel"
 )
 
-// Refusals Treg asks the caller to wait out. Any other refusal stops the
-// run, because retrying cannot help (an empty balance, a bad token).
+// Refusals Treg asks the caller to wait out. Any other refusal that is not
+// about one call stops the run, because retrying cannot help (an empty
+// balance, a bad token).
 var backoffCodes = map[int]bool{http.StatusTooManyRequests: true, http.StatusServiceUnavailable: true}
 
 const (
@@ -271,9 +272,11 @@ func (s *Service) execute(ctx context.Context, p plan, out *outcome) {
 }
 
 // ask makes one call with retries through the pair's route and stores its
-// answer. A Treg refusal is not an answer: it backs off when Treg asks to wait, and otherwise
-// stops the run. When ctx ends mid-call nothing is stored, so a resumed run
-// asks again with the same idempotency key and Treg replays the answer.
+// answer. Most Treg refusals are not an answer: it backs off when Treg asks
+// to wait, and otherwise stops the run. A refusal about this call alone
+// leaves a failed answer and the run goes on. When ctx ends mid-call nothing
+// is stored, so a resumed run asks again with the same idempotency key and
+// Treg replays the answer.
 func (s *Service) ask(ctx context.Context, p plan, c call, out *outcome) error {
 	req := engines.Request{
 		Question: c.question.Text, Surface: c.pair.Surface, Model: c.pair.Model, ForceWebSearch: c.pair.ForceWebSearch,
@@ -283,21 +286,39 @@ func (s *Service) ask(ctx context.Context, p plan, c call, out *outcome) error {
 	var res engines.Result
 	var err error
 	attempt, backoffs := 1, 0
+	// keyNumber ends the idempotency key, and waited is how long Treg has
+	// asked to wait for the first call with that key.
+	keyNumber, waited := 1, time.Duration(0)
 	cell := fmt.Sprintf("byname/%srun-%d/q-%d/sm-%d", db.KeyScope(s.db), p.runID, c.question.ID, c.pair.ID)
 	// The first sample keeps the key from before samples, so a call in
 	// flight across the upgrade replays instead of being paid twice.
 	if c.sample > 1 {
 		cell += fmt.Sprintf("/s-%d", c.sample)
 	}
+calls:
 	for {
-		req.IdempotencyKey = fmt.Sprintf("%s/%d", cell, attempt)
+		req.IdempotencyKey = fmt.Sprintf("%s/%d", cell, keyNumber)
 		callCtx, cancel := context.WithTimeout(ctx, timeout)
 		res, err = c.via.Adapter.Call(callCtx, req)
 		cancel()
 		if ctx.Err() != nil {
 			return nil
 		}
-		if refusal, ok := errors.AsType[*engines.Refusal](err); ok {
+		refusal, refused := errors.AsType[*engines.Refusal](err)
+		switch {
+		case refused && refusal.InProgress():
+			if waited >= timeout {
+				break calls
+			}
+			wait := min(backoffFor(refusal, 1), timeout-waited)
+			waited += wait
+			if s.sleep(ctx, wait) != nil {
+				return nil
+			}
+			continue
+		case refused && refusal.OverMaxCost():
+			break calls
+		case refused && !refusal.AnswerLost():
 			if backoffCodes[refusal.StatusCode] && backoffs < maxBackoffs {
 				backoffs++
 				if s.sleep(ctx, backoffFor(refusal, backoffs)) != nil {
@@ -307,11 +328,19 @@ func (s *Service) ask(ctx context.Context, p plan, c call, out *outcome) error {
 			}
 			out.stop(Refused, refusal.Error(), refusal.Code)
 			return nil
+		case err == nil && res.Status != engines.StatusFailed:
+			break calls
 		}
-		if (err == nil && res.Status != engines.StatusFailed) || attempt > p.settings.Retries {
+		if attempt > p.settings.Retries {
 			break
 		}
 		attempt++
+		// A failed answer, or one Treg no longer has, is all its key will
+		// ever give. After a timeout or a dropped connection the key may
+		// still hold an answer that was paid for, so the retry keeps it.
+		if err == nil || refused {
+			keyNumber++
+		}
 	}
 	if err != nil {
 		res = engines.Result{Status: engines.StatusFailed, Error: err.Error()}

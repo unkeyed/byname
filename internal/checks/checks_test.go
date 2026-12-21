@@ -3,6 +3,7 @@ package checks_test
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -268,6 +269,175 @@ func TestRateLimitBacksOff(t *testing.T) {
 	}
 	if r := e.run(t, id); r.Status != checks.Completed || r.Answers != 12 || r.Failed != 0 || len(e.slept) != 1 {
 		t.Fatalf("run = %+v after %d waits, want completed after waiting once", r, len(e.slept))
+	}
+}
+
+// claudeCell is one question's answer on the Claude pair, with the
+// idempotency keys Treg was asked with, in order.
+type claudeCell struct {
+	status, err string
+	attempts    int
+	cost        *float64
+	keys        []string
+}
+
+// claudeCells reads the seeded questions' answers on the Claude pair in run
+// id, in question order.
+func (e *env) claudeCells(t *testing.T, id int64) []claudeCell {
+	t.Helper()
+	rows, err := e.db.Query(context.Background(), `SELECT question_id, surface_model_id, status, error, attempts, cost_usd::float8
+		FROM answer WHERE run_id = $1 AND endpoint = $2 ORDER BY question_id`, id, claudeLive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var out []claudeCell
+	for rows.Next() {
+		var q, sm int64
+		var c claudeCell
+		if err := rows.Scan(&q, &sm, &c.status, &c.err, &c.attempts, &c.cost); err != nil {
+			t.Fatal(err)
+		}
+		cell := fmt.Sprintf("byname/run-%d/q-%d/sm-%d/", id, q, sm)
+		for _, call := range e.treg.Calls() {
+			if n, ok := strings.CutPrefix(call.IdempotencyKey, cell); ok {
+				c.keys = append(c.keys, n)
+			}
+		}
+		out = append(out, c)
+	}
+	if rows.Err() != nil || len(out) != 2 {
+		t.Fatalf("%d Claude answers, %v; want one per question", len(out), rows.Err())
+	}
+	return out
+}
+
+func TestALostAnswerIsReplayedAndPaidOnce(t *testing.T) {
+	e := setup(t, nil)
+	lost, busy := false, 0
+	e.treg.Lose(func(c tregtest.Call) bool {
+		first := c.Tool == claudeLive && !lost
+		lost = lost || first
+		return first
+	})
+	e.treg.Before(func(c tregtest.Call) *tregtest.Refusal {
+		if c.Replay && busy < 2 {
+			busy++
+			return &tregtest.Refusal{Status: 409, Code: "idempotency_in_progress", RetryAfterS: 5}
+		}
+		return nil
+	})
+	id := e.runNow(t)
+	if err := e.checks.Work(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if r := e.run(t, id); r.Status != checks.Completed || r.Answers != 12 || r.Failed != 0 || !near(r.Spend, 0.12) {
+		t.Fatalf("run = %+v, want completed with 12 answers for $0.12", r)
+	}
+	// The hooks refuse the replay twice, as Treg does while the first call
+	// still runs, before it hands over the answer.
+	got := e.claudeCells(t, id)[0]
+	if !slices.Equal(got.keys, []string{"1", "1", "1", "1"}) || got.status != "ok" || got.attempts != 2 || got.cost == nil || !near(*got.cost, 0.01) {
+		t.Errorf("the lost answer = %+v, want it replayed with its first key and its $0.01 stored", got)
+	}
+	if paid := e.treg.Answers(); paid != 12 {
+		t.Errorf("%d paid calls, want 12: the lost answer is not bought again", paid)
+	}
+	if !slices.Equal(e.slept, []time.Duration{5 * time.Second, 5 * time.Second}) {
+		t.Errorf("slept %v, want Treg's Retry-After each time", e.slept)
+	}
+}
+
+func TestAFailedAnswerIsAskedAgainWithANewKey(t *testing.T) {
+	e := setup(t, nil)
+	failed := false
+	e.treg.Reply(func(c tregtest.Call) []byte {
+		if c.Tool == claudeLive && !failed {
+			failed = true
+			return []byte(`{"status_code":50000,"status_message":"Internal Error."}`)
+		}
+		return nil
+	})
+	id := e.runNow(t)
+	if err := e.checks.Work(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.claudeCells(t, id)[0]; !slices.Equal(got.keys, []string{"1", "2"}) || got.status != "ok" || got.attempts != 2 {
+		t.Errorf("after a provider failure = %+v, want a second call under a new key", got)
+	}
+}
+
+// Treg keeps an answer under its key for a day, but not every answer: one
+// that was too large or lost leaves a key that only ever says so.
+func TestAnAnswerTregNoLongerHasIsAskedAgainWithANewKey(t *testing.T) {
+	e := setup(t, nil)
+	codes := []string{"idempotency_response_lost", "idempotency_response_too_large", "idempotency_response_not_retained", "idempotency_outcome_unknown"}
+	refused := map[string]string{}
+	e.treg.Before(func(c tregtest.Call) *tregtest.Refusal {
+		cell, first := strings.CutSuffix(c.IdempotencyKey, "/1")
+		if !first || len(refused) == len(codes) {
+			return nil
+		}
+		refused[cell] = codes[len(refused)]
+		return &tregtest.Refusal{Status: 410, Code: refused[cell]}
+	})
+	id := e.runNow(t)
+	if err := e.checks.Work(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if r := e.run(t, id); r.Status != checks.Completed || r.Answers != 12 || r.Failed != 0 {
+		t.Fatalf("run = %+v, want completed with every answer", r)
+	}
+	keys := map[string]int{}
+	for _, c := range e.treg.Calls() {
+		keys[c.IdempotencyKey]++
+	}
+	for cell, code := range refused {
+		if keys[cell+"/1"] != 1 || keys[cell+"/2"] != 1 {
+			t.Errorf("%s: %d calls with the first key and %d with a second, want one each", code, keys[cell+"/1"], keys[cell+"/2"])
+		}
+	}
+}
+
+// A refusal about one call leaves that answer failed. The others are asked.
+func TestARefusalOfOneCallDoesNotStopTheRun(t *testing.T) {
+	for _, tc := range []struct {
+		code  string
+		http  int
+		waits time.Duration
+		calls int
+	}{
+		{"idempotency_in_progress", 409, 30 * time.Second, 7},
+		{"route_max_cost", 402, 0, 1},
+	} {
+		t.Run(tc.code, func(t *testing.T) {
+			e := setup(t, nil)
+			e.treg.Before(func(c tregtest.Call) *tregtest.Refusal {
+				if c.Tool != claudeLive {
+					return nil
+				}
+				return &tregtest.Refusal{Status: tc.http, Code: tc.code}
+			})
+			id := e.runNow(t)
+			if err := e.checks.Work(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			if r := e.run(t, id); r.Status != checks.Completed || r.Answers != 12 || r.Failed != 2 {
+				t.Fatalf("run = %+v, want completed with only the 2 Claude answers failed", r)
+			}
+			for _, got := range e.claudeCells(t, id) {
+				if got.status != "failed" || !strings.Contains(got.err, tc.code) || got.attempts != 1 || len(got.keys) != tc.calls || slices.Max(got.keys) != "1" {
+					t.Errorf("answer = %+v, want failed with Treg's reason after %d calls with one key and no retry", got, tc.calls)
+				}
+			}
+			var slept time.Duration
+			for _, d := range e.slept {
+				slept += d
+			}
+			if slept != 2*tc.waits {
+				t.Errorf("waited %v over 2 answers, want %v each, the timeout of one call", slept, tc.waits)
+			}
+		})
 	}
 }
 

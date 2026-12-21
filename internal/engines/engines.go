@@ -75,8 +75,9 @@ type Request struct {
 	// Language is an ISO 639-1 code, such as "en".
 	Language string
 	// IdempotencyKey is built by the runner from the run, question, surface
-	// model and attempt, so a retry after a lost response replays the stored
-	// answer instead of paying for a new one. Empty sends none.
+	// model, sample and a number that goes up once a key can give no answer,
+	// so a retry after a lost response replays the stored answer instead of
+	// paying for a new one. Empty sends none.
 	IdempotencyKey string
 }
 
