@@ -3,6 +3,8 @@ package social
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -68,7 +70,7 @@ func (s *Service) fetchNow(ctx context.Context, st settings) error {
 	if len(nets) == 0 || len(st.terms) == 0 {
 		return nil
 	}
-	return s.job(ctx, func() error { return s.fetch(ctx, st, nets, treg) })
+	return s.job(ctx, func(id int64) error { return s.fetch(ctx, id, st, nets, treg) })
 }
 
 // stop ends a fetch with a job status other than failed: capped or
@@ -98,7 +100,7 @@ func (e *unavailable) Error() string {
 // Treg refuses a call, the rest of the Treg networks are skipped and the
 // free direct ones still run. A direct network that asks for sign-in is
 // skipped for the rest of the fetch and noted on the job.
-func (s *Service) fetch(ctx context.Context, st settings, nets []spec, treg engines.Treg) error {
+func (s *Service) fetch(ctx context.Context, job int64, st settings, nets []spec, treg engines.Treg) error {
 	spent, err := s.monthSpend(ctx, st)
 	if err != nil {
 		return err
@@ -121,13 +123,13 @@ func (s *Service) fetch(ctx context.Context, st settings, nets []spec, treg engi
 			if len(st.defaults) > 0 && strings.EqualFold(term, st.defaults[0]) {
 				q.Signals = st.brandSignals
 			}
-			for range n.Pages {
+			for number := range n.Pages {
 				if n.Route == ViaTreg && st.monthCap != nil && spent >= *st.monthCap {
 					tregStop = &stop{"capped", fmt.Sprintf("stopped searching: checks and social searches have spent %s this month; the monthly spend cap is %s", money.Format(spent), money.Format(*st.monthCap))}
 					break terms
 				}
 				q.At = s.now()
-				page, cost, err := s.call(ctx, treg, n, q)
+				page, cost, err := s.call(ctx, treg, n, q, s.callKey(job, n.Network, term, number+1))
 				spent += cost
 				var refusal *engines.Refusal
 				var off *unavailable
@@ -162,6 +164,16 @@ func (s *Service) fetch(ctx context.Context, st settings, nets []spec, treg engi
 	return nil
 }
 
+// callKey is one page's idempotency key: the fetch, the network, the term
+// and the page. A request sent again after a dropped connection, which Go's
+// HTTP client does by itself, is then paid for once, and no two pages share
+// an answer. The term is hashed because it can be long or hold characters a
+// header cannot.
+func (s *Service) callKey(job int64, n Network, term string, page int) string {
+	sum := sha256.Sum256([]byte(term))
+	return fmt.Sprintf("byname/%ssocial-%d/%s/%s/%d", db.KeyScope(s.db), job, n, hex.EncodeToString(sum[:8]), page)
+}
+
 // reached reports whether a page goes back as far as the newest post
 // already stored, so the pages after it hold nothing new.
 func reached(p Page, newest *time.Time) bool {
@@ -194,13 +206,14 @@ type answer struct {
 	callID string
 }
 
-// send makes one search call on the network's route. An error means no
-// answer: the connection failed, Treg refused (*engines.Refusal), or a
-// direct network asked for sign-in (*unavailable).
-func (s *Service) send(ctx context.Context, treg engines.Treg, n spec, q search) (answer, error) {
+// send makes one search call on the network's route, with key as its
+// idempotency key when that is Treg. An error means no answer: the
+// connection failed, Treg refused (*engines.Refusal), or a direct network
+// asked for sign-in (*unavailable).
+func (s *Service) send(ctx context.Context, treg engines.Treg, n spec, q search, key string) (answer, error) {
 	req := n.request(q)
 	if n.Route == ViaTreg {
-		res, err := treg.CallTool(ctx, engines.ToolCall{Method: n.Method, Tool: n.Tool, Query: req.Query, Body: req.Body, MaxCostUSD: n.MaxCostUSD})
+		res, err := treg.CallTool(ctx, engines.ToolCall{Method: n.Method, Tool: n.Tool, Query: req.Query, Body: req.Body, MaxCostUSD: n.MaxCostUSD, IdempotencyKey: key})
 		return answer{status: res.StatusCode, body: res.Body, cost: res.CostUSD, callID: res.CallID}, err
 	}
 	free := answer{cost: new(0.0)}
@@ -252,8 +265,8 @@ func callStatus(err error) string {
 // call makes one search call and stores it with the posts it found, in
 // one transaction, so a run cut off midway leaves whole calls behind and
 // the next fetch picks up from the newest post stored.
-func (s *Service) call(ctx context.Context, treg engines.Treg, n spec, q search) (Page, float64, error) {
-	res, err := s.send(ctx, treg, n, q)
+func (s *Service) call(ctx context.Context, treg engines.Treg, n spec, q search, key string) (Page, float64, error) {
+	res, err := s.send(ctx, treg, n, q, key)
 	var page Page
 	switch {
 	case err != nil:
@@ -335,14 +348,14 @@ func (s *Service) digestIfDue(ctx context.Context, st settings) error {
 	return err
 }
 
-// job logs f as one social_fetch run. A *stop ends it with its status and
-// note; anything else fails it.
-func (s *Service) job(ctx context.Context, f func() error) error {
+// job logs f as one social_fetch run and passes it the run's id. A *stop
+// ends it with its status and note; anything else fails it.
+func (s *Service) job(ctx context.Context, f func(id int64) error) error {
 	var id int64
 	if err := s.db.QueryRow(ctx, `INSERT INTO job_run (job, trigger, started_at) VALUES ('social_fetch', 'scheduled', $1) RETURNING id`, s.now()).Scan(&id); err != nil {
 		return err
 	}
-	err := f()
+	err := f(id)
 	status, msg := "completed", (*string)(nil)
 	var st *stop
 	if err != nil {

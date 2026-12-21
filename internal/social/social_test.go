@@ -496,6 +496,33 @@ func TestWithoutATokenOnlyBlueskyRuns(t *testing.T) {
 	}
 }
 
+// Treg keeps an answer under its key for a day and reads the first 200
+// characters of the key, so every page of every fetch needs a short key of
+// its own.
+func TestEveryPageOfEveryFetchHasItsOwnKey(t *testing.T) {
+	e := newEnv(t, true)
+	long := strings.Repeat("Größe ", 12)
+	e.put(social.SettingsInput{Enabled: new(true), Terms: []string{"Northwind Cloud", long + "eins", long + "zwei"}})
+	e.fetch()
+	e.now = e.now.Add(6 * time.Hour)
+	e.fetch()
+
+	calls := e.treg.Calls()
+	searches := map[string]string{}
+	for _, c := range calls {
+		if c.IdempotencyKey == "" || len(c.IdempotencyKey) > 200 || strings.ContainsFunc(c.IdempotencyKey, func(r rune) bool { return r <= ' ' || r > '~' }) {
+			t.Errorf("%s: key %q, want at most 200 printable ASCII characters", c.Tool, c.IdempotencyKey)
+		}
+		if other, taken := searches[c.IdempotencyKey]; taken || c.Replay {
+			t.Errorf("key %q asked for %s and %s, want one key per page", c.IdempotencyKey, other, c.Tool)
+		}
+		searches[c.IdempotencyKey] = c.Tool
+	}
+	if x := e.toolCalls("anyapi.x.search.posts"); len(calls) < 20 || x < 6 {
+		t.Fatalf("%d calls, %d of them on X; want several terms and pages to tell apart", len(calls), x)
+	}
+}
+
 // The monthly spend cap, shared with AI checks, stops the Treg searches;
 // a Treg refusal does the same. Bluesky, which is free, still runs.
 func TestCapAndRefusalStopTregSearches(t *testing.T) {
