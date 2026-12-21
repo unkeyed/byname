@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -117,6 +118,10 @@ func TestTregSendsTheProviderRequest(t *testing.T) {
 			if got.Header.Get("X-Treg-Org") != "org_1" {
 				t.Errorf("X-Treg-Org = %q", got.Header.Get("X-Treg-Org"))
 			}
+			spec, _ := Lookup(tc.req.Surface)
+			if sent := got.Header.Get("X-Treg-Route-Max-Cost"); sent != strconv.FormatFloat(spec.Endpoint.MaxCostUSD, 'f', -1, 64) || got.Header.Get("Cache-Control") != "no-cache" {
+				t.Errorf("X-Treg-Route-Max-Cost = %q, Cache-Control = %q; want the endpoint's ceiling and a live answer", sent, got.Header.Get("Cache-Control"))
+			}
 			if got.Header.Get("Idempotency-Key") != "run-7/q-3/sm-2/1" {
 				t.Errorf("Idempotency-Key = %q", got.Header.Get("Idempotency-Key"))
 			}
@@ -199,21 +204,31 @@ func deref(f *float64) any {
 
 func TestTregRefusalIsNotAnEngineFailure(t *testing.T) {
 	for _, tc := range []struct {
-		status    int
-		body      string
-		code      string
-		retry     time.Duration
-		retryHead string
+		name    string
+		status  int
+		headers map[string]string
+		body    string
+		code    string
+		message string
+		retry   time.Duration
 	}{
-		{402, `{"error":"insufficient_balance","message":"top up","balance_micro":10}`, "insufficient_balance", 0, ""},
-		{429, `{"error":"org_rate_limit","message":"slow down"}`, "org_rate_limit", 7 * time.Second, "7"},
-		{503, `{"error":"upstream_busy","message":"busy","retry_after_s":3}`, "upstream_busy", 3 * time.Second, ""},
+		{"code in the header, reason in detail", 402, map[string]string{"X-Treg-Error-Code": "insufficient_balance"},
+			`{"detail":{"error":"insufficient_balance","message":"top up","balance_micro":10}}`, "insufficient_balance", "top up", 0},
+		{"wait in detail", 503, map[string]string{"X-Treg-Error-Code": "upstream_busy"},
+			`{"detail":{"error":"upstream_busy","message":"busy","retry_after_s":3}}`, "upstream_busy", "busy", 3 * time.Second},
+		{"wait in the header", 409, map[string]string{"X-Treg-Error-Code": "idempotency_in_progress", "Retry-After": "5"},
+			`{"detail":{"error":"idempotency_in_progress","call_id":"call_1","message":"still in progress"}}`, "idempotency_in_progress", "still in progress", 5 * time.Second},
+		{"detail is text", 429, map[string]string{"X-Treg-Error-Code": "org_rate_limit", "Retry-After": "7"},
+			`{"detail":"slow down"}`, "org_rate_limit", "slow down", 7 * time.Second},
+		{"no code header", 402, nil, `{"detail":{"error":"route_max_cost","message":"over the ceiling"}}`, "route_max_cost", "over the ceiling", 0},
+		{"reason at the top", 503, nil, `{"error":"upstream_busy","message":"busy","retry_after_s":3}`, "upstream_busy", "busy", 3 * time.Second},
+		{"not JSON", 502, map[string]string{"X-Treg-Error-Code": "connect_failed"}, `bad gateway`, "connect_failed", "", 0},
 	} {
-		t.Run(tc.code, func(t *testing.T) {
+		t.Run(tc.name, func(t *testing.T) {
 			srv, _ := tregServer(t, func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("X-Treg-Error", "1")
-				if tc.retryHead != "" {
-					w.Header().Set("Retry-After", tc.retryHead)
+				for k, v := range tc.headers {
+					w.Header().Set(k, v)
 				}
 				w.WriteHeader(tc.status)
 				io.WriteString(w, tc.body)
@@ -223,10 +238,24 @@ func TestTregRefusalIsNotAnEngineFailure(t *testing.T) {
 			if !errors.As(err, &refusal) {
 				t.Fatalf("got %v, want a *Refusal", err)
 			}
-			if refusal.StatusCode != tc.status || refusal.Code != tc.code || refusal.RetryAfter != tc.retry {
-				t.Errorf("got %+v", refusal)
+			if want := (Refusal{StatusCode: tc.status, Code: tc.code, Message: tc.message, RetryAfter: tc.retry}); *refusal != want {
+				t.Errorf("got %+v, want %+v", *refusal, want)
 			}
 		})
+	}
+}
+
+// A ceiling at or under what a call costs would refuse every call.
+func TestEveryEndpointHasACeilingAboveItsPrice(t *testing.T) {
+	for _, s := range All() {
+		if e := s.Endpoint; e.SampleCostUSD == nil || e.MaxCostUSD <= *e.SampleCostUSD {
+			t.Errorf("%s: ceiling %v, sample cost %v; want the ceiling above it", e.ID, e.MaxCostUSD, deref(e.SampleCostUSD))
+		}
+	}
+	for _, tool := range []Tool{BrandFinder, MCPReviewer} {
+		if tool.MaxCostUSD <= tool.SampleCostUSD {
+			t.Errorf("%s: ceiling %v, sample cost %v; want the ceiling above it", tool.ID, tool.MaxCostUSD, tool.SampleCostUSD)
+		}
 	}
 }
 
@@ -343,7 +372,7 @@ func TestTregCallTool(t *testing.T) {
 	tr := Treg{BaseURL: srv.URL, Token: "treg_team", Client: srv.Client()}
 	ctx := context.Background()
 
-	res, err := tr.CallTool(ctx, ToolCall{Method: http.MethodPost, Tool: "anyapi.x.search.posts", Body: map[string]any{"query": "northwind"}, MaxCostUSD: 0.002})
+	res, err := tr.CallTool(ctx, ToolCall{Method: http.MethodPost, Tool: "anyapi.x.search.posts", Body: map[string]any{"query": "northwind"}, MaxCostUSD: 0.002, IdempotencyKey: "k7"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -351,7 +380,7 @@ func TestTregCallTool(t *testing.T) {
 		t.Fatalf("response = %+v", res)
 	}
 	got := (*seen)[0]
-	if got.Method != http.MethodPost || got.Path != "/call/anyapi.x.search.posts" || got.Header.Get("X-Treg-Token") != "treg_team" ||
+	if got.Method != http.MethodPost || got.Path != "/call/anyapi.x.search.posts" || got.Header.Get("X-Treg-Token") != "treg_team" || got.Header.Get("Idempotency-Key") != "k7" ||
 		got.Header.Get("X-Treg-Route-Max-Cost") != "0.002" || !reflect.DeepEqual(got.Body, jsonValue(t, `{"query":"northwind"}`)) {
 		t.Fatalf("request = %+v", got)
 	}
@@ -361,8 +390,8 @@ func TestTregCallTool(t *testing.T) {
 	if err != nil || res.CostUSD != nil {
 		t.Fatalf("no cost header: %+v %v, want a nil cost", res, err)
 	}
-	if got := (*seen)[1]; got.Method != http.MethodGet || got.Query["query"][0] != "northwind cloud" || got.Body != nil || got.Header.Get("X-Treg-Route-Max-Cost") != "" {
-		t.Fatalf("GET with a query and no ceiling = %+v", got)
+	if got := (*seen)[1]; got.Method != http.MethodGet || got.Query["query"][0] != "northwind cloud" || got.Body != nil || got.Header.Get("X-Treg-Route-Max-Cost") != "" || got.Header.Get("Idempotency-Key") != "" {
+		t.Fatalf("GET with a query, no ceiling and no key = %+v", got)
 	}
 	if res, err := tr.CallTool(ctx, ToolCall{Method: http.MethodPost, Tool: "provider.error"}); err != nil || res.StatusCode != http.StatusBadGateway {
 		t.Fatalf("provider error = %+v %v, want the provider's 502 as a response", res, err)

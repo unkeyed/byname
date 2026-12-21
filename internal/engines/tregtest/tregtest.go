@@ -3,7 +3,9 @@
 // tool from internal/engines/testdata, sets X-Treg-Cost-Micro the way Treg
 // does, and replays a repeated Idempotency-Key the way Treg does. A call
 // that reads an answer for other brands (engines.BrandFinder with a system
-// message) gets FindFixture's reply instead of the tool's answer.
+// message) gets FindFixture's reply instead of the tool's answer. A page
+// Treg is asked to read (engines.PageExtract) has no text unless SetBody or
+// Reply gives it some with ExtractBody.
 package tregtest
 
 import (
@@ -57,15 +59,21 @@ type Call struct {
 	Tool           string
 	Token          string
 	IdempotencyKey string
-	Replay         bool
-	Find           bool
-	Sent           string
+	// MaxCost is the X-Treg-Route-Max-Cost sent, and CacheControl the
+	// Cache-Control, each "" when the call sent none.
+	MaxCost      string
+	CacheControl string
+	Replay       bool
+	Find         bool
+	Sent         string
 }
 
 // Refusal makes the fake answer as Treg refusing on its own behalf.
 type Refusal struct {
 	Status int
 	Code   string
+	// RetryAfterS, when above 0, is how many seconds Treg asks to wait.
+	RetryAfterS int
 }
 
 type Server struct {
@@ -100,6 +108,7 @@ func New(t testing.TB) *Server {
 		t.Fatalf("tregtest: %v", err)
 	}
 	s.find = b
+	s.bodies[engines.PageExtract.ID] = ExtractBody()
 	s.Server = httptest.NewServer(http.HandlerFunc(s.serve))
 	t.Cleanup(s.Close)
 	return s
@@ -151,6 +160,14 @@ func LLMBody(text string) []byte {
 	return b
 }
 
+// ExtractBody is what Treg answers when asked to read a page, with one row
+// per page as its provider gave it. No row is a page nobody could read.
+func ExtractBody(pages ...any) []byte {
+	b, _ := json.Marshal(map[string]any{"output": map[string]any{"pages": append([]any{}, pages...), "count": len(pages)},
+		"raw": map[string]any{}, "_treg": map[string]any{"attempts": []any{}}})
+	return b
+}
+
 // Before installs a hook that runs before each call is answered.
 func (s *Server) Before(f func(Call) *Refusal) {
 	s.mu.Lock()
@@ -196,7 +213,8 @@ func (s *Server) Answers() int {
 
 func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	tool, ok := strings.CutPrefix(r.URL.Path, "/call/")
-	c := Call{Tool: tool, Token: r.Header.Get("X-Treg-Token"), IdempotencyKey: r.Header.Get("Idempotency-Key")}
+	c := Call{Tool: tool, Token: r.Header.Get("X-Treg-Token"), IdempotencyKey: r.Header.Get("Idempotency-Key"),
+		MaxCost: r.Header.Get("X-Treg-Route-Max-Cost"), CacheControl: r.Header.Get("Cache-Control")}
 	sent, _ := io.ReadAll(r.Body)
 	c.Sent = string(sent)
 	c.Find = tool == engines.BrandFinder.ID && bytes.Contains(sent, []byte(`"system_message"`))
@@ -218,16 +236,16 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if !ok || !known {
-		refuse(w, http.StatusNotFound, "unknown_tool")
+		refuse(w, Refusal{Status: http.StatusNotFound, Code: "unknown_tool"})
 		return
 	}
 	if c.Token == "" {
-		refuse(w, http.StatusUnauthorized, "missing_token")
+		refuse(w, Refusal{Status: http.StatusUnauthorized, Code: "missing_token"})
 		return
 	}
 	if before != nil {
 		if rf := before(c); rf != nil {
-			refuse(w, rf.Status, rf.Code)
+			refuse(w, *rf)
 			return
 		}
 	}
@@ -265,9 +283,16 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(body)
 }
 
-func refuse(w http.ResponseWriter, status int, code string) {
-	w.Header().Set("X-Treg-Error", "1")
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(map[string]string{"error": code, "message": "refused by the fake Treg"})
+// refuse answers in Treg's own shape: the code in a header and, with the
+// reason, under the body's detail.
+func refuse(w http.ResponseWriter, r Refusal) {
+	h := w.Header()
+	h.Set("X-Treg-Error", "1")
+	h.Set("X-Treg-Error-Code", r.Code)
+	h.Set("Content-Type", "application/json")
+	if r.RetryAfterS > 0 {
+		h.Set("Retry-After", fmt.Sprint(r.RetryAfterS))
+	}
+	w.WriteHeader(r.Status)
+	_ = json.NewEncoder(w).Encode(map[string]any{"detail": map[string]string{"error": r.Code, "message": "refused by the fake Treg"}})
 }

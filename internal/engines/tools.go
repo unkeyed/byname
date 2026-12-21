@@ -15,6 +15,8 @@ type Tool struct {
 	// Model is the model a model tool runs; empty otherwise.
 	Model         string
 	SampleCostUSD float64
+	// MaxCostUSD is the most Treg may hold for one call, 0 for no ceiling.
+	MaxCostUSD float64
 }
 
 var (
@@ -22,8 +24,8 @@ var (
 	// through DataForSEO's LLM Responses endpoint, no web search.
 	// DataForSEO bills $0.0006 a call plus the model's tokens, about $0.002
 	// for an answer of 3,000 characters.
-	BrandFinder = Tool{ID: claudeAPI.ID, Model: "claude-haiku-4-5", SampleCostUSD: 0.003}
-	MCPReviewer = Tool{ID: claudeAPI.ID, Model: "claude-haiku-4-5", SampleCostUSD: 0.003}
+	BrandFinder = Tool{ID: claudeAPI.ID, Model: "claude-haiku-4-5", SampleCostUSD: 0.003, MaxCostUSD: 0.05}
+	MCPReviewer = Tool{ID: claudeAPI.ID, Model: "claude-haiku-4-5", SampleCostUSD: 0.003, MaxCostUSD: 0.05}
 	// BrandByDomain is Context.dev's brand record for a domain: logos and
 	// colours. 10 Context.dev credits a call, charged only on a hit.
 	BrandByDomain = Tool{ID: "branddev.brand.retrieve-simplified", SampleCostUSD: 0.02534}
@@ -86,7 +88,8 @@ func (t Treg) Ask(ctx context.Context, task LLMTask) (Result, error) {
 	for _, c := range task.Context {
 		b.MessageChain = append(b.MessageChain, llmMessage{Role: "user", Message: c})
 	}
-	resp, body, err := t.do(ctx, http.MethodPost, task.Tool.ID, providerRequest{Body: []llmTaskBody{b}}, task.IdempotencyKey)
+	resp, body, err := t.do(ctx, http.MethodPost, task.Tool.ID, providerRequest{Body: []llmTaskBody{b}},
+		callOptions{IdempotencyKey: task.IdempotencyKey, MaxCostUSD: task.Tool.MaxCostUSD})
 	if err != nil {
 		return Result{}, err
 	}

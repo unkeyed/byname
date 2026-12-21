@@ -2,6 +2,7 @@ package engines
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -37,8 +38,8 @@ type Treg struct {
 }
 
 // Refusal is Treg declining a call on its own behalf (X-Treg-Error: 1), such
-// as 402 insufficient_balance or 429 org_rate_limit. Nothing reached the
-// provider and nothing was charged, so it is never an engine failure.
+// as 402 insufficient_balance or 429 org_rate_limit. This call reached no
+// provider and was not charged, so it is never an engine failure.
 type Refusal struct {
 	StatusCode int
 	Code       string
@@ -49,6 +50,25 @@ type Refusal struct {
 
 func (r *Refusal) Error() string {
 	return fmt.Sprintf("treg refused the call: %d %s: %s", r.StatusCode, r.Code, r.Message)
+}
+
+// InProgress is Treg still running the first call with this idempotency
+// key. The same key gets its answer once it is done, for no second charge.
+func (r *Refusal) InProgress() bool { return r.Code == "idempotency_in_progress" }
+
+// OverMaxCost is Treg holding more for the call than its cost ceiling
+// allows. It says nothing about the calls after it.
+func (r *Refusal) OverMaxCost() bool { return r.Code == "route_max_cost" }
+
+// AnswerLost is Treg no longer having the answer to the first call with
+// this idempotency key, which it may have charged for. The key repeats this
+// refusal until it expires, so only a new key asks again.
+func (r *Refusal) AnswerLost() bool {
+	switch r.Code {
+	case "idempotency_response_lost", "idempotency_response_too_large", "idempotency_response_not_retained", "idempotency_outcome_unknown":
+		return true
+	}
+	return false
 }
 
 // Call asks req.Question on req.Surface. An error means there is no answer
@@ -68,7 +88,7 @@ func (t Treg) Call(ctx context.Context, req Request) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	resp, body, err := t.do(ctx, e.Method, e.ID, pr, req.IdempotencyKey)
+	resp, body, err := t.do(ctx, e.Method, e.ID, pr, callOptions{IdempotencyKey: req.IdempotencyKey, MaxCostUSD: e.MaxCostUSD, Live: true})
 	if err != nil {
 		return Result{}, err
 	}
@@ -96,7 +116,7 @@ func (t Treg) ListModels(ctx context.Context, s Surface) ([]Model, error) {
 	if !spec.Endpoint.TakesModel() {
 		return nil, fmt.Errorf("engines: surface %s takes no model", s)
 	}
-	resp, body, err := t.do(ctx, http.MethodGet, spec.Endpoint.Models, providerRequest{}, "")
+	resp, body, err := t.do(ctx, http.MethodGet, spec.Endpoint.Models, providerRequest{}, callOptions{})
 	if err != nil {
 		return nil, err
 	}
@@ -130,9 +150,12 @@ type ToolCall struct {
 	Tool   string
 	Query  url.Values
 	Body   any
-	// MaxCostUSD, when above 0, is sent as X-Treg-Route-Max-Cost, so Treg
-	// refuses any source dearer than it instead of failing over to one.
+	// MaxCostUSD, when above 0, is the most Treg may hold for the call.
 	MaxCostUSD float64
+	// IdempotencyKey, when set, makes a repeat of this call return its
+	// answer instead of paying for another. Treg reads the first 200
+	// characters.
+	IdempotencyKey string
 }
 
 // ToolResponse is the provider's answer to a ToolCall.
@@ -148,31 +171,37 @@ type ToolResponse struct {
 // connection failed or Treg refused the call (*Refusal). A provider error
 // is a ToolResponse with its status code.
 func (t Treg) CallTool(ctx context.Context, c ToolCall) (ToolResponse, error) {
-	req, err := t.newRequest(ctx, c.Method, c.Tool, providerRequest{Query: c.Query, Body: c.Body}, "")
-	if err != nil {
-		return ToolResponse{}, err
-	}
-	if c.MaxCostUSD > 0 {
-		req.Header.Set("X-Treg-Route-Max-Cost", strconv.FormatFloat(c.MaxCostUSD, 'f', -1, 64))
-	}
-	resp, body, err := t.send(req, c.Tool)
+	resp, body, err := t.do(ctx, c.Method, c.Tool, providerRequest{Query: c.Query, Body: c.Body}, callOptions{IdempotencyKey: c.IdempotencyKey, MaxCostUSD: c.MaxCostUSD})
 	if err != nil {
 		return ToolResponse{}, err
 	}
 	return ToolResponse{StatusCode: resp.StatusCode, Body: body, CostUSD: chargedUSD(resp.Header), CallID: resp.Header.Get("X-Treg-Call-Id")}, nil
 }
 
+// callOptions is what Byname asks of Treg itself about one call, beside the
+// provider's request.
+type callOptions struct {
+	// IdempotencyKey, when set, is sent as Idempotency-Key.
+	IdempotencyKey string
+	// MaxCostUSD, when above 0, is sent as X-Treg-Route-Max-Cost. Treg
+	// compares it with what it holds before the call, so a call that would
+	// hold more is refused (402 route_max_cost) and costs nothing. It does
+	// not bound the final charge, which a token-billed answer can still
+	// settle above it.
+	MaxCostUSD float64
+	// Live is sent as Cache-Control: no-cache, so Treg asks the provider
+	// instead of serving a stored answer to the same request. A repeated
+	// IdempotencyKey still replays its own answer.
+	Live bool
+}
+
 // do sends one call and returns the provider's response, or the Refusal
 // when Treg declined it.
-func (t Treg) do(ctx context.Context, method, tool string, pr providerRequest, idempotencyKey string) (*http.Response, []byte, error) {
-	httpReq, err := t.newRequest(ctx, method, tool, pr, idempotencyKey)
+func (t Treg) do(ctx context.Context, method, tool string, pr providerRequest, o callOptions) (*http.Response, []byte, error) {
+	httpReq, err := t.newRequest(ctx, method, tool, pr, o)
 	if err != nil {
 		return nil, nil, err
 	}
-	return t.send(httpReq, tool)
-}
-
-func (t Treg) send(httpReq *http.Request, tool string) (*http.Response, []byte, error) {
 	client := t.Client
 	if client == nil {
 		client = http.DefaultClient
@@ -194,7 +223,7 @@ func (t Treg) send(httpReq *http.Request, tool string) (*http.Response, []byte, 
 
 // newRequest is Treg's request contract: the provider's method and body
 // sent to /call/<tool id>, authenticated with X-Treg-Token.
-func (t Treg) newRequest(ctx context.Context, method, tool string, pr providerRequest, idempotencyKey string) (*http.Request, error) {
+func (t Treg) newRequest(ctx context.Context, method, tool string, pr providerRequest, o callOptions) (*http.Request, error) {
 	base := t.BaseURL
 	if base == "" {
 		base = TregURL
@@ -222,28 +251,50 @@ func (t Treg) newRequest(ctx context.Context, method, tool string, pr providerRe
 	if pr.Body != nil {
 		httpReq.Header.Set("Content-Type", "application/json")
 	}
-	if idempotencyKey != "" {
-		httpReq.Header.Set("Idempotency-Key", idempotencyKey)
+	if o.IdempotencyKey != "" {
+		httpReq.Header.Set("Idempotency-Key", o.IdempotencyKey)
+	}
+	if o.MaxCostUSD > 0 {
+		httpReq.Header.Set("X-Treg-Route-Max-Cost", strconv.FormatFloat(o.MaxCostUSD, 'f', -1, 64))
+	}
+	if o.Live {
+		httpReq.Header.Set("Cache-Control", "no-cache")
 	}
 	return httpReq, nil
 }
 
+// refusalBody is what Treg says about a refusal, at the top of the body or
+// under its detail.
+type refusalBody struct {
+	Error       string  `json:"error"`
+	Message     string  `json:"message"`
+	RetryAfterS float64 `json:"retry_after_s"`
+}
+
 // tregRefusal is Treg's refusal contract: its own refusals carry
-// X-Treg-Error: 1 and a JSON body naming the error code. Without that
-// header the status and body are the provider's.
+// X-Treg-Error: 1, the error code in X-Treg-Error-Code, and a JSON body whose
+// detail is an object with the reason, or the reason as text. Without the
+// first header the status and body are the provider's.
 func tregRefusal(resp *http.Response, body []byte) *Refusal {
 	if resp.Header.Get("X-Treg-Error") != "1" {
 		return nil
 	}
-	var b struct {
-		Error       string  `json:"error"`
-		Message     string  `json:"message"`
-		RetryAfterS float64 `json:"retry_after_s"`
+	var top struct {
+		refusalBody
+		Detail json.RawMessage `json:"detail"`
 	}
-	_ = json.Unmarshal(body, &b)
-	r := &Refusal{StatusCode: resp.StatusCode, Code: b.Error, Message: b.Message}
-	if b.RetryAfterS > 0 {
-		r.RetryAfter = time.Duration(b.RetryAfterS * float64(time.Second))
+	_ = json.Unmarshal(body, &top)
+	var detail refusalBody
+	if json.Unmarshal(top.Detail, &detail) != nil {
+		_ = json.Unmarshal(top.Detail, &detail.Message)
+	}
+	r := &Refusal{
+		StatusCode: resp.StatusCode,
+		Code:       cmp.Or(resp.Header.Get("X-Treg-Error-Code"), detail.Error, top.Error),
+		Message:    cmp.Or(detail.Message, top.Message),
+	}
+	if s := cmp.Or(detail.RetryAfterS, top.RetryAfterS); s > 0 {
+		r.RetryAfter = time.Duration(s * float64(time.Second))
 	} else if s, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil {
 		r.RetryAfter = time.Duration(s) * time.Second
 	}

@@ -46,9 +46,9 @@ func TestAskSendsDataForSEOsTaskAndReadsTheReply(t *testing.T) {
 		t.Fatal(err)
 	}
 	var got []map[string]any
-	var path, key string
+	var path, key, ceiling string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		path, key = r.URL.Path, r.Header.Get("Idempotency-Key")
+		path, key, ceiling = r.URL.Path, r.Header.Get("Idempotency-Key"), r.Header.Get("X-Treg-Route-Max-Cost")
 		b, _ := io.ReadAll(r.Body)
 		_ = json.Unmarshal(b, &got)
 		w.Header().Set("X-Treg-Cost-Micro", "2100")
@@ -62,8 +62,8 @@ func TestAskSendsDataForSEOsTaskAndReadsTheReply(t *testing.T) {
 	if err != nil || res.Status != StatusOK || !strings.Contains(res.Text, `"Litware Cloud, Inc."`) || res.CostUSD == nil || *res.CostUSD != 0.0021 || res.CallID != "call_1" {
 		t.Fatalf("ask = %+v, %v", res, err)
 	}
-	if path != "/call/"+BrandFinder.ID || key != "k1" || len(got) != 1 {
-		t.Fatalf("sent %s key %q body %v", path, key, got)
+	if path != "/call/"+BrandFinder.ID || key != "k1" || ceiling != "0.05" || len(got) != 1 {
+		t.Fatalf("sent %s key %q ceiling %q body %v", path, key, ceiling, got)
 	}
 	task := got[0]
 	chain, _ := task["message_chain"].([]any)

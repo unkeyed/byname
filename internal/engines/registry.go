@@ -23,6 +23,11 @@ type Endpoint struct {
 	// the estimate before a first check. Token-billed endpoints vary with
 	// every answer, so it is only ever shown as an estimate.
 	SampleCostUSD *float64
+	// MaxCostUSD is the most Treg may hold for one call. Each sits above
+	// what Treg holds for the endpoint, since one below it would refuse every
+	// call. DataForSEO's LLM endpoints bill tokens after the answer, so a
+	// call Treg let through can still settle above it.
+	MaxCostUSD float64
 	// Native is the endpoint's path at its own provider, which the scraper
 	// route calls with the team's key. NativeModels is the model list's.
 	Native       string
@@ -65,6 +70,7 @@ var (
 	chatGPTScraper = Endpoint{
 		ID: "dataforseo.x.ai-optimization-chat-gpt-llm-scraper-live-advanced", Family: "dataforseo",
 		SampleCostUSD: usd(0.004),
+		MaxCostUSD:    0.01,
 		Native:        "/v3/ai_optimization/chat_gpt/llm_scraper/live/advanced",
 		Method:        http.MethodPost, Search: SearchByApp,
 		build: dataforseoScraperRequest, parse: parseDataForSEOScraper,
@@ -72,6 +78,7 @@ var (
 	claudeAPI = Endpoint{
 		ID: "dataforseo.x.ai-optimization-claude-llm-responses-live", Family: "dataforseo",
 		SampleCostUSD: usd(0.055),
+		MaxCostUSD:    0.10,
 		Native:        "/v3/ai_optimization/claude/llm_responses/live", NativeModels: "/v3/ai_optimization/claude/llm_responses/models",
 		Method: http.MethodPost, Search: SearchForceable,
 		Models: "dataforseo.x.ai-optimization-claude-llm-responses-models",
@@ -80,6 +87,7 @@ var (
 	chatGPTAPI = Endpoint{
 		ID: "dataforseo.x.ai-optimization-chat-gpt-llm-responses-live", Family: "dataforseo",
 		SampleCostUSD: usd(0.073),
+		MaxCostUSD:    0.15,
 		Native:        "/v3/ai_optimization/chat_gpt/llm_responses/live", NativeModels: "/v3/ai_optimization/chat_gpt/llm_responses/models",
 		Method: http.MethodPost, Search: SearchForceable,
 		Models: "dataforseo.x.ai-optimization-chat-gpt-llm-responses-models",
@@ -88,6 +96,7 @@ var (
 	geminiAPI = Endpoint{
 		ID: "dataforseo.x.ai-optimization-gemini-llm-responses-live", Family: "dataforseo",
 		SampleCostUSD: usd(0.060),
+		MaxCostUSD:    0.12,
 		Native:        "/v3/ai_optimization/gemini/llm_responses/live", NativeModels: "/v3/ai_optimization/gemini/llm_responses/models",
 		Method: http.MethodPost, Search: SearchEnableOnly,
 		Models: "dataforseo.x.ai-optimization-gemini-llm-responses-models",
@@ -96,6 +105,7 @@ var (
 	perplexityAPI = Endpoint{
 		ID: "dataforseo.x.ai-optimization-perplexity-llm-responses-live", Family: "dataforseo",
 		SampleCostUSD: usd(0.0061),
+		MaxCostUSD:    0.02,
 		Native:        "/v3/ai_optimization/perplexity/llm_responses/live", NativeModels: "/v3/ai_optimization/perplexity/llm_responses/models",
 		Method: http.MethodPost, Search: SearchAlways,
 		Models: "dataforseo.x.ai-optimization-perplexity-llm-responses-models",
@@ -104,6 +114,7 @@ var (
 	geminiScrape = Endpoint{
 		ID: "cloro.ai-search.gemini.scrape", Family: "cloro",
 		SampleCostUSD: usd(0.0024),
+		MaxCostUSD:    0.01,
 		Native:        "/v1/monitor/gemini",
 		Method:        http.MethodPost, Search: SearchByApp,
 		build: cloroPromptRequest, parse: parseCloroAnswer,
@@ -111,6 +122,7 @@ var (
 	googleAIMode = Endpoint{
 		ID: "cloro.google.serp.ai_mode", Family: "cloro",
 		SampleCostUSD: usd(0.0024),
+		MaxCostUSD:    0.01,
 		Native:        "/v1/monitor/aimode",
 		Method:        http.MethodPost, Search: SearchByApp,
 		build: cloroAIModeRequest, parse: parseCloroAnswer,
@@ -118,6 +130,7 @@ var (
 	googleOrganic = Endpoint{
 		ID: "cloro.google.serp.organic", Family: "cloro",
 		SampleCostUSD: usd(0.0028),
+		MaxCostUSD:    0.02,
 		Native:        "/v1/monitor/google",
 		Method:        http.MethodPost, Search: SearchByApp,
 		build: cloroOrganicRequest, parse: parseCloroAIOverview,
@@ -125,6 +138,7 @@ var (
 	bingAIMode = Endpoint{
 		ID: "cloro.bing.serp.ai_mode", Family: "cloro",
 		SampleCostUSD: usd(0.0024),
+		MaxCostUSD:    0.01,
 		Native:        "/v1/monitor/bing/aimode",
 		Method:        http.MethodPost, Search: SearchByApp,
 		build: cloroPromptRequest, parse: parseCloroAnswer,
@@ -132,6 +146,7 @@ var (
 	bingCopilot = Endpoint{
 		ID: "serpapi.x.bing-copilot", Family: "serpapi",
 		SampleCostUSD: usd(0.015),
+		MaxCostUSD:    0.03,
 		Native:        "/search.json",
 		Method:        http.MethodGet, Search: SearchByApp,
 		build: serpapiRequest("bing_copilot"), parse: parseSerpApi,
@@ -139,6 +154,7 @@ var (
 	braveAIMode = Endpoint{
 		ID: "serpapi.x.brave-ai-mode", Family: "serpapi",
 		SampleCostUSD: usd(0.015),
+		MaxCostUSD:    0.03,
 		Native:        "/search.json",
 		Method:        http.MethodGet, Search: SearchByApp,
 		build: serpapiRequest("brave_ai_mode"), parse: parseSerpApi,
