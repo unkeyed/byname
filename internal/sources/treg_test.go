@@ -474,3 +474,18 @@ func TestPagesReadBeforeTheUpgradeWereReadDirectly(t *testing.T) {
 		t.Errorf("read_by = %v for a page that was read and %v for one that was not, want direct and null", ok, gone)
 	}
 }
+
+func TestAPageNothingCitesAnyMoreIsNotReadAgain(t *testing.T) {
+	e := setup(t)
+	srv := serve(t, site{"/p": blocked})
+	e.cite(t, srv.URL+"/p")
+	e.run(t, sources.Options{})
+	if _, err := e.db.Exec(ctx, `DELETE FROM citation`); err != nil {
+		t.Fatal(err)
+	}
+	before := len(e.treg.Calls())
+	e.now = e.now.Add(8 * 24 * time.Hour)
+	if n, err := e.service(sources.Options{}).Run(ctx); err != nil || n != 0 || len(e.treg.Calls()) != before {
+		t.Errorf("a round after the citation went = %d, %v and %d more Treg calls; want nothing read or paid for", n, err, len(e.treg.Calls())-before)
+	}
+}

@@ -162,13 +162,15 @@ func (s *Service) Run(ctx context.Context) (int, error) {
 }
 
 // due lists the URLs to fetch this round: never fetched first, then the
-// stalest.
+// stalest. A page no answer cites any more is left alone, since reading it
+// again can cost money.
 func (s *Service) due(ctx context.Context) ([]string, error) {
 	rows, err := s.db.Query(ctx, `SELECT url FROM (
 			SELECT DISTINCT c.url, NULL::timestamptz AS fetched_at FROM citation c
 			WHERE NOT EXISTS (SELECT 1 FROM source_page p WHERE p.url = c.url)
 			UNION ALL
-			SELECT url, fetched_at FROM source_page WHERE fetched_at < $1
+			SELECT p.url, p.fetched_at FROM source_page p WHERE p.fetched_at < $1
+			AND EXISTS (SELECT 1 FROM citation c WHERE c.url = p.url)
 		) d ORDER BY fetched_at NULLS FIRST, url LIMIT $2`, s.o.Now().Add(-s.o.RefetchAfter), s.o.PerRound)
 	if err != nil {
 		return nil, err
