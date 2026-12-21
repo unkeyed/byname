@@ -324,7 +324,7 @@ func (s *Service) Answer(ctx context.Context, id int64) (Answer, error) {
 	if err != nil {
 		return Answer{}, err
 	}
-	rows, err = s.db.Query(ctx, `SELECT c.url, c.domain, c.is_self, p.status, p.fetched_at, p.self_present, coalesce(p.brands_present, '{}'), coalesce(p.error, '')
+	rows, err = s.db.Query(ctx, `SELECT c.url, c.domain, c.is_self, p.status, p.fetched_at, p.self_present, coalesce(p.brands_present, '{}'), coalesce(p.error, ''), p.read_by
 		FROM citation c LEFT JOIN source_page p ON p.url = c.url WHERE c.answer_id = $1 ORDER BY c.ord`, id)
 	if err != nil {
 		return Answer{}, err
@@ -334,7 +334,7 @@ func (s *Service) Answer(ctx context.Context, id int64) (Answer, error) {
 		var status *string
 		var fetched *time.Time
 		var check PageCheck
-		if err := r.Scan(&c.URL, &c.Domain, &c.IsSelf, &status, &fetched, &check.SelfPresent, &check.Brands, &check.Error); err != nil {
+		if err := r.Scan(&c.URL, &c.Domain, &c.IsSelf, &status, &fetched, &check.SelfPresent, &check.Brands, &check.Error, &check.ReadBy); err != nil {
 			return c, err
 		}
 		if status != nil {
@@ -357,7 +357,7 @@ type Job struct {
 	StartedAt  time.Time  `json:"started_at"`
 	FinishedAt *time.Time `json:"finished_at"`
 	Error      string     `json:"error"`
-	SpendUSD   *float64   `json:"spend_usd" jsonschema:"what the job spent: an AI check's answers and its reads for other brands, a job's calls for other brands, or an MCP tool review's calls; null for a job that spends nothing"`
+	SpendUSD   *float64   `json:"spend_usd" jsonschema:"what the job spent: an AI check's answers and its reads for other brands, a job's calls for other brands, an MCP tool review's calls, or the cited pages a source_fetch read through Treg; null for a job that spends nothing"`
 }
 
 // Jobs lists the jobs log newest first.
@@ -371,7 +371,8 @@ func (s *Service) Jobs(ctx context.Context, limit int) ([]Job, error) {
 	rows, err := s.db.Query(ctx, `SELECT j.id, j.job, coalesce(j.provider, ''), j.trigger, j.run_id, j.status, j.started_at, j.finished_at,
 			coalesce(j.error, ''), (CASE WHEN r.id IS NOT NULL THEN r.spend_usd + coalesce((SELECT sum(c.cost_usd) FROM brand_call c WHERE c.run_id = r.id), 0)
 				WHEN j.job IN ('other_brands', 'brand_logos') THEN coalesce((SELECT sum(c.cost_usd) FROM brand_call c WHERE c.job_run_id = j.id), 0)
-				WHEN j.job = 'mcp_review' THEN coalesce((SELECT sum(c.cost_usd) FROM mcp_review c WHERE c.job_run_id = j.id), 0) END)::float8
+				WHEN j.job = 'mcp_review' THEN coalesce((SELECT sum(c.cost_usd) FROM mcp_review c WHERE c.job_run_id = j.id), 0)
+				WHEN j.job = 'source_fetch' THEN (SELECT nullif(sum(c.cost_usd), 0) FROM source_call c WHERE c.job_run_id = j.id) END)::float8
 		FROM job_run j LEFT JOIN run r ON r.id = j.run_id ORDER BY j.started_at DESC, j.id DESC LIMIT $1`, limit)
 	if err != nil {
 		return nil, err

@@ -232,6 +232,13 @@ export function MonthSpend() {
   const price = checkPrice(c);
   const share = m.cap_usd ? Math.min(1, m.spent_usd / m.cap_usd) : null;
   const e = c.checks.check;
+  const spentOn = [
+    `${money(m.checks_usd)} on checks`,
+    `${money(m.social_usd)} on social searches`,
+    `${money(m.brands_usd)} on finding other brands and their logos`,
+    m.mcp_review_usd > 0 && `${money(m.mcp_review_usd)} on reviewing MCP tool docs`,
+    m.sources_usd > 0 && `${money(m.sources_usd)} on reading linked pages through Treg`,
+  ].filter((s) => s !== false);
   return (
     <Card>
       <CardHeader title="This month" description="Spent so far in this calendar month, against your monthly spend cap. Expected figures are estimates." />
@@ -247,8 +254,7 @@ export function MonthSpend() {
             </div>
           )}
           <p className="mt-1 text-xs text-muted">
-            {money(m.checks_usd)} on checks, {money(m.social_usd)} on social searches{m.mcp_review_usd > 0 ? ", " : " and "}
-            {money(m.brands_usd)} on finding other brands and their logos{m.mcp_review_usd > 0 && ` and ${money(m.mcp_review_usd)} on reviewing MCP tool docs`}.
+            {new Intl.ListFormat("en-GB").format(spentOn)}.
             {m.missing_cost_calls > 0 && ` ${m.missing_cost_calls} answers reported no price, so the real spend is a little higher.`}
           </p>
         </div>

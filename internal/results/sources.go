@@ -16,7 +16,9 @@ import (
 type PageCheck struct {
 	Status    string    `json:"status" jsonschema:"ok, failed, disallowed (robots.txt) or refused (not http(s), or a private address)"`
 	FetchedAt time.Time `json:"fetched_at"`
-	// SelfPresent is whether the page's HTML names you, null unless status
+	// ReadBy is null unless status is ok.
+	ReadBy *string `json:"read_by" jsonschema:"direct when the page came from its own site; treg when the site did not serve it, or served almost no text, and Treg read it; null unless status is ok"`
+	// SelfPresent is whether the page's text names you, null unless status
 	// is ok. A page built in the browser can read as absent.
 	SelfPresent *bool    `json:"self_present"`
 	Brands      []string `json:"brands" jsonschema:"other brands the page names"`
@@ -80,7 +82,7 @@ func (s *Service) Sources(ctx context.Context, since *time.Time, sc Scope) (Sour
 		return out, err
 	}
 	rows, err := s.db.Query(ctx, `SELECT c.url, min(c.domain), bool_or(c.is_self), count(*), count(DISTINCT c.answer_id),
-			p.status, p.fetched_at, p.self_present, coalesce(p.brands_present, '{}'), coalesce(p.error, '')`+scopedFrom+`
+			p.status, p.fetched_at, p.self_present, coalesce(p.brands_present, '{}'), coalesce(p.error, ''), p.read_by`+scopedFrom+`
 			JOIN citation c ON c.answer_id = a.id LEFT JOIN source_page p ON p.url = c.url`+scopedWhere+`
 		GROUP BY c.url, p.url ORDER BY count(*) DESC, count(DISTINCT c.answer_id) DESC, c.url`, args...)
 	if err != nil {
@@ -100,7 +102,7 @@ func (s *Service) Sources(ctx context.Context, since *time.Time, sc Scope) (Sour
 		var status *string
 		var fetched *time.Time
 		var check PageCheck
-		if err := r.Scan(&p.URL, &p.Domain, &p.IsSelf, &p.Citations, &p.Answers, &status, &fetched, &check.SelfPresent, &check.Brands, &check.Error); err != nil {
+		if err := r.Scan(&p.URL, &p.Domain, &p.IsSelf, &p.Citations, &p.Answers, &status, &fetched, &check.SelfPresent, &check.Brands, &check.Error, &check.ReadBy); err != nil {
 			return p, err
 		}
 		if status != nil {

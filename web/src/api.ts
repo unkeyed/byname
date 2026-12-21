@@ -550,6 +550,8 @@ export interface Costs {
     /** Reading answers for other brands and looking up logos. */
     brands_usd: number;
     mcp_review_usd: number;
+    /** Reading, through Treg, cited pages their own sites did not serve. */
+    sources_usd: number;
     spent_usd: number;
     missing_cost_calls: number;
     cap_usd: number | null;
@@ -932,7 +934,9 @@ export interface PageCheck {
   /** disallowed: robots.txt said no; refused: not http(s), or a private address. */
   status: "ok" | "failed" | "disallowed" | "refused";
   fetched_at: Timestamp;
-  /** Null unless status is ok. Read from the served HTML, so a page built in the browser can read as absent. */
+  /** direct: from its own site; treg: read through Treg, since the site did not serve it or served almost no text. Null unless status is ok. */
+  read_by: "direct" | "treg" | null;
+  /** Null unless status is ok. A page built in the browser can read as absent. */
   self_present: boolean | null;
   brands: string[];
   competitors: string[];

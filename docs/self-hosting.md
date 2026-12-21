@@ -109,11 +109,11 @@ The scheduler runs inside the container, so you need no cron service. Every minu
 - Polls the connected GitHub repository for merged pull requests once an hour, as the `site_changes` job.
 - Refreshes each AI app's model list once a day.
 - Deletes raw provider responses past the retention set under **Settings > General**, once a day.
-- Fetches pages that answers newly linked to, to see whether they name you.
+- Fetches pages that answers newly linked to, to see whether they name you. Pages a site does not serve are [read through Treg](engines/treg.md#reading-cited-pages) when a token is saved.
 
 **Check now** shows what the check will cost, then queues it in the background and never runs it inside the request, so a long check survives a request timeout. It does not move the schedule. **Settings > Schedule and limits** shows the latest check whatever started it, the schedule, **Check now** or **Start first check**, and `GET /v1/settings` has it as `last_check`. Its `next_check` gives the next scheduled check as a day and time in the instance's time zone, how many days away it is, and how often checks run after it.
 
-Nothing that costs money runs before onboarding is finished: no AI check and no social search, even with the Treg token saved. Model lists, the search engines, GitHub and the pages answers link to cost nothing, so those jobs run as soon as they are set up. Social searches also wait until someone turns them on under **Settings > Social**. See [Social](social.md).
+Nothing that costs money runs before onboarding is finished: no AI check, no social search and no cited page read through Treg, even with the token saved. Model lists, the search engines and GitHub cost nothing, so those jobs run as soon as they are set up. Social searches also wait until someone turns them on under **Settings > Social**. See [Social](social.md).
 
 ## Upgrade
 

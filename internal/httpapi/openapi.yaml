@@ -6831,7 +6831,7 @@ components:
           description: The monthly spend cap finishing onboarding sets when none is set. Three times month_estimate_usd, rounded up to a whole dollar, and at least 5.
         month:
           type: object
-          required: [start, checks_usd, social_usd, brands_usd, mcp_review_usd, spent_usd, missing_cost_calls, cap_usd]
+          required: [start, checks_usd, social_usd, brands_usd, mcp_review_usd, sources_usd, spent_usd, missing_cost_calls, cap_usd]
           description: The calendar month so far, in the instance's time zone.
           properties:
             start:
@@ -6847,9 +6847,12 @@ components:
             mcp_review_usd:
               type: number
               description: Reviewing MCP tool documentation.
+            sources_usd:
+              type: number
+              description: Reading, through Treg, cited pages their own sites did not serve.
             spent_usd:
               type: number
-              description: checks_usd plus social_usd plus brands_usd plus mcp_review_usd, what the monthly spend cap counts.
+              description: checks_usd plus social_usd plus brands_usd plus mcp_review_usd plus sources_usd, what the monthly spend cap counts.
             missing_cost_calls:
               type: integer
               description: Answered calls this month that reported no cost, so spent_usd is a floor.
@@ -7853,7 +7856,7 @@ components:
           type: string
         spend_usd:
           type: [number, "null"]
-          description: What the job spent. An AI check's answers and its reads for other brands, or the calls an other_brands, brand_logos or mcp_review job made. Null for a job that spends nothing.
+          description: What the job spent. An AI check's answers and its reads for other brands, the calls an other_brands, brand_logos or mcp_review job made, or the cited pages a source_fetch read through Treg. Null for a job that spends nothing.
     SearchTotals:
       type: object
       required: [clicks, impressions, ctr, position]
@@ -8417,7 +8420,7 @@ components:
     PageCheck:
       type: object
       description: What Byname found on a cited page the last time it read it.
-      required: [status, fetched_at, self_present, brands, competitors, error]
+      required: [status, fetched_at, read_by, self_present, brands, competitors, error]
       properties:
         status:
           type: string
@@ -8426,9 +8429,13 @@ components:
         fetched_at:
           type: string
           format: date-time
+        read_by:
+          type: [string, "null"]
+          enum: [direct, treg, null]
+          description: direct when the page came from its own site. treg when the site did not serve it, or served almost no text, and Treg read it. Null unless status is ok.
         self_present:
           type: [boolean, "null"]
-          description: Whether the page's HTML names you. Null unless status is ok.
+          description: Whether the page's text names you. Null unless status is ok.
         brands:
           type: array
           items:

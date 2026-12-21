@@ -28,15 +28,15 @@ var ctx = context.Background()
 type env struct {
 	db     *pgxpool.Pool
 	config *config.Service
+	treg   *tregtest.Server
 	now    time.Time
 }
 
 func setup(t *testing.T) *env {
 	t.Helper()
-	e := &env{db: testdb.New(t), now: time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)}
-	treg := tregtest.New(t)
-	e.config = config.New(e.db, config.Options{Secrets: secretbox.ForTest(), TregBaseURL: treg.URL})
-	checkstest.Seed(t, e.config, treg, nil)
+	e := &env{db: testdb.New(t), treg: tregtest.New(t), now: time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)}
+	e.config = config.New(e.db, config.Options{Secrets: secretbox.ForTest(), TregBaseURL: e.treg.URL})
+	checkstest.Seed(t, e.config, e.treg, nil)
 	return e
 }
 
@@ -78,18 +78,17 @@ type row struct {
 	err     string
 	fetched time.Time
 	hash    *string
+	http    *int
+	readBy  string
 }
 
 func (e *env) page(t *testing.T, url string) row {
 	t.Helper()
 	var r row
-	var errText *string
-	if err := e.db.QueryRow(ctx, `SELECT status, self_present, brands_present, error, fetched_at, content_hash FROM source_page WHERE url = $1`, url).
-		Scan(&r.status, &r.self, &r.brands, &errText, &r.fetched, &r.hash); err != nil {
+	if err := e.db.QueryRow(ctx, `SELECT status, self_present, brands_present, coalesce(error, ''), fetched_at, content_hash, http_status, coalesce(read_by, '')
+		FROM source_page WHERE url = $1`, url).
+		Scan(&r.status, &r.self, &r.brands, &r.err, &r.fetched, &r.hash, &r.http, &r.readBy); err != nil {
 		t.Fatalf("source_page %s: %v", url, err)
-	}
-	if errText != nil {
-		r.err = *errText
 	}
 	return r
 }
@@ -337,6 +336,24 @@ func TestRefetchIsIdempotent(t *testing.T) {
 	}
 	if rows := e.count(t, `SELECT count(*) FROM source_page`); rows != 1 || hits != 2 {
 		t.Errorf("source_page rows = %d, page hits = %d; want one row and two fetches", rows, hits)
+	}
+}
+
+// Go can spell a parsed URL another way than the answer cited it. Stored
+// under that other spelling, the page would stay due and be fetched, and
+// perhaps paid for, on every tick.
+func TestAPageIsFetchedOnceHoweverItsURLIsSpelled(t *testing.T) {
+	e := setup(t)
+	srv := serve(t, site{"/wiki/Größe": html(article("Contoso"))})
+	e.cite(t, srv.URL+"/wiki/Größe", srv.URL+"/wiki/Gr%C3%B6%C3%9Fe#")
+	svc := e.service(sources.Options{})
+	for round, want := range []int{2, 0} {
+		if n, err := svc.Run(ctx); err != nil || n != want {
+			t.Fatalf("round %d = %d, %v; want %d pages fetched", round+1, n, err, want)
+		}
+	}
+	if p := e.page(t, srv.URL+"/wiki/Größe"); p.status != "ok" || !slices.Equal(p.brands, []string{"Contoso"}) {
+		t.Errorf("page = %+v, want it read under the URL answers cite", p)
 	}
 }
 

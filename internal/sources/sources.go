@@ -3,6 +3,12 @@
 // sources tab. Each newly cited URL is fetched once, and every page again
 // once its last fetch is older than RefetchAfter.
 //
+// A page is fetched from its own site first, which is free. One the site
+// would not serve, or served with next to no text, is then read through Treg
+// for at most a cent, while a Treg token is stored and the month is under its
+// spend cap. A page robots.txt keeps Byname from, a private address and a
+// file that is not a web page never go to Treg.
+//
 // Fetching is polite: one request at a time per host, a few hosts at once,
 // a pause between two requests to one host, timeouts, a body size cap,
 // robots.txt honoured for the "byname" token, http(s) only, and no private
@@ -12,6 +18,7 @@
 package sources
 
 import (
+	"cmp"
 	"context"
 	"github.com/unkeyed/byname/internal/db"
 	"log/slog"
@@ -23,6 +30,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/unkeyed/byname/internal/config"
+	"github.com/unkeyed/byname/internal/engines"
 )
 
 // Status is how a page's last fetch ended.
@@ -55,6 +63,9 @@ type Options struct {
 	Hosts int
 	// HostDelay is the pause between two requests to one host. Default 1s.
 	HostDelay time.Duration
+	// TregTimeout bounds reading one page through Treg, asking again
+	// included. Default 45s.
+	TregTimeout time.Duration
 	// PerRound caps the pages one round fetches; the rest wait for the next
 	// round. Default 200.
 	PerRound int
@@ -89,6 +100,9 @@ func New(db db.Pool, cfg *config.Service, o Options) *Service {
 	}
 	if o.HostDelay == 0 {
 		o.HostDelay = time.Second
+	}
+	if o.TregTimeout == 0 {
+		o.TregTimeout = 45 * time.Second
 	}
 	if o.PerRound == 0 {
 		o.PerRound = 200
@@ -135,7 +149,7 @@ func (s *Service) Run(ctx context.Context) (int, error) {
 		s.o.Now()).Scan(&job); err != nil {
 		return 0, err
 	}
-	n, err := s.fetchAll(ctx, due)
+	n, err := s.fetchAll(ctx, job, due)
 	status, msg := "completed", ""
 	if err != nil {
 		status, msg = "failed", err.Error()
@@ -162,9 +176,18 @@ func (s *Service) due(ctx context.Context) ([]string, error) {
 	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
-// fetchAll fetches due, one host per worker so a host sees one request at
-// a time, and stores each page as it lands.
-func (s *Service) fetchAll(ctx context.Context, due []string) (int, error) {
+// cited is one URL to fetch: as answers cite it, which source_page is keyed
+// by, and parsed. Go can spell a parsed URL another way.
+type cited struct {
+	url string
+	at  *url.URL
+}
+
+func (c cited) page() page { return page{url: c.url, domain: hostOf(c.at), brands: []string{}} }
+
+// fetchAll fetches due for round job, one host per worker so a host sees one
+// request at a time, and stores each page as it lands.
+func (s *Service) fetchAll(ctx context.Context, job int64, due []string) (int, error) {
 	settings, err := s.config.Settings(ctx)
 	if err != nil {
 		return 0, err
@@ -175,10 +198,11 @@ func (s *Service) fetchAll(ctx context.Context, due []string) (int, error) {
 	}
 	f := *s.fetch
 	f.brands, f.mode = brands, settings.MatchMode
+	paid := s.paidReader(ctx, settings, job)
 
 	type host struct {
 		origin *url.URL
-		urls   []*url.URL
+		urls   []cited
 	}
 	byHost := map[string]*host{}
 	var refused []page
@@ -192,7 +216,7 @@ func (s *Service) fetchAll(ctx context.Context, due []string) (int, error) {
 		if byHost[key] == nil {
 			byHost[key] = &host{origin: &url.URL{Scheme: u.Scheme, Host: u.Host}}
 		}
-		byHost[key].urls = append(byHost[key].urls, u)
+		byHost[key].urls = append(byHost[key].urls, cited{raw, u})
 	}
 	hosts := make([]*host, 0, len(byHost))
 	for _, h := range byHost {
@@ -203,8 +227,8 @@ func (s *Service) fetchAll(ctx context.Context, due []string) (int, error) {
 	var mu sync.Mutex
 	var firstErr error
 	fetched := 0
-	store := func(p page) {
-		err := s.store(ctx, p)
+	store := func(p page, c *tregCall, err error) {
+		err = cmp.Or(s.store(ctx, p, c), err)
 		mu.Lock()
 		defer mu.Unlock()
 		if err != nil && firstErr == nil {
@@ -215,7 +239,7 @@ func (s *Service) fetchAll(ctx context.Context, due []string) (int, error) {
 		}
 	}
 	for _, p := range refused {
-		store(p)
+		store(p, nil, nil)
 	}
 
 	deadline := s.o.Now().Add(s.o.RoundTime)
@@ -225,7 +249,7 @@ func (s *Service) fetchAll(ctx context.Context, due []string) (int, error) {
 		wg.Go(func() {
 			for h := range queue {
 				rules, err := f.robots(ctx, h.origin)
-				for i, u := range h.urls {
+				for i, c := range h.urls {
 					if ctx.Err() != nil || s.o.Now().After(deadline) {
 						break
 					}
@@ -234,17 +258,25 @@ func (s *Service) fetchAll(ctx context.Context, due []string) (int, error) {
 					}
 					var p page
 					if err != nil {
-						p = failure(page{url: u.String(), domain: hostOf(u), brands: []string{}}, err)
+						p = failure(c.page(), err)
 						if p.status == StatusFailed {
 							p.err = "robots.txt could not be read: " + p.err
 						}
 					} else {
-						p = f.fetch(ctx, u, rules)
+						p = f.fetch(ctx, c, rules)
 					}
 					if ctx.Err() != nil {
 						break
 					}
-					store(p)
+					var call *tregCall
+					var perr error
+					if p.tryTreg {
+						p, call, perr = s.readThroughTreg(ctx, &f, paid, p)
+					}
+					if ctx.Err() != nil && call == nil {
+						break
+					}
+					store(p, call, perr)
 				}
 			}
 		})
@@ -263,13 +295,29 @@ func (s *Service) fetchAll(ctx context.Context, due []string) (int, error) {
 	return fetched, firstErr
 }
 
-func (s *Service) store(ctx context.Context, p page) error {
-	_, err := s.db.Exec(ctx, `INSERT INTO source_page (url, domain, status, fetched_at, http_status, content_hash, self_present, brands_present, error)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, nullif($9, ''))
-		ON CONFLICT (url) DO UPDATE SET domain = $2, status = $3, fetched_at = $4, http_status = $5, content_hash = $6,
-			self_present = $7, brands_present = $8, error = nullif($9, '')`,
-		p.url, p.domain, p.status, s.o.Now(), p.httpStatus, p.hash, p.self, p.brands, p.err)
-	return err
+// store writes one page and, when it was read through Treg, the call that
+// was paid for, together: a page stored without its call would have the next
+// refetch replay an old answer. A paid call is stored even once ctx has
+// ended.
+func (s *Service) store(ctx context.Context, p page, c *tregCall) error {
+	if c != nil {
+		ctx = context.WithoutCancel(ctx)
+	}
+	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		if c != nil {
+			if _, err := tx.Exec(ctx, `INSERT INTO source_call (url, job_run_id, tool, status, cost_usd, treg_call_id, error, called_at)
+				VALUES ($1, $2, $3, $4, $5, $6, nullif($7, ''), $8)`,
+				p.url, c.job, engines.PageExtract.ID, c.status, c.cost, c.id, c.err, s.o.Now()); err != nil {
+				return err
+			}
+		}
+		_, err := tx.Exec(ctx, `INSERT INTO source_page (url, domain, status, fetched_at, http_status, content_hash, self_present, brands_present, error, read_by)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, nullif($9, ''), nullif($10, ''))
+			ON CONFLICT (url) DO UPDATE SET domain = $2, status = $3, fetched_at = $4, http_status = $5, content_hash = $6,
+				self_present = $7, brands_present = $8, error = nullif($9, ''), read_by = nullif($10, '')`,
+			p.url, p.domain, p.status, s.o.Now(), p.httpStatus, p.hash, p.self, p.brands, p.err, p.readBy)
+		return err
+	})
 }
 
 func pause(ctx context.Context, d time.Duration) error {

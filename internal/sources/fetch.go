@@ -6,17 +6,16 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"html"
 	"io"
 	"mime"
 	"net"
 	"net/http"
 	"net/netip"
 	"net/url"
-	"regexp"
 	"strings"
 	"syscall"
 	"time"
+	"unicode/utf8"
 
 	"github.com/unkeyed/byname/internal/panel"
 )
@@ -111,8 +110,23 @@ type page struct {
 	hash       *string
 	self       *bool
 	brands     []string
-	err        string
+	// readBy is who served the page to Byname, readByDirect or readByTreg,
+	// and "" unless status is ok.
+	readBy string
+	err    string
+	// tryTreg is whether the site gave no page, or one with next to no text,
+	// that Treg may still be able to read.
+	tryTreg bool
 }
+
+const (
+	readByDirect = "direct"
+	readByTreg   = "treg"
+)
+
+// thinText is how many characters of text an HTML page needs to pass for
+// more than the shell of a page built in the browser.
+const thinText = 200
 
 type fetcher struct {
 	client  *http.Client
@@ -131,7 +145,7 @@ func (f *fetcher) get(ctx context.Context, u *url.URL, limit int64) (*http.Respo
 		return nil, nil, err
 	}
 	req.Header.Set("User-Agent", f.agent)
-	req.Header.Set("Accept", "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.1")
+	req.Header.Set("Accept", "text/html,application/xhtml+xml,text/markdown;q=0.9,text/plain;q=0.9,*/*;q=0.1")
 	resp, err := f.client.Do(req)
 	if err != nil {
 		return nil, nil, err
@@ -157,20 +171,24 @@ func (f *fetcher) robots(ctx context.Context, origin *url.URL) (robots, error) {
 	return parseRobots(string(body), robotsToken), nil
 }
 
-// fetch reads one page, allowed by rules, and matches the brands in its
-// text.
-func (f *fetcher) fetch(ctx context.Context, u *url.URL, rules robots) page {
-	p := page{url: u.String(), domain: hostOf(u), brands: []string{}}
+// fetch reads c from its own site, if rules allow it, and matches the brands
+// in its text.
+func (f *fetcher) fetch(ctx context.Context, c cited, rules robots) page {
+	u := c.at
+	p := c.page()
 	if !rules.allowed(u.RequestURI()) {
 		p.status, p.err = StatusDisallowed, "robots.txt disallows this page"
 		return p
 	}
 	resp, body, err := f.get(ctx, u, f.maxBody)
 	if err != nil {
-		return failure(p, err)
+		p = failure(p, err)
+		p.tryTreg = p.status == StatusFailed
+		return p
 	}
 	p.httpStatus = &resp.StatusCode
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		p.tryTreg = true
 		p.status, p.err = StatusFailed, fmt.Sprintf("HTTP %d", resp.StatusCode)
 		return p
 	}
@@ -178,27 +196,45 @@ func (f *fetcher) fetch(ctx context.Context, u *url.URL, rules robots) page {
 		p.status, p.err = StatusFailed, fmt.Sprintf("larger than %d KiB", f.maxBody>>10)
 		return p
 	}
+	mt := "text/plain"
 	if ct := resp.Header.Get("Content-Type"); ct != "" {
-		if mt, _, _ := mime.ParseMediaType(ct); mt != "text/html" && mt != "application/xhtml+xml" && mt != "text/plain" {
-			p.status, p.err = StatusFailed, fmt.Sprintf("not a web page (%s)", mt)
-			return p
-		}
+		mt, _, _ = mime.ParseMediaType(ct)
 	}
+	var text string
+	switch mt {
+	case "text/html", "application/xhtml+xml":
+		text = htmlText(string(body))
+		p.tryTreg = utf8.RuneCountInString(text) < thinText
+	case "text/markdown":
+		text = markdownText(string(body))
+	case "text/plain":
+		text = htmlText(string(body))
+	default:
+		p.status, p.err = StatusFailed, fmt.Sprintf("not a web page (%s)", mt)
+		return p
+	}
+	return f.read(p, readByDirect, body, text)
+}
+
+// read is p as a page whose text was read: body is what by served, and text
+// what a reader sees in it.
+func (f *fetcher) read(p page, by string, body []byte, text string) page {
 	sum := sha256.Sum256(body)
 	hash := hex.EncodeToString(sum[:])
 	self := false
+	p.brands = []string{}
 	kinds := map[panel.BrandID]panel.Brand{}
 	for _, b := range f.brands {
 		kinds[b.ID] = b
 	}
-	for _, m := range panel.Named(htmlText(body), f.brands, f.mode) {
+	for _, m := range panel.Named(text, f.brands, f.mode) {
 		if kinds[m.Brand].Kind == panel.KindSelf {
 			self = true
 		} else {
 			p.brands = append(p.brands, kinds[m.Brand].Name)
 		}
 	}
-	p.status, p.hash, p.self = StatusOK, &hash, &self
+	p.status, p.hash, p.self, p.readBy, p.err = StatusOK, &hash, &self, by, ""
 	return p
 }
 
@@ -208,32 +244,19 @@ func failure(p page, err error) page {
 		p.status, p.err = StatusRefused, refused.Error()
 		return p
 	}
-	p.status = StatusFailed
-	var uerr *url.Error
-	if errors.As(err, &uerr) {
-		err = uerr.Err
-	}
-	if errors.Is(err, context.DeadlineExceeded) {
-		p.err = "timed out"
-	} else {
-		p.err = err.Error()
-	}
+	p.status, p.err = StatusFailed, reason(err)
 	return p
 }
 
-var (
-	hiddenBlocks = regexp.MustCompile(`(?is)<!--.*?-->|<(script|style|noscript|template|svg)\b.*?</(script|style|noscript|template|svg)\s*>`)
-	tags         = regexp.MustCompile(`(?s)<[^>]*>`)
-	spaces       = regexp.MustCompile(`\s+`)
-)
-
-// htmlText is the text a reader sees in the HTML as served: tags, scripts
-// and styles dropped and entities decoded. A page built in the browser can
-// read as empty, which the UI says.
-func htmlText(body []byte) string {
-	s := hiddenBlocks.ReplaceAllString(string(body), " ")
-	s = tags.ReplaceAllString(s, " ")
-	return strings.TrimSpace(spaces.ReplaceAllString(html.UnescapeString(s), " "))
+// reason is why a request got no answer, without the URL Go puts in front.
+func reason(err error) string {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return "timed out"
+	}
+	if uerr, ok := errors.AsType[*url.Error](err); ok {
+		err = uerr.Err
+	}
+	return err.Error()
 }
 
 // hostOf is a URL's host, lowercased and without "www.", as citations

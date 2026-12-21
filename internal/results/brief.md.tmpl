@@ -42,7 +42,7 @@ People ask AI assistants this question, and the answers decide which products th
 
 {{- if .Pages}}## Pages the AI apps read for this question
 
-These are the pages the answers linked to, most linked first, with what each page's HTML says.
+These are the pages the answers linked to, most linked first, with what each page says.
 
 {{range .Pages}}- {{.URL}}, linked in {{.Answers}} {{if eq .Answers 1}}answer{{else}}answers{{end}}.
 {{- if .IsSelf}} This is {{$.Brand}}'s own page.{{end}}

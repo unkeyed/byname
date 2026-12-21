@@ -172,7 +172,7 @@ func (s *Service) Brief(ctx context.Context, questionID, runID int64, sc Scope) 
 		ids[i] = a.id
 	}
 	rows, err := s.db.Query(ctx, `SELECT a.id, a.text, c.url, c.domain, c.is_self,
-			p.status, p.fetched_at, p.self_present, coalesce(p.brands_present, '{}'), coalesce(p.error, '')
+			p.status, p.fetched_at, p.self_present, coalesce(p.brands_present, '{}'), coalesce(p.error, ''), p.read_by
 		FROM answer a LEFT JOIN citation c ON c.answer_id = a.id LEFT JOIN source_page p ON p.url = c.url
 		WHERE a.id = ANY($1) ORDER BY a.id, c.ord`, ids)
 	if err != nil {
@@ -190,7 +190,7 @@ func (s *Service) Brief(ctx context.Context, questionID, runID int64, sc Scope) 
 		var isSelf *bool
 		var fetched *time.Time
 		var check PageCheck
-		if err := rows.Scan(&id, &text, &url, &domain, &isSelf, &status, &fetched, &check.SelfPresent, &check.Brands, &check.Error); err != nil {
+		if err := rows.Scan(&id, &text, &url, &domain, &isSelf, &status, &fetched, &check.SelfPresent, &check.Brands, &check.Error, &check.ReadBy); err != nil {
 			return Brief{}, err
 		}
 		texts[id] = text
