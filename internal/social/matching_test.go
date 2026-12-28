@@ -485,3 +485,36 @@ func TestPausedHistoryAndRequiredTopics(t *testing.T) {
 		t.Fatalf("past decisions should survive rule changes: %+v", list)
 	}
 }
+
+func TestMentionsSince(t *testing.T) {
+	e := newEnv(t, false)
+	for _, tc := range []struct {
+		zone, since, cutoff string
+	}{
+		{"America/New_York", "2026-11-01", "2026-11-01T04:00:00Z"},
+		{"America/New_York", "2026-11-02", "2026-11-02T05:00:00Z"},
+		{"America/New_York", "2026-11-03T01:00:00+02:00", "2026-11-02T23:00:00Z"},
+		{"Invalid/Zone", "2026-11-04", "2026-11-04T00:00:00Z"},
+	} {
+		t.Run(tc.since, func(t *testing.T) {
+			if _, err := e.db.Exec(e.ctx, "UPDATE instance_settings SET time_zone = $1", tc.zone); err != nil {
+				t.Fatal(err)
+			}
+			cutoff, err := time.Parse(time.RFC3339, tc.cutoff)
+			if err != nil {
+				t.Fatal(err)
+			}
+			e.now = cutoff.Add(-time.Second)
+			e.post("alex", "Northwind Cloud before "+tc.since, 0)
+			e.now = cutoff
+			id := e.post("alex", "Northwind Cloud at "+tc.since, 0)
+			got, err := e.svc.Mentions(e.ctx, social.MentionQuery{Since: tc.since, Search: tc.since})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(got.Mentions) != 1 || got.Mentions[0].ID != id {
+				t.Fatalf("want only post at %s, got %+v", tc.cutoff, got.Mentions)
+			}
+		})
+	}
+}
