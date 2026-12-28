@@ -53,6 +53,12 @@ func (s *Service) OtherBrands(ctx context.Context, since *time.Time, sc Scope) (
 	if err := sc.check(); err != nil {
 		return OtherBrands{}, err
 	}
+	return s.others.history(ctx, s.db, rangeKey{since: sinceKey(since), scope: sc}, func(ctx context.Context) (OtherBrands, error) {
+		return s.readOtherBrands(ctx, since, sc)
+	})
+}
+
+func (s *Service) readOtherBrands(ctx context.Context, since *time.Time, sc Scope) (OtherBrands, error) {
 	out := OtherBrands{Brands: []OtherBrand{}}
 	runs, pairs, err := s.othersScope(ctx, since, sc)
 	if err != nil {
