@@ -127,20 +127,19 @@ func (s *Service) Brief(ctx context.Context, questionID, runID int64, sc Scope) 
 	if err := sc.check(); err != nil {
 		return Brief{}, err
 	}
+	const eligible = `a.question_id = $1 AND a.status <> 'failed' AND ` + pairFilter
 	err := s.db.QueryRow(ctx, `SELECT coalesce(max(a.run_id), 0) FROM answer a JOIN surface_model m ON m.id = a.surface_model_id
-		WHERE a.question_id = $1 AND a.status <> 'failed' AND ($2 = 0 OR a.run_id = $2)
-		AND ($3::text = '' OR m.surface_key = $3) AND ($4::text = '' OR m.model = $4)`, questionID, runID, sc.Surface, sc.Model).Scan(&runID)
+		WHERE `+eligible+`AND ($4::bigint = 0 OR a.run_id = $4)`, questionID, sc.Surface, sc.Model, runID).Scan(&runID)
 	if err != nil {
 		return Brief{}, err
 	}
 	if runID == 0 {
 		return Brief{}, fmt.Errorf("%w: no answers to question %d from the AI apps and models in scope; GET /v1/runs/{id}/questions lists the questions each check answered", core.ErrNotFound, questionID)
 	}
-	answers, err := s.scoredAnswers(ctx, `a.run_id = $1 AND a.question_id = $2`, runID, questionID)
+	answers, err := s.scoredAnswers(ctx, eligible+`AND a.run_id = $4`, questionID, sc.Surface, sc.Model, runID)
 	if err != nil {
 		return Brief{}, err
 	}
-	answers = slices.DeleteFunc(answers, func(a scoredAnswer) bool { return a.scored.Status == engines.StatusFailed || !sc.holds(a.series.Pair) })
 	refs, err := s.questionRefs(ctx, []panel.QuestionID{panel.QuestionID(questionID)})
 	if err != nil {
 		return Brief{}, err
@@ -168,7 +167,9 @@ func (s *Service) Brief(ctx context.Context, questionID, runID int64, sc Scope) 
 	for i, a := range answers {
 		ids[i] = a.id
 	}
-	rows, err := s.db.Query(ctx, `SELECT a.id, a.text, c.url, c.domain, c.is_self,
+	rows, err := s.db.Query(ctx, `SELECT a.id,
+			CASE WHEN row_number() OVER (PARTITION BY a.id ORDER BY c.ord) = 1 THEN a.text END,
+			c.url, c.domain, c.is_self,
 			p.status, p.fetched_at, p.self_present, coalesce(p.brands_present, '{}'), coalesce(p.error, ''), p.read_by
 		FROM answer a LEFT JOIN citation c ON c.answer_id = a.id LEFT JOIN source_page p ON p.url = c.url
 		WHERE a.id = ANY($1) ORDER BY a.id, c.ord`, ids)
@@ -182,15 +183,16 @@ func (s *Service) Brief(ctx context.Context, questionID, runID int64, sc Scope) 
 	rivals := rivalDomains(brands)
 	for rows.Next() {
 		var id int64
-		var text string
-		var url, domain, status *string
+		var text, url, domain, status *string
 		var isSelf *bool
 		var fetched *time.Time
 		var check PageCheck
 		if err := rows.Scan(&id, &text, &url, &domain, &isSelf, &status, &fetched, &check.SelfPresent, &check.Brands, &check.Error, &check.ReadBy); err != nil {
 			return Brief{}, err
 		}
-		texts[id] = text
+		if text != nil {
+			texts[id] = *text
+		}
 		if url == nil {
 			continue
 		}

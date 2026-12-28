@@ -185,7 +185,7 @@ func (s *Service) fillBefore(ctx context.Context, st instanceSettings, data sear
 // read takes one difference-in-differences read of c (see assess).
 func (s *Service) read(ctx context.Context, c Change, kind ReadKind, length int, controls []string, st instanceSettings, data searchData, today string) (Read, error) {
 	before, after, n := windows(c.MergedAt, *c.FirstCrawlAt, length, data.latestFinal)
-	pageDays, err := s.search.GooglePageDaily(ctx, c.URL, before[0], after[1])
+	byPage, err := s.search.GooglePagesDaily(ctx, append([]string{c.URL}, controls...), before[0], after[1])
 	if err != nil {
 		return Read{}, err
 	}
@@ -195,15 +195,11 @@ func (s *Service) read(ctx context.Context, c Change, kind ReadKind, length int,
 		if u == c.URL {
 			continue
 		}
-		days, err := s.search.GooglePageDaily(ctx, u, before[0], after[1])
-		if err != nil {
-			return Read{}, err
-		}
 		used = append(used, u)
-		controlDays = append(controlDays, days...)
+		controlDays = append(controlDays, byPage[u]...)
 	}
 	window := func(w [2]time.Time) Window {
-		return Window{From: w[0].Format(time.DateOnly), To: w[1].Format(time.DateOnly), Days: n, Page: sum(pageDays, w), Control: sum(controlDays, w)}
+		return Window{From: w[0].Format(time.DateOnly), To: w[1].Format(time.DateOnly), Days: n, Page: sum(byPage[c.URL], w), Control: sum(controlDays, w)}
 	}
 	r := Read{Kind: kind, ReadOn: today, Before: window(before), After: window(after), Controls: used, Thresholds: st.Thresholds}
 	r.Outcome, r.Reason, r.Deltas, r.Signals = assess(sample{before: r.Before, after: r.After, firstDay: data.firstDay, controls: len(used)}, st.Thresholds)
