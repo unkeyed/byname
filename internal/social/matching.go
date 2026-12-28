@@ -26,6 +26,7 @@ type MatchingInput struct {
 
 type Matching struct {
 	MatchingInput
+	timeZone  string   // Instance time zone for date-only mention filters.
 	names     []string // Single-word brand names for adjacent product phrases.
 	Suggested []string `json:"suggested" jsonschema:"topics from current questions and tracked brands, used in focused mode"`
 	Domains   []string `json:"domains"`
@@ -83,11 +84,11 @@ func (m *Matching) addNames(names []string) {
 func (s *Service) matching(ctx context.Context) (Matching, error) {
 	out := Matching{Domains: []string{}, Handles: []string{}, Phrases: []string{}}
 	var names, terms, peers []string
-	err := s.db.QueryRow(ctx, `SELECT s.social_match_mode, s.social_topics, s.social_terms,
+	err := s.db.QueryRow(ctx, `SELECT s.social_match_mode, s.social_topics, s.social_terms, s.time_zone,
 			array_prepend(coalesce(b.name, ''), b.aliases), coalesce(b.domains, '{}'),
 			ARRAY(SELECT name FROM tracked_brand WHERE kind <> 'self' ORDER BY lower(name), id)
 		FROM instance_settings s LEFT JOIN brand b ON b.kind = 'self'`).
-		Scan(&out.Mode, &out.Topics, &terms, &names, &out.Domains, &peers)
+		Scan(&out.Mode, &out.Topics, &terms, &out.timeZone, &names, &out.Domains, &peers)
 	if err != nil {
 		return out, err
 	}
@@ -283,9 +284,11 @@ func (m Matching) productPattern() *string {
 }
 
 func (m Matching) args() pgx.NamedArgs {
-	topics := m.Topics
+	var topics []string
+	if m.Mode != "all" {
+		topics = slices.Clone(m.Topics)
+	}
 	if m.Mode == "focused" {
-		topics = slices.Clone(topics)
 		for _, t := range m.Suggested {
 			topics = append(topics, t)
 			if strings.ToUpper(t) == t && strings.ToLower(t) != t && !strings.HasSuffix(t, "S") {
@@ -299,7 +302,7 @@ func (m Matching) args() pgx.NamedArgs {
 			}
 		}
 	}
-	return pgx.NamedArgs{
+	args := pgx.NamedArgs{
 		"all":      m.Mode == "all",
 		"products": m.productPattern(),
 		"domains":  pattern(m.Domains, `(?:^|[[:space:]("'<\[])(?:https?://|@)?(?:[a-z0-9-]+\.)*`, `(?=$|[/:?#[:space:],;!'"()>\]]|\.(?:[[:space:]]|$))`),
@@ -307,6 +310,8 @@ func (m Matching) args() pgx.NamedArgs {
 		"phrases":  pattern(m.Phrases, `(?:^|\W)`, `(?:$|\W)`),
 		"topics":   pattern(topics, `(?:^|\W)`, `(?:$|\W)`),
 	}
+	args["rules"] = fingerprint(args)
+	return args
 }
 
 // A provider's loose search may return a direct tag such as @acmehq

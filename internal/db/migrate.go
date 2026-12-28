@@ -22,7 +22,9 @@ const migrateLock = `SELECT pg_advisory_xact_lock(hashtext('byname.migrate'))`
 
 // Migrate applies every migrations/NNN_*.sql not yet recorded in
 // schema_migrations, in name order, then every migrations/entity file
-// to each entity that has not recorded it in entity_migration. Each
+// to each entity that has not recorded it in entity_migration. What is
+// recorded is read once for all of them, so an up-to-date database costs
+// a few round trips however many files and entities it has. Each missing
 // file runs in its own transaction holding the migrate lock, so replicas
 // booting together apply each file exactly once and the losers wait, then
 // find nothing to do. Files are never edited after release; a change is a
@@ -54,7 +56,14 @@ func MigrateThrough(ctx context.Context, pool *pgxpool.Pool, last string) error 
 		}
 		names = names[:i+1]
 	}
+	applied, err := appliedFiles(ctx, pool)
+	if err != nil {
+		return fmt.Errorf("read the applied migrations: %w", err)
+	}
 	for _, name := range names {
+		if slices.Contains(applied, name) {
+			continue
+		}
 		sql, err := migrations.ReadFile(name)
 		if err != nil {
 			return err
@@ -66,6 +75,20 @@ func MigrateThrough(ctx context.Context, pool *pgxpool.Pool, last string) error 
 		}
 	}
 	return nil
+}
+
+// appliedFiles are the global files schema_migrations records. A row
+// commits with its file and is never removed, so a file listed here needs
+// no lock. One that is not may be another replica's work in progress:
+// apply looks again under the lock.
+func appliedFiles(ctx context.Context, pool *pgxpool.Pool) ([]string, error) {
+	var exists bool
+	if err := pool.QueryRow(ctx, `SELECT to_regclass('schema_migrations') IS NOT NULL`).Scan(&exists); err != nil || !exists {
+		return nil, err
+	}
+	var names []string
+	err := pool.QueryRow(ctx, `SELECT ARRAY(SELECT name FROM schema_migrations)`).Scan(&names)
+	return names, err
 }
 
 func apply(ctx context.Context, tx pgx.Tx, name, sql string) error {
@@ -125,7 +148,14 @@ func migrateEntities(ctx context.Context, pool Pool) error {
 	if err != nil {
 		return err
 	}
+	migrated, err := MigratedEntities(ctx, pool)
+	if err != nil {
+		return err
+	}
 	for _, w := range all {
+		if migrated[w.ID] {
+			continue
+		}
 		if err := MigrateEntity(ctx, pool, w); err != nil {
 			return err
 		}
@@ -153,6 +183,30 @@ func MigrateEntity(ctx context.Context, pool Pool, w Entity) error {
 		}
 	}
 	return nil
+}
+
+// MigratedEntities is EntityMigrated for every entity at once: the ids of
+// those that have recorded every migrations/entity file this binary has.
+// Files only a newer binary has do not count.
+func MigratedEntities(ctx context.Context, pool Pool) (map[int64]bool, error) {
+	files, err := entityFiles()
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, len(files))
+	for i, f := range files {
+		names[i] = f.name
+	}
+	rows, err := pool.Query(ctx, `SELECT entity_id FROM entity_migration WHERE name = ANY ($1) GROUP BY entity_id HAVING count(*) = $2`, names, len(names))
+	if err != nil {
+		return nil, err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	migrated := make(map[int64]bool, len(ids))
+	for _, id := range ids {
+		migrated[id] = true
+	}
+	return migrated, err
 }
 
 // EntityMigrated reports whether the entity with id has recorded

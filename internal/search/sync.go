@@ -17,19 +17,43 @@ import (
 // it, so one recovery step covers every provider's cut-off syncs.
 var syncLock = db.EntityLock("byname.search.sync")
 
+const dueProvidersSQL = `SELECT provider FROM search_connection c
+	WHERE site IS NOT NULL
+	AND (last_sync_at IS NULL OR last_sync_at <= $1::timestamptz - interval '1 day' OR connected_at > last_sync_at)
+	AND NOT (last_sync_error IS NOT NULL AND EXISTS (SELECT 1 FROM job_run j
+		WHERE j.job = 'search_sync' AND j.provider = c.provider AND j.status = 'failed' AND j.started_at > $1::timestamptz - interval '1 hour'))`
+
+const runningSyncSQL = `job = 'search_sync' AND status = 'running'`
+
 // SyncIfDue syncs each connected site once a day, and at once after a site
 // is picked or the credential replaced, provider by provider in registry
 // order. A failed sync retries an hour later, unless someone picks a site
 // or reconnects first, and never holds up another provider. It returns at
-// once when another process is syncing.
+// once when another process is syncing. Every call then stores the brand
+// split a sync, or a change of terms or site, left missing.
 func (s *Service) SyncIfDue(ctx context.Context) error {
+	// Idle polls need no lock connection. A cut-off sync still needs recovery
+	// even when nothing is due, and so does a missing brand split. Recheck
+	// both under the lock since another replica may have done the work in
+	// the meantime.
+	var work, data bool
+	err := s.db.QueryRow(ctx, `SELECT EXISTS (`+dueProvidersSQL+`)
+		OR EXISTS (SELECT 1 FROM job_run WHERE `+runningSyncSQL+`), EXISTS (SELECT 1 FROM search_site_daily)`, s.now()).Scan(&work, &data)
+	if err != nil {
+		return err
+	}
+	if !work && data {
+		missing, _, err := s.missingBrandSplits(ctx)
+		if err != nil {
+			return err
+		}
+		work = len(missing) > 0
+	}
+	if !work {
+		return nil
+	}
 	return s.locked(ctx, func() error {
-		rows, err := s.db.Query(ctx, `SELECT provider FROM search_connection c
-			WHERE site IS NOT NULL
-			AND (last_sync_at IS NULL OR last_sync_at <= $1::timestamptz - interval '1 day' OR connected_at > last_sync_at)
-			AND NOT (last_sync_error IS NOT NULL AND EXISTS (SELECT 1 FROM job_run j
-				WHERE j.job = 'search_sync' AND j.provider = c.provider AND j.status = 'failed' AND j.started_at > $1::timestamptz - interval '1 hour'))`,
-			s.now())
+		rows, err := s.db.Query(ctx, dueProvidersSQL, s.now())
 		if err != nil {
 			return err
 		}
@@ -45,6 +69,9 @@ func (s *Service) SyncIfDue(ctx context.Context) error {
 			if err := s.sync(ctx, sp.Provider); err != nil {
 				errs = append(errs, fmt.Errorf("%s: %w", sp.Title, err))
 			}
+		}
+		if err := s.storeBrandSplits(ctx); err != nil {
+			errs = append(errs, fmt.Errorf("add up clicks by brand: %w", err))
 		}
 		return errors.Join(errs...)
 	})
@@ -82,7 +109,7 @@ func (s *Service) underLock(ctx context.Context, f func() error) error {
 	// was cut off by a crash or a redeploy.
 	if _, err := s.db.Exec(ctx, `UPDATE job_run SET status = 'failed', finished_at = $1,
 			error = 'the process stopped before this sync finished; the next sync carries on from the last stored day'
-		WHERE job = 'search_sync' AND status = 'running'`, s.now()); err != nil {
+		WHERE `+runningSyncSQL, s.now()); err != nil {
 		return err
 	}
 	return f()

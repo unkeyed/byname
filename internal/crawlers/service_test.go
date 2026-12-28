@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"net/url"
 	"os"
@@ -14,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -205,6 +207,28 @@ func TestIngestRefusesABodyOverTheLimit(t *testing.T) {
 	}
 }
 
+func TestIngestStoresNothingOfABatchCutOffOnTheWay(t *testing.T) {
+	e := newEnv(t)
+	tok := e.token()
+	body := fixture(t, "cloudflare.ndjson")
+	for _, cut := range []int{0, bytes.IndexByte(body, '\n') + 1, len(body)} {
+		r := io.MultiReader(bytes.NewReader(body[:cut]), iotest.ErrReader(io.ErrUnexpectedEOF))
+		if _, err := e.svc.Ingest(e.ctx, tok, r, ""); !errors.Is(err, core.ErrInvalid) {
+			t.Errorf("cut off after %d bytes: %v; want invalid", cut, err)
+		}
+	}
+	s, err := e.svc.Summary(e.ctx, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rows := e.rows(); len(rows) != 0 || s.Status.Lines != 0 || s.Status.LastReceivedAt != nil {
+		t.Fatalf("stored %d rows, status %+v; want nothing of a cut off batch", len(rows), s.Status)
+	}
+	if r := e.ingest(tok, body, ""); r != (crawlers.Received{Lines: 4, Crawlers: 3, New: 3}) {
+		t.Fatalf("resend = %+v; want 4 lines, 3 hits, all new", r)
+	}
+}
+
 func TestIngestStoresOnlyAILinesWithoutQueryStrings(t *testing.T) {
 	e := newEnv(t)
 	tok := e.token()
@@ -269,6 +293,43 @@ func TestSummary(t *testing.T) {
 	}
 	if _, err := e.svc.Summary(e.ctx, 91); !errors.Is(err, core.ErrInvalid) {
 		t.Errorf("91 days: %v; want invalid, past the retention", err)
+	}
+}
+
+func TestSummaryPreviousOnly(t *testing.T) {
+	e := newEnv(t)
+	if _, err := e.db.Exec(e.ctx, `INSERT INTO crawler_hit (at, crawler, path, user_agent)
+		VALUES ($1, 'chatgpt-user', '/old', 'ChatGPT-User')`, now.AddDate(0, 0, -2)); err != nil {
+		t.Fatal(err)
+	}
+	before := e.db.Stat().AcquireCount()
+	s, err := e.svc.Summary(e.ctx, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := e.db.Stat().AcquireCount() - before; got > 2 {
+		t.Errorf("summary acquired %d connections, want at most 2 for settings and totals", got)
+	}
+	if s.Purposes[0] != (crawlers.PurposeHits{Purpose: crawlers.User, Previous: 1}) ||
+		!slices.Equal(s.Daily, []crawlers.Day{{Date: "2026-12-05"}, {Date: "2026-12-06"}}) ||
+		s.Pages == nil || len(s.Pages) != 0 || s.Crawlers == nil || len(s.Crawlers) != 0 {
+		t.Errorf("summary = %+v", s)
+	}
+}
+
+func TestSummaryUnknownCrawlerStillCountsTowardPages(t *testing.T) {
+	e := newEnv(t)
+	if _, err := e.db.Exec(e.ctx, `INSERT INTO crawler_hit (at, crawler, path, user_agent)
+		VALUES ($1, 'retired', '/docs', 'Retired')`, now); err != nil {
+		t.Fatal(err)
+	}
+	s, err := e.svc.Summary(e.ctx, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Crawlers) != 0 || len(s.Pages) != 1 || s.Pages[0].Path != "/docs" ||
+		s.Pages[0].Hits != 1 || !slices.Equal(s.Pages[0].Crawlers, []string{"retired"}) {
+		t.Errorf("crawlers = %+v, pages = %+v", s.Crawlers, s.Pages)
 	}
 }
 

@@ -81,110 +81,112 @@ func (s *Service) Sources(ctx context.Context, since *time.Time, sc Scope) (Sour
 
 func (s *Service) readSources(ctx context.Context, since *time.Time, sc Scope) (Sources, error) {
 	out := Sources{Domains: []SourceDomain{}, Pages: []SourcePage{}}
-	args := []any{since, string(sc.Surface), sc.Model}
-	if err := s.db.QueryRow(ctx, `SELECT count(*) FILTER (WHERE a.status <> 'failed'),
-			count(*) FILTER (WHERE EXISTS (SELECT 1 FROM citation c WHERE c.answer_id = a.id))`+answersFrom+scopedWhere, args...).
-		Scan(&out.Answered, &out.Citing); err != nil {
-		return out, err
-	}
-	// Read the brands once, before opening the page rows. Asking the pool
-	// for another connection with rows outstanding can deadlock concurrent
-	// reports and leave the first connection checked out on cancellation.
 	brands, err := s.brands(ctx)
 	if err != nil {
 		return out, err
 	}
 	kinds, rivals := brandKinds(brands), rivalDomains(brands)
-	domains := map[string]*SourceDomain{}
-	citations := answersFrom + `JOIN citation c ON c.answer_id = a.id` + scopedWhere
-	if since == nil && sc == (Scope{}) {
-		citations, args = ` FROM citation c `, nil
-	}
-	// Group URL and domain identifiers bytewise. Sorting every citation
-	// with linguistic collation is expensive. Keep the original collation
-	// for the join to source_page and for ties in the displayed ranking.
-	rows, err := s.db.Query(ctx, `WITH pages AS (
-			SELECT c.url COLLATE "C" AS url, min(c.domain) AS domain, bool_or(c.is_self) AS is_self,
-				count(*) AS citations, count(DISTINCT c.answer_id) AS answers`+citations+`GROUP BY 1
-		)
-		SELECT c.url, c.domain, c.is_self, c.citations, c.answers,
-			p.status, p.fetched_at, p.self_present, coalesce(p.brands_present, '{}'), coalesce(p.error, ''), p.read_by
-		FROM pages c LEFT JOIN source_page p ON p.url = c.url COLLATE "default"
-		ORDER BY c.citations DESC, c.answers DESC, c.url COLLATE "default"`, args...)
+	c, err := s.cited(ctx, since, sc)
 	if err != nil {
 		return out, err
 	}
-	// Reuse the scan targets. Every page contributes to the totals, but
-	// only the top pages and per-domain counters need to stay in memory.
-	var p SourcePage
-	var status *string
-	var fetched *time.Time
-	var check PageCheck
-	_, err = pgx.ForEachRow(rows, []any{&p.URL, &p.Domain, &p.IsSelf, &p.Citations, &p.Answers,
-		&status, &fetched, &check.SelfPresent, &check.Brands, &check.Error, &check.ReadBy}, func() error {
-		p.Check = nil
+	out.Answered, out.Citing, out.Citations = c.answered, c.citing, c.citations
+	out.DomainCount, out.PageCount = c.domains.cited(), c.pages.cited()
+	if out.PageCount == 0 {
+		return out, nil
+	}
+
+	// Postgres breaks ties between pages by URL, in the database's order.
+	pageIDs := c.pages.top(topPages)
+	citations, answers := make([]int32, len(pageIDs)), make([]int32, len(pageIDs))
+	for i, id := range pageIDs {
+		citations[i], answers[i] = c.pages[id].citations, c.pages[id].answers
+	}
+	rows, err := s.db.Query(ctx, named+`, best AS (
+			SELECT n.id, n.name AS url, t.citations, t.answers
+			FROM named n JOIN unnest($1::int[], $3::int[], $4::int[]) AS t (id, citations, answers) ON t.id = n.id
+			ORDER BY t.citations DESC, t.answers DESC, n.name LIMIT $5
+		)
+		SELECT b.id, b.url, p.status, p.fetched_at, p.self_present, coalesce(p.brands_present, '{}'), coalesce(p.error, ''), p.read_by
+		FROM best b LEFT JOIN source_page p ON p.url = b.url
+		ORDER BY b.citations DESC, b.answers DESC, b.url`, pageIDs, c.unnumbered(pageIDs), citations, answers, topPages)
+	if err != nil {
+		return out, err
+	}
+	domainIDs := c.domains.top(topDomains)
+	need := slices.Clone(domainIDs)
+	var id int32
+	for rows.Next() {
+		var p SourcePage
+		var status *string
+		var fetched *time.Time
+		var check PageCheck
+		if err := rows.Scan(&id, &p.URL, &status, &fetched, &check.SelfPresent, &check.Brands, &check.Error, &check.ReadBy); err != nil {
+			return out, err
+		}
 		if status != nil {
-			check.Status, check.FetchedAt = *status, *fetched
-			check.Competitors = competitorsIn(check.Brands, kinds)
+			check.Status, check.FetchedAt, check.Competitors = *status, *fetched, competitorsIn(check.Brands, kinds)
 			p.Check = &check
 		}
+		t := c.pages[id]
+		p.IsSelf, p.Citations, p.Answers = t.own, int(t.citations), int(t.answers)
+		out.Pages = append(out.Pages, p)
+		need = append(need, t.domain)
+	}
+	if err := rows.Err(); err != nil {
+		return out, err
+	}
+
+	names := map[int32]string{}
+	rows, err = s.db.Query(ctx, named+`SELECT id, name FROM named`, need, c.unnumbered(need))
+	if err != nil {
+		return out, err
+	}
+	var name string
+	if _, err := pgx.ForEachRow(rows, []any{&id, &name}, func() error { names[id] = name; return nil }); err != nil {
+		return out, err
+	}
+	for i, domain := range need[len(domainIDs):] {
+		p := &out.Pages[i]
+		p.Domain = names[domain]
 		p.Outreach = outreach(p.Domain, p.IsSelf, p.Check, rivals)
-		if len(out.Pages) < topPages {
-			if p.Check != nil {
-				p.Check = new(check)
-				check = PageCheck{}
+	}
+	slices.SortFunc(domainIDs, func(a, b int32) int {
+		x, y := c.domains[a], c.domains[b]
+		return cmp.Or(cmp.Compare(y.citations, x.citations), cmp.Compare(y.answers, x.answers), cmp.Compare(names[a], names[b]))
+	})
+	out.Domains = make([]SourceDomain, min(len(domainIDs), topDomains))
+	listed := map[int32]*SourceDomain{}
+	for i := range out.Domains {
+		id := domainIDs[i]
+		t := c.domains[id]
+		out.Domains[i] = SourceDomain{Domain: names[id], IsSelf: t.own, Citations: int(t.citations), Answers: int(t.answers)}
+		listed[id] = &out.Domains[i]
+	}
+
+	// A listed domain counts the outreach on all its pages, listed or not.
+	var others []int32
+	for id, t := range c.pages {
+		if d := listed[t.domain]; t.citations > 0 && d != nil {
+			d.Pages++
+			if !t.own && !onDomains(d.Domain, rivals) {
+				others = append(others, int32(id))
 			}
-			out.Pages = append(out.Pages, p)
 		}
-		out.PageCount++
-		out.Citations += p.Citations
-		d := domains[p.Domain]
-		if d == nil {
-			d = &SourceDomain{Domain: p.Domain}
-			domains[p.Domain] = d
-		}
-		d.IsSelf = d.IsSelf || p.IsSelf
-		d.Citations += p.Citations
-		d.Pages++
-		if p.Outreach {
-			d.Outreach++
+	}
+	rows, err = s.db.Query(ctx, named+`SELECT id, (SELECT p.brands_present FROM source_page p WHERE p.url = n.name AND NOT p.self_present) FROM named n`,
+		others, c.unnumbered(others))
+	if err != nil {
+		return out, err
+	}
+	var present []string
+	_, err = pgx.ForEachRow(rows, []any{&id, &present}, func() error {
+		if len(competitorsIn(present, kinds)) > 0 {
+			listed[c.pages[id].domain].Outreach++
 		}
 		return nil
 	})
-	if err != nil {
-		return out, err
-	}
-	// An answer may cite several pages on one domain. Deduplicate the
-	// pairs first so Postgres can use a hash aggregate instead of sorting
-	// every citation for count(DISTINCT ...).
-	answers, err := s.db.Query(ctx, `SELECT domain, count(*) FROM (
-			SELECT c.domain COLLATE "C" AS domain, c.answer_id`+citations+`GROUP BY 1, 2
-		) pairs GROUP BY domain`, args...)
-	if err != nil {
-		return out, err
-	}
-	var domain string
-	var n int
-	_, err = pgx.ForEachRow(answers, []any{&domain, &n}, func() error {
-		if d := domains[domain]; d != nil {
-			d.Answers = n
-		}
-		return nil
-	})
-	if err != nil {
-		return out, err
-	}
-	for _, d := range domains {
-		out.Domains = append(out.Domains, *d)
-	}
-	slices.SortStableFunc(out.Domains, func(a, b SourceDomain) int {
-		return cmp.Or(cmp.Compare(b.Citations, a.Citations), cmp.Compare(b.Answers, a.Answers), cmp.Compare(a.Domain, b.Domain))
-	})
-	out.DomainCount = len(out.Domains)
-	if out.DomainCount > topDomains {
-		out.Domains = slices.Clone(out.Domains[:topDomains])
-	}
-	return out, nil
+	return out, err
 }
 
 // brandKinds maps each brand's lowercased name to its kind, to read

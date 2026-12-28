@@ -33,6 +33,7 @@ type Search interface {
 	Status(ctx context.Context, p search.Provider) (search.Status, error)
 	InspectURL(ctx context.Context, pageURL string) (search.Inspection, error)
 	GooglePageDaily(ctx context.Context, page string, from, to time.Time) ([]search.Day, error)
+	GooglePagesDaily(ctx context.Context, pages []string, from, to time.Time) (map[string][]search.Day, error)
 }
 
 // Alerts stores and sends events (internal/notify). Emit is idempotent on

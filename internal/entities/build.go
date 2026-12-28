@@ -4,14 +4,17 @@
 package entities
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/unkeyed/byname/internal/app"
@@ -103,11 +106,53 @@ func Build(w db.Entity, pool db.Pool, o Options) (app.Services, func(context.Con
 				OtherBrands: []scheduler.Ticker{brands, logoLookups}, MCPReview: svc.MCPGrade, Crawlers: svc.Crawlers}).Run(ctx)
 		})
 		jobs.Go(func() { alerts.Run(ctx) })
+		jobs.Go(func() { res.KeepSources(ctx, log) })
 		jobs.Wait()
 	}
 	return svc, run
 }
 
+// checkSize is how many entities one check transaction reads, so its locks
+// on their tables stay few and a failed read sends few to prepare.
+const checkSize = 25
+
+// prepared are the ids of the entities in live that prepare would change
+// nothing for, read for all of them together. It never decides for prepare:
+// an entity with work to do, or whose read failed for any reason, is left
+// out, and prepare then does the work or reports the error.
+func prepared(ctx context.Context, pool db.Pool, live map[int64]*entry) map[int64]bool {
+	done := make(map[int64]bool, len(live))
+	all := make([]db.Entity, 0, len(live))
+	for _, l := range live {
+		all = append(all, l.Entity)
+	}
+	slices.SortFunc(all, func(a, b db.Entity) int { return cmp.Compare(a.ID, b.ID) })
+	for part := range slices.Chunk(all, checkSize) {
+		stale := map[int64]bool{}
+		err := db.ReadEach(ctx, pool, part, func(b *pgx.Batch, w db.Entity) {
+			mark := func() { stale[w.ID] = true }
+			svc := live[w.ID].Services
+			config.QueueBrandQuestionsCheck(b, mark)
+			svc.Search.QueueSealCheck(b, mark)
+			svc.Changes.QueueSealCheck(b, mark)
+			svc.MCPGrade.QueueSealCheck(b, mark)
+			svc.Notify.QueueSealCheck(b, mark)
+		})
+		if db.Unavailable(err) {
+			break // The next read would only wait as long again.
+		}
+		if err != nil {
+			continue
+		}
+		for _, w := range part {
+			done[w.ID] = !stale[w.ID]
+		}
+	}
+	return done
+}
+
+// prepare brings what w stored under an earlier release or ENCRYPTION_KEY
+// up to date. A step added here needs its check in prepared.
 func prepare(ctx context.Context, w db.Entity, svc app.Services, log *slog.Logger) error {
 	if err := svc.Config.MarkBrandQuestions(ctx); err != nil {
 		return fmt.Errorf("entity %s: mark the questions that name its brand: %w", w.Slug, err)

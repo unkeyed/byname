@@ -15,6 +15,7 @@ import (
 
 	"github.com/unkeyed/byname/internal/config"
 	"github.com/unkeyed/byname/internal/core"
+	"github.com/unkeyed/byname/internal/db"
 	"github.com/unkeyed/byname/internal/search"
 	"github.com/unkeyed/byname/internal/search/searchtest"
 	"github.com/unkeyed/byname/internal/secretbox"
@@ -286,6 +287,32 @@ func TestServiceAccount(t *testing.T) {
 	}
 }
 
+func TestSummarySiteSelection(t *testing.T) {
+	e := newEnv(t)
+	_, err := e.db.Exec(e.ctx, `INSERT INTO search_site_daily
+		(provider, site, day, clicks, impressions, position, is_final) VALUES
+		('google', 'older', '2026-11-16', 1, 10, 1, true),
+		('google', $1, '2026-11-18', 2, 20, 1, false),
+		('bing', $1, '2026-11-19', 3, 30, 1, true)`, prefixProperty)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	e.connectServiceAccount(domainProperty)
+	sum, err := e.svc.Summary(e.ctx, search.Google)
+	if err != nil || sum.Site != domainProperty || sum.Current != nil {
+		t.Fatalf("before first sync: %+v, %v", sum, err)
+	}
+
+	if err := e.svc.Disconnect(e.ctx, search.Google); err != nil {
+		t.Fatal(err)
+	}
+	sum, err = e.svc.Summary(e.ctx, search.Google)
+	if err != nil || sum.Site != prefixProperty || sum.Current == nil || sum.Current.To != "2026-11-18" || sum.Current.Clicks != 2 {
+		t.Fatalf("after disconnect: site %q, current %+v, %v", sum.Site, sum.Current, err)
+	}
+}
+
 func TestFinalAndPartialDays(t *testing.T) {
 	e := newEnv(t)
 	for n := 6; n >= 1; n-- {
@@ -541,6 +568,14 @@ func TestGoals(t *testing.T) {
 	if _, err := e.svc.UpdateGoal(e.ctx, imp.ID, search.GoalInput{Provider: search.Google, Metric: search.MetricClicks, WindowDays: 28, Target: 5, DueOn: "2028-03-15"}); !errors.Is(err, core.ErrConflict) {
 		t.Fatalf("updating a goal onto another's key: %v", err)
 	}
+	edit := search.GoalInput{Provider: search.Google, Metric: search.MetricClicks, WindowDays: 28, Target: 400, DueOn: "2028-04-01"}
+	updated, err := e.svc.UpdateGoal(e.ctx, imp.ID, edit)
+	if err != nil || updated.ID != imp.ID || updated.GoalInput != edit || updated.Progress == nil || updated.Progress.Value != 280 || updated.Progress.Fraction != 0.7 {
+		t.Fatalf("updated goal = %+v, progress = %+v, %v", updated, updated.Progress, err)
+	}
+	if _, err := e.svc.UpdateGoal(e.ctx, -1, edit); !errors.Is(err, core.ErrNotFound) {
+		t.Fatalf("updating a missing goal: %v", err)
+	}
 	if err := e.svc.DeleteGoal(e.ctx, imp.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -555,8 +590,12 @@ func TestGoals(t *testing.T) {
 func TestSyncSchedule(t *testing.T) {
 	e := newEnv(t)
 	e.fake.SetRows(domainProperty, site(e.day(3), 1, 10))
+	before := e.db.Stat().AcquireCount()
 	if err := e.svc.SyncIfDue(e.ctx); err != nil {
 		t.Fatal(err)
+	}
+	if got := e.db.Stat().AcquireCount() - before; got != 1 {
+		t.Fatalf("idle poll acquired %d connections, want just the due check", got)
 	}
 	if n := e.count(`SELECT count(*) FROM job_run`); n != 0 {
 		t.Fatal("a sync ran with nothing connected")
@@ -566,6 +605,18 @@ func TestSyncSchedule(t *testing.T) {
 	}
 	if !e.status().Syncing {
 		t.Fatal("a running sync does not show as syncing")
+	}
+	unlock, err := db.Lock(e.ctx, e.db, db.EntityLock("byname.search.sync"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = e.svc.SyncIfDue(e.ctx)
+	unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !e.status().Syncing {
+		t.Fatal("recovered a sync while another replica held the lock")
 	}
 	if err := e.svc.SyncIfDue(e.ctx); err != nil {
 		t.Fatal(err)
@@ -722,6 +773,30 @@ func TestDefaultBrandedTermsSkipOneLetterAliases(t *testing.T) {
 	}
 }
 
+// A term matches as plain text: its own %, _ and \ are not wildcards.
+func TestBrandedTermsAreNotPatterns(t *testing.T) {
+	e := newEnv(t)
+	for i, q := range []string{"100% cotton", "100 cotton", "a_b tool", "axb tool", `c\d path`, "cd path", "ÉCLAIR shop"} {
+		e.fake.SetRows(domainProperty, searchtest.Row{Date: e.day(5 + i), Query: q, Page: prefixProperty, Clicks: 1, Impressions: 1, Position: 1})
+	}
+	e.connectServiceAccount(domainProperty)
+	e.sync()
+	must(e.cfg.SetBrandedTerms(e.ctx, []string{"100%", "a_b", `c\d`, "éclair"}))
+	var branded []string
+	for _, q := range must(e.svc.TopQueries(e.ctx, search.Google, search.Top{})).Queries {
+		if q.Branded {
+			branded = append(branded, q.Query)
+		}
+	}
+	slices.Sort(branded)
+	if want := []string{"100% cotton", "a_b tool", `c\d path`, "ÉCLAIR shop"}; !slices.Equal(branded, want) {
+		t.Fatalf("branded queries = %s, want %s", strings.Join(branded, ", "), strings.Join(want, ", "))
+	}
+	if n := len(must(e.svc.TopQueries(e.ctx, search.Google, search.Top{NonBrand: true})).Queries); n != 3 {
+		t.Fatalf("non-brand queries = %d, want 3", n)
+	}
+}
+
 func TestInspectURL(t *testing.T) {
 	e := newEnv(t)
 	if _, err := e.svc.InspectURL(e.ctx, prefixProperty+"pricing"); !errors.Is(err, core.ErrInvalid) {
@@ -750,4 +825,69 @@ func must[T any](v T, err error) T {
 		panic(err)
 	}
 	return v
+}
+
+type countingTerms struct {
+	calls int
+	terms []string
+}
+
+func (c *countingTerms) BrandedTerms(context.Context) ([]string, error) {
+	c.calls++
+	return c.terms, nil
+}
+
+func TestPeriodTermsPerRead(t *testing.T) {
+	e := newEnv(t)
+	terms := &countingTerms{}
+	svc := search.New(e.db, search.Options{Terms: terms})
+	for _, days := range []int{28, 90} {
+		in := search.GoalInput{Provider: search.Google, Metric: search.MetricNonBrandClicks, WindowDays: days, Target: 10, DueOn: "2028-03-15"}
+		if _, err := e.svc.UpsertGoal(e.ctx, in); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := svc.Summary(e.ctx, search.Google); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Goals(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if terms.calls != 0 {
+		t.Fatalf("loaded terms %d times without data", terms.calls)
+	}
+
+	for _, n := range []int{3, 31} {
+		e.fake.SetRows(domainProperty, searchtest.Row{Date: e.day(n), Query: "fernhollow pricing", Page: prefixProperty, Clicks: 5, Impressions: 10, Position: 1})
+	}
+	e.connectServiceAccount(domainProperty)
+	e.sync()
+
+	check := func(want int64) {
+		t.Helper()
+		terms.calls = 0
+		sum, err := svc.Summary(e.ctx, search.Google)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if terms.calls != 1 || sum.Current == nil || sum.Previous == nil || sum.Current.NonBrandClicks != want || sum.Previous.NonBrandClicks != want {
+			t.Fatalf("summary loaded terms %d times, current %+v previous %+v, want %d non-brand clicks each", terms.calls, sum.Current, sum.Previous, want)
+		}
+		terms.calls = 0
+		goals, err := svc.Goals(e.ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if terms.calls != 1 || len(goals) != 2 {
+			t.Fatalf("got %d goals and %d terms reads, want 2 and 1", len(goals), terms.calls)
+		}
+		for i, value := range []int64{want, 2 * want} {
+			if p := goals[i].Progress; p == nil || p.Value != value {
+				t.Fatalf("%d-day progress = %+v, want %d non-brand clicks", goals[i].WindowDays, p, value)
+			}
+		}
+	}
+	check(5)
+	terms.terms = []string{"fernhollow"}
+	check(0)
 }

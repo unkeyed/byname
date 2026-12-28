@@ -10,9 +10,11 @@ import (
 	"net/netip"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -83,69 +85,327 @@ var wrapped = []string{"message", "log"}
 // log line or record it saw, AI or not. The body is a JSON array of
 // objects, objects one after another (NDJSON), or plain text lines in
 // Combined or Common Log Format. A record with no time is dated now.
-func Parse(body []byte, now time.Time) (hits []Hit, lines int) {
-	keep := func(h Hit, ok bool) {
+//
+// It holds the hits and about one record at a time, not the body, and
+// fully decodes only records that may name a crawler. It always reads to
+// the end, and an error is r's own.
+func Parse(r io.Reader, now time.Time) (hits []Hit, lines int, err error) {
+	br := bufio.NewReaderSize(r, bufferSize)
+	for {
+		c, _, err := br.ReadRune()
+		if errors.Is(err, io.EOF) {
+			return nil, 0, nil
+		}
+		if err != nil {
+			return nil, 0, err
+		}
+		if !unicode.IsSpace(c) {
+			break
+		}
+	}
+	if err := br.UnreadRune(); err != nil {
+		return nil, 0, err
+	}
+	start, err := br.Peek(1)
+	if err != nil {
+		return nil, 0, err
+	}
+	switch start[0] {
+	case '[':
+		return parseJSON(br, true, now)
+	case '{':
+		return parseNDJSON(br, now)
+	}
+	l := lineParser{now: now}
+	if _, err := io.Copy(&l, br); err != nil {
+		return nil, 0, err
+	}
+	l.end()
+	return l.hits, l.lines, nil
+}
+
+// bufferSize is what is read at a time, and the longest line parseNDJSON
+// takes.
+const bufferSize = 64 << 10
+
+// parseNDJSON reads a body while each line is exactly one object, which
+// counts the same read as lines or as JSON. From the first line that is
+// not, parseJSON has to find out which of the two the body is.
+func parseNDJSON(br *bufio.Reader, now time.Time) (hits []Hit, lines int, err error) {
+	var f filter
+	var d recordDecoder
+	for {
+		line, err := br.ReadSlice('\n')
+		if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, bufio.ErrBufferFull) {
+			return nil, 0, err
+		}
+		last := errors.Is(err, io.EOF)
+		record := bytes.Trim(line, " \t\r\n")
+		switch {
+		case errors.Is(err, bufio.ErrBufferFull):
+		case len(record) == 0:
+			if last {
+				return hits, lines, nil
+			}
+			continue
+		case record[0] != '{':
+		case f.mayName(record):
+			if v, rest, err := d.decode(record); err == nil && rest == 0 {
+				lines++
+				if h, ok := fromRecord(v, now); ok {
+					hits = append(hits, h)
+				}
+				continue
+			}
+		case json.Valid(record):
+			lines++
+			continue
+		}
+		more, n, err := parseJSON(io.MultiReader(bytes.NewReader(bytes.Clone(line)), br), false, now)
+		return append(hits, more...), lines + n, err
+	}
+}
+
+// parseJSON reads a JSON array, or JSON values one after another. JSON
+// that turns out to be broken, even at its very end, counts as lines
+// instead, so it reads the body both ways until it knows.
+func parseJSON(r io.Reader, array bool, now time.Time) (hits []Hit, lines int, err error) {
+	l := lineParser{now: now, hold: true}
+	hits, lines, ok := records(io.TeeReader(r, &l), array, now)
+	if ok {
+		if _, err := io.Copy(io.Discard, r); err != nil {
+			return nil, 0, err
+		}
+		return hits, lines, nil
+	}
+	l.release()
+	if _, err := io.Copy(&l, r); err != nil {
+		return nil, 0, err
+	}
+	l.end()
+	return l.hits, l.lines, nil
+}
+
+// records reads the elements of an array, ignoring what follows it, or
+// JSON values up to the end. It is not ok when the JSON is broken.
+func records(r io.Reader, array bool, now time.Time) (hits []Hit, lines int, ok bool) {
+	d := json.NewDecoder(r)
+	d.UseNumber()
+	if array {
+		if _, err := d.Token(); err != nil {
+			return nil, 0, false
+		}
+	}
+	var f filter
+	var one recordDecoder
+	var raw json.RawMessage
+	hit := false
+	for !array || d.More() {
+		// In a log already filtered to AI crawlers a hit follows a hit, and
+		// looking before decoding costs more than it saves.
+		var v any
+		var err error
+		if hit {
+			err = d.Decode(&v)
+		} else {
+			raw = raw[:0]
+			err = d.Decode(&raw)
+		}
+		if err != nil {
+			// Space that JSON does not know, such as U+00A0, may end a body.
+			ok := !array && (errors.Is(err, io.EOF) || onlySpace(io.MultiReader(d.Buffered(), r)))
+			return hits, lines, ok
+		}
 		lines++
-		if ok {
+		if !hit {
+			if !f.mayName(raw) {
+				continue
+			}
+			if v, _, err = one.decode(raw); err != nil {
+				return nil, 0, false
+			}
+		}
+		var h Hit
+		if h, hit = fromRecord(v, now); hit {
 			hits = append(hits, h)
 		}
 	}
-	trimmed := bytes.TrimSpace(body)
-	switch {
-	case bytes.HasPrefix(trimmed, []byte("[")):
-		var records []any
-		if err := decoder(trimmed).Decode(&records); err == nil {
-			for _, r := range records {
-				keep(fromRecord(r, now))
-			}
-			return hits, lines
-		}
-	case bytes.HasPrefix(trimmed, []byte("{")):
-		if records, ok := objects(trimmed); ok {
-			for _, r := range records {
-				keep(fromRecord(r, now))
-			}
-			return hits, lines
-		}
-	}
-	sc := bufio.NewScanner(bytes.NewReader(trimmed))
-	sc.Buffer(make([]byte, 64*1024), len(trimmed)+1)
-	for sc.Scan() {
-		line := bytes.TrimSpace(sc.Bytes())
-		if len(line) == 0 {
-			continue
-		}
-		var r any
-		if line[0] == '{' && decoder(line).Decode(&r) == nil {
-			keep(fromRecord(r, now))
-			continue
-		}
-		keep(fromLine(string(line), now))
-	}
-	return hits, lines
+	_, err := d.Token()
+	return hits, lines, err == nil
 }
 
-func decoder(b []byte) *json.Decoder {
-	d := json.NewDecoder(bytes.NewReader(b))
-	d.UseNumber()
-	return d
-}
-
-func objects(b []byte) ([]any, bool) {
-	d := decoder(b)
-	var out []any
+func onlySpace(r io.Reader) bool {
+	br := bufio.NewReader(r)
 	for {
-		var r any
-		err := d.Decode(&r)
-		if errors.Is(err, io.EOF) {
-			return out, true
-		}
+		c, _, err := br.ReadRune()
 		if err != nil {
-			return nil, false
+			return errors.Is(err, io.EOF)
 		}
-		out = append(out, r)
+		if !unicode.IsSpace(c) {
+			return false
+		}
 	}
 }
+
+// recordDecoder decodes one record after another through one buffer.
+type recordDecoder struct {
+	src bytes.Reader
+	d   *json.Decoder
+}
+
+// decode reads the first JSON value of b, and says how many bytes follow.
+func (r *recordDecoder) decode(b []byte) (v any, rest int, err error) {
+	r.src.Reset(b)
+	if r.d == nil {
+		r.d = json.NewDecoder(&r.src)
+		r.d.UseNumber()
+	}
+	start := r.d.InputOffset()
+	err = r.d.Decode(&v)
+	rest = len(b) - int(r.d.InputOffset()-start)
+	if err != nil || rest > 0 {
+		r.d = nil // it still holds what it did not read
+	}
+	return v, rest, err
+}
+
+// lineParser reads the log lines written to it. While hold is set it only
+// keeps the lines that may name a crawler, for release to parse.
+type lineParser struct {
+	now   time.Time
+	hits  []Hit
+	lines int
+
+	hold bool
+	held [][]byte
+
+	filter filter
+	record recordDecoder
+	part   []byte // the start of a line still being written
+	check  int    // the length of part at which to look at it again
+	skip   bool   // the line has no hit, so only its end matters
+}
+
+func (l *lineParser) Write(b []byte) (int, error) {
+	n := len(b)
+	for {
+		i := bytes.IndexByte(b, '\n')
+		if i < 0 {
+			break
+		}
+		if len(l.part) == 0 && !l.skip {
+			l.line(b[:i])
+		} else {
+			l.add(b[:i])
+			l.end()
+		}
+		b = b[i+1:]
+	}
+	l.add(b)
+	return n, nil
+}
+
+// add keeps the next piece of a line, unless the line is a long one that
+// can no longer be a hit, such as a whole JSON array on one line.
+func (l *lineParser) add(b []byte) {
+	if l.skip {
+		return
+	}
+	l.part = append(l.part, b...)
+	if len(l.part) < max(l.check, bufferSize) {
+		return
+	}
+	l.check = 2 * len(l.part)
+	if t := bytes.TrimSpace(l.part); len(t) > 0 && t[0] != '{' && !mayBeAccessLog(t) {
+		l.skip, l.part = true, nil
+	}
+}
+
+// end is the end of the line in part.
+func (l *lineParser) end() {
+	if l.skip {
+		l.lines++
+	} else {
+		l.line(l.part)
+	}
+	l.part, l.check, l.skip = l.part[:0], 0, false
+}
+
+func (l *lineParser) line(b []byte) {
+	b = bytes.TrimSpace(b)
+	if len(b) == 0 {
+		return
+	}
+	l.lines++
+	switch {
+	case !l.filter.mayName(b):
+	case l.hold:
+		l.held = append(l.held, bytes.Clone(b))
+	default:
+		l.parse(b)
+	}
+}
+
+func (l *lineParser) parse(b []byte) {
+	if b[0] == '{' {
+		if v, _, err := l.record.decode(b); err == nil {
+			l.keep(fromRecord(v, l.now))
+			return
+		}
+	}
+	l.keep(fromLine(string(b), l.now))
+}
+
+func (l *lineParser) keep(h Hit, ok bool) {
+	if ok {
+		l.hits = append(l.hits, h)
+	}
+}
+
+func (l *lineParser) release() {
+	for _, b := range l.held {
+		l.parse(b)
+	}
+	l.hold, l.held = false, nil
+}
+
+// filter finds the few records worth decoding.
+type filter struct{ lower []byte }
+
+// mayName is false only when no string in b, JSON or an access log line,
+// can carry a registry token as Identify reads it.
+func (f *filter) mayName(b []byte) bool {
+	f.lower = slices.Grow(f.lower[:0], len(b))[:len(b)]
+	for i, c := range b {
+		if 'A' <= c && c <= 'Z' {
+			c += 'a' - 'A'
+		}
+		f.lower[i] = c
+	}
+	for _, t := range lowerTokens {
+		if bytes.Contains(f.lower, t) {
+			return true
+		}
+	}
+	for _, e := range disguises {
+		if bytes.Contains(b, e) {
+			return true
+		}
+	}
+	return false
+}
+
+var lowerTokens = func() [][]byte {
+	var t [][]byte
+	for _, c := range registry {
+		t = append(t, []byte(strings.ToLower(c.Token)))
+	}
+	return t
+}()
+
+// disguises can stand for a token's letters: a JSON escape, and the two
+// characters outside ASCII whose lower case is in ASCII, k and i.
+var disguises = [][]byte{[]byte(`\u`), []byte("\u212a"), []byte("\u0130")}
 
 func fromRecord(r any, now time.Time) (Hit, bool) {
 	obj, ok := r.(map[string]any)
@@ -186,6 +446,21 @@ var (
 	clf    = regexp.MustCompile(`^(\S+) \S+ \S+ \[([^\]]+)\] "((?:[^"\\]|\\.)*)" (\d{3}) \S+((?:\s+"(?:[^"\\]|\\.)*")*)`)
 	quoted = regexp.MustCompile(`"((?:[^"\\]|\\.)*)"`)
 )
+
+// mayBeAccessLog is false when no line that starts with b matches clf.
+func mayBeAccessLog(b []byte) bool {
+	for range 3 {
+		i := bytes.IndexAny(b, " \t\n\f\r")
+		if i < 0 {
+			return true
+		}
+		if i == 0 || b[i] != ' ' {
+			return false
+		}
+		b = b[i+1:]
+	}
+	return len(b) == 0 || b[0] == '['
+}
 
 const clfTime = "02/Jan/2006:15:04:05 -0700"
 

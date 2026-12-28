@@ -71,6 +71,14 @@ func (e *env) count(t *testing.T, sql string, args ...any) int {
 	return n
 }
 
+// settle waits for the jobs a tick started on their own goroutines: Run
+// with a done context ticks once more and returns after waiting for them.
+func settle(s *scheduler.Scheduler) {
+	done, cancel := context.WithCancel(context.Background())
+	cancel()
+	s.Run(done)
+}
+
 func TestConcurrentSchedulersStartOneRun(t *testing.T) {
 	e := setup(t)
 	e.exec(t, `UPDATE instance_settings SET next_check_at = $1`, now.Add(-time.Minute))
@@ -201,6 +209,7 @@ func TestTickFetchesWhatTheCheckCited(t *testing.T) {
 		t.Fatal(err)
 	}
 	sched.Tick(context.Background())
+	settle(sched)
 	cited := e.count(t, `SELECT count(DISTINCT url) FROM citation`)
 	if got := e.count(t, `SELECT count(*) FROM source_page`); cited == 0 || got != cited {
 		t.Fatalf("source_page has %d rows, want one per cited URL (%d)", got, cited)
@@ -352,13 +361,9 @@ func TestNothingPaidRunsBeforeOnboarding(t *testing.T) {
 	e.exec(t, `UPDATE instance_settings SET onboarded_at = NULL, next_check_at = $1`, now.Add(-time.Minute))
 	e.treg.Reset()
 
-	// Run with a done context ticks once more and returns after waiting
-	// for the social search the tick started on its own goroutine.
 	tick := func() {
 		sched.Tick(context.Background())
-		done, cancel := context.WithCancel(context.Background())
-		cancel()
-		sched.Run(done)
+		settle(sched)
 	}
 	tick()
 	if n := e.treg.Answers(); n != 0 {
@@ -435,7 +440,12 @@ type pruner struct {
 	err   error
 }
 
-func (p *pruner) Prune(context.Context) (int64, error) {
+// Prune counts prunes that had a live context, which leaves out the tick
+// settle makes.
+func (p *pruner) Prune(ctx context.Context) (int64, error) {
+	if ctx.Err() != nil {
+		return 0, ctx.Err()
+	}
 	p.calls++
 	return 0, p.err
 }
@@ -446,17 +456,323 @@ func TestCrawlerHitsArePrunedDaily(t *testing.T) {
 	hits := &pruner{err: errors.New("Postgres went away")}
 	clock := now
 	sched := scheduler.New(p.checks, p.cfg, scheduler.Options{Now: func() time.Time { return clock }, Crawlers: hits})
-	ctx := context.Background()
-	sched.Tick(ctx)
+	tick := func() {
+		sched.Tick(context.Background())
+		settle(sched)
+	}
+	tick()
 	hits.err = nil
-	sched.Tick(ctx)
-	sched.Tick(ctx)
+	tick()
+	tick()
 	if hits.calls != 2 {
 		t.Fatalf("prunes = %d, want the failed one and its retry", hits.calls)
 	}
 	clock = clock.Add(24 * time.Hour)
-	sched.Tick(ctx)
+	tick()
 	if hits.calls != 3 {
 		t.Fatalf("prunes = %d, want one more a day later", hits.calls)
 	}
+}
+
+// rounds is a sources job whose rounds each run do.
+type rounds struct {
+	running, peak, calls atomic.Int32
+	do                   func(ctx context.Context, call int32)
+}
+
+func (r *rounds) Run(ctx context.Context) (int, error) {
+	defer r.running.Add(-1)
+	if n := r.running.Add(1); n > r.peak.Load() {
+		r.peak.Store(n)
+	}
+	r.do(ctx, r.calls.Add(1))
+	return 0, ctx.Err()
+}
+
+func within(t *testing.T, what string, f func()) {
+	t.Helper()
+	done := make(chan struct{})
+	go func() { defer close(done); f() }()
+	select {
+	case <-done:
+	case <-time.After(30 * time.Second):
+		t.Fatal(what)
+	}
+}
+
+// A slow fetch round holds up no check, no second round runs beside it, and
+// what a check cites meanwhile is fetched as soon as the round ends. A tick
+// that ran no check adds no round of its own.
+func TestCitedSourcesDoNotHoldUpChecks(t *testing.T) {
+	for _, trigger := range []string{"run_now", "scheduled"} {
+		t.Run(trigger, func(t *testing.T) {
+			e := setup(t)
+			ticks := make(chan time.Time)
+			p := e.process(nil)
+			release, fetched := make(chan struct{}), make(chan int, 8)
+			started := make(chan struct{})
+			src := &rounds{do: func(ctx context.Context, call int32) {
+				if call == 1 {
+					close(started)
+					<-release
+				}
+				var cited int
+				_ = e.db.QueryRow(ctx, `SELECT count(*) FROM citation`).Scan(&cited)
+				fetched <- cited
+			}}
+			sched := scheduler.New(p.checks, p.cfg, scheduler.Options{Ticks: ticks, Now: func() time.Time { return now }, Sources: src})
+			ctx, stop := context.WithCancel(context.Background())
+			done := make(chan struct{})
+			go func() { defer close(done); sched.Run(ctx) }()
+			defer func() { stop(); <-done }()
+			<-started
+			if trigger == "run_now" {
+				if _, _, err := p.checks.RunNow(ctx); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				e.exec(t, `UPDATE instance_settings SET next_check_at = $1`, now.Add(-time.Minute))
+				ticks <- now
+			}
+			within(t, "the check waited for the fetch round", func() {
+				for e.count(t, `SELECT count(*) FROM run WHERE status = 'completed' AND trigger = $1`, trigger) == 0 {
+					time.Sleep(20 * time.Millisecond)
+				}
+			})
+			// Taken only once the check's own tick is over.
+			ticks <- now
+			close(release)
+			within(t, "no round followed for what the check cited", func() {
+				<-fetched
+				if cited := <-fetched; cited == 0 {
+					t.Error("the round after the check began before its citations were stored")
+				}
+			})
+			if src.peak.Load() != 1 {
+				t.Fatalf("%d fetch rounds ran at once, want 1", src.peak.Load())
+			}
+		})
+	}
+}
+
+func TestATickWithoutACheckQueuesNoRoundBehindARunningOne(t *testing.T) {
+	e := setup(t)
+	p := e.process(nil)
+	started, release := make(chan struct{}), make(chan struct{})
+	src := &rounds{do: func(_ context.Context, call int32) {
+		if call == 1 {
+			close(started)
+			<-release
+		}
+	}}
+	sched := scheduler.New(p.checks, p.cfg, scheduler.Options{Now: func() time.Time { return now }, Sources: src})
+	sched.Tick(context.Background())
+	<-started
+	sched.Tick(context.Background())
+	close(release)
+	time.Sleep(200 * time.Millisecond)
+	if n := src.calls.Load(); n != 1 {
+		t.Fatalf("%d rounds, want the running one alone until the next tick", n)
+	}
+	sched.Tick(context.Background())
+	settle(sched)
+	if src.calls.Load() < 2 {
+		t.Fatal("no round ran on the next tick")
+	}
+}
+
+func TestAPanicWhileFetchingSourcesStopsNoLaterRound(t *testing.T) {
+	e := setup(t)
+	p := e.process(nil)
+	src := &rounds{do: func(_ context.Context, call int32) {
+		if call == 1 {
+			panic("a page nobody expected")
+		}
+	}}
+	sched := scheduler.New(p.checks, p.cfg, scheduler.Options{Now: func() time.Time { return now }, Sources: src})
+	sched.Tick(context.Background())
+	settle(sched)
+	if _, _, err := p.checks.RunNow(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	sched.Tick(context.Background())
+	settle(sched)
+	if src.calls.Load() < 2 || e.count(t, `SELECT count(*) FROM run WHERE status = 'completed'`) != 1 {
+		t.Fatalf("after a panic: %d rounds, want more than one and the check completed", src.calls.Load())
+	}
+}
+
+// Shutdown ends a round and waits for it, and starts no other, even one a
+// check asked for.
+func TestShutdownStopsAndWaitsForTheFetchRound(t *testing.T) {
+	e := setup(t)
+	p := e.process(nil)
+	started := make(chan struct{})
+	var once sync.Once
+	var ended atomic.Bool
+	src := &rounds{do: func(ctx context.Context, _ int32) {
+		once.Do(func() { close(started) })
+		<-ctx.Done()
+		time.Sleep(50 * time.Millisecond)
+		ended.Store(true)
+	}}
+	ticks := make(chan time.Time)
+	sched := scheduler.New(p.checks, p.cfg, scheduler.Options{Ticks: ticks, Now: func() time.Time { return now }, Sources: src})
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	go func() {
+		<-started
+		_, _, _ = p.checks.RunNow(ctx)
+		for e.count(t, `SELECT count(*) FROM run WHERE status = 'completed'`) == 0 {
+			time.Sleep(20 * time.Millisecond)
+		}
+		ticks <- now // taken once the check's own tick is over
+		stop()
+	}()
+	within(t, "Run did not return once its context ended", func() { sched.Run(ctx) })
+	if !ended.Load() || src.running.Load() != 0 {
+		t.Fatal("Run returned while a fetch round was still going")
+	}
+	if n := src.calls.Load(); n != 1 {
+		t.Fatalf("%d rounds, want none started once shutdown began", n)
+	}
+}
+
+// Two replicas of two entities tick together over the same pages: each
+// entity fetches each of its pages once.
+func TestReplicasAndEntitiesFetchEachPageOnce(t *testing.T) {
+	e := setup(t)
+	second := testdb.Entity(t, e.db)
+	checkstest.Seed(t, e.processIn(second, nil).cfg, e.treg, nil)
+	var mu sync.Mutex
+	hits := map[string]int{}
+	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			http.NotFound(w, r)
+			return
+		}
+		mu.Lock()
+		hits[r.URL.Path]++
+		mu.Unlock()
+		time.Sleep(20 * time.Millisecond)
+		w.Header().Set("Content-Type", "text/html")
+		_, _ = w.Write([]byte("<html><body>" + strings.Repeat("Northwind hosts Go APIs well. ", 40) + "</body></html>"))
+	}))
+	t.Cleanup(site.Close)
+	ctx := context.Background()
+	const pages = 10
+	clock := func() time.Time { return now }
+	var wg sync.WaitGroup
+	for i, pool := range []db.Pool{e.db, second} {
+		first := e.processIn(pool, nil)
+		if _, _, err := first.checks.RunNow(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if err := first.checks.Work(ctx); err != nil {
+			t.Fatal(err)
+		}
+		// The fixtures cite real sites, which a test must not reach.
+		if _, err := pool.Exec(ctx, `DELETE FROM citation`); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `INSERT INTO citation (answer_id, ord, url, domain, is_self)
+			SELECT (SELECT min(id) FROM answer), n, $1 || n, 'site', false FROM generate_series(1, $2::int) n`, site.URL+"/"+string(rune('a'+i)), pages); err != nil {
+			t.Fatal(err)
+		}
+		for range 2 {
+			p := e.processIn(pool, nil)
+			src := sources.New(pool, p.cfg, sources.Options{AllowPrivate: true, HostDelay: time.Nanosecond, Now: clock})
+			sched := scheduler.New(p.checks, p.cfg, scheduler.Options{Now: clock, Sources: src})
+			wg.Go(func() {
+				for range 3 {
+					sched.Tick(ctx)
+				}
+				settle(sched)
+			})
+		}
+	}
+	wg.Wait()
+	for path, n := range hits {
+		if n != 1 {
+			t.Errorf("%s fetched %d times, want once", path, n)
+		}
+	}
+	if len(hits) != 2*pages {
+		t.Fatalf("%d pages fetched, want %d", len(hits), 2*pages)
+	}
+}
+
+// hangLists makes the fake Treg accept a model list request and not answer.
+func (e *env) hangLists(t *testing.T) (asked chan struct{}, answer func()) {
+	t.Helper()
+	asked, release := make(chan struct{}, 8), make(chan struct{})
+	answer = sync.OnceFunc(func() { close(release) })
+	t.Cleanup(answer)
+	e.treg.Before(func(c tregtest.Call) *tregtest.Refusal {
+		if strings.HasSuffix(c.Tool, "-models") {
+			asked <- struct{}{}
+			<-release
+		}
+		return nil
+	})
+	return asked, answer
+}
+
+func TestAHungModelListDoesNotHoldUpChecks(t *testing.T) {
+	scheduler.WaitForModels(t, 10*time.Millisecond)
+	e := setup(t)
+	p := e.process(nil)
+	asked, answer := e.hangLists(t)
+	ctx := context.Background()
+	if _, _, err := p.checks.RunNow(ctx); err != nil {
+		t.Fatal(err)
+	}
+	within(t, "the check waited for the model lists", func() { p.sched.Tick(ctx); p.sched.Tick(ctx) })
+	<-asked
+	if n := e.count(t, `SELECT count(*) FROM run WHERE status = 'completed'`); n != 1 {
+		t.Fatalf("completed runs while the model list hung = %d, want 1", n)
+	}
+	answer()
+	settle(p.sched)
+	if n := e.count(t, `SELECT count(*) FROM job_run WHERE job = 'model_refresh'`); n != 1 {
+		t.Fatalf("%d model list refreshes, want the one that was slow", n)
+	}
+}
+
+// A model that left the list is paused before the check the same tick
+// starts, so the check does not ask it.
+func TestACheckSkipsAModelTheSameTickFindsGone(t *testing.T) {
+	e := setup(t)
+	e.exec(t, `UPDATE surface_model SET model = 'gemini-3-retired' WHERE model = $1`, checkstest.Pairs["gemini_cli"])
+	p := e.process(nil)
+	if _, _, err := p.checks.RunNow(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	p.sched.Tick(context.Background())
+	if n := e.count(t, `SELECT count(*) FROM answer a JOIN surface_model m ON m.id = a.surface_model_id WHERE m.model = 'gemini-3-retired'`); n != 0 {
+		t.Fatalf("%d answers asked of a model that has left, want none", n)
+	}
+	if n := e.count(t, `SELECT count(*) FROM answer`); n != 10 {
+		t.Fatalf("%d answers, want 10 from the five models left", n)
+	}
+}
+
+type stuckPruner struct{ release chan struct{} }
+
+func (p stuckPruner) Prune(context.Context) (int64, error) { <-p.release; return 0, nil }
+
+func TestPruningDoesNotHoldUpChecks(t *testing.T) {
+	e := setup(t)
+	p := e.process(nil)
+	hits := stuckPruner{make(chan struct{})}
+	sched := scheduler.New(p.checks, p.cfg, scheduler.Options{Now: func() time.Time { return now }, Crawlers: hits})
+	if _, _, err := p.checks.RunNow(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	within(t, "the check waited for pruning", func() { sched.Tick(context.Background()) })
+	if n := e.count(t, `SELECT count(*) FROM run WHERE status = 'completed'`); n != 1 {
+		t.Fatalf("completed runs while pruning = %d, want 1", n)
+	}
+	close(hits.release)
+	settle(sched)
 }

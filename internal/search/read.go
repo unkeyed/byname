@@ -3,6 +3,7 @@ package search
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/unkeyed/byname/internal/core"
@@ -20,8 +21,10 @@ type Terms interface {
 
 // branded is the SQL test for a branded query: it contains a branded term,
 // ignoring case. $terms names the parameter holding the lowercased terms.
+// The patterns are built once a statement, not once a row, and escaped, so
+// a term's own %, _ and \ match only themselves.
 func branded(terms string) string {
-	return `EXISTS (SELECT 1 FROM unnest(` + terms + `::text[]) t WHERE strpos(lower(query), t) > 0)`
+	return `lower(query) LIKE ANY (ARRAY(SELECT '%' || regexp_replace(t, '([\\%_])', '\\\1', 'g') || '%' FROM unnest(` + terms + `::text[]) t))`
 }
 
 // avgPosition weights position by impressions over the rows that have one.
@@ -59,6 +62,18 @@ type Summary struct {
 	Previous *Period  `json:"previous" jsonschema:"the window before current; null without data there"`
 }
 
+const dataSiteSQL = `SELECT coalesce(
+		(SELECT site FROM search_connection WHERE provider = $1 AND site IS NOT NULL),
+		(SELECT site FROM search_site_daily WHERE provider = $1 ORDER BY day DESC LIMIT 1), '') AS site`
+
+// dataSite is the site the read API reports on for p: the connected one,
+// else the one with the latest stored day. "" when there is neither.
+func (s *Service) dataSite(ctx context.Context, p Provider) (string, error) {
+	var site string
+	err := s.db.QueryRow(ctx, dataSiteSQL, p).Scan(&site)
+	return site, err
+}
+
 // scope is the site the read API reports on for a provider, and the days
 // its windows end on.
 type scope struct {
@@ -80,15 +95,17 @@ func (s *Service) scope(ctx context.Context, p Provider) (scope, bool, error) {
 		return scope{}, false, err
 	}
 	sc := scope{spec: sp}
-	if sc.site, err = s.dataSite(ctx, p); err != nil || sc.site == "" {
-		return sc, false, err
-	}
+	// Select the site once. The aggregate keeps it even before its first sync.
 	var first, last, final *time.Time
-	if err := s.db.QueryRow(ctx, `SELECT min(day), max(day), max(day) FILTER (WHERE is_final) FROM search_site_daily WHERE provider = $1 AND site = $2`, p, sc.site).
-		Scan(&first, &last, &final); err != nil {
+	if err := s.db.QueryRow(ctx, `WITH chosen AS MATERIALIZED (`+dataSiteSQL+`)
+		SELECT chosen.site, days.*
+		FROM chosen CROSS JOIN LATERAL (
+			SELECT min(day), max(day), max(day) FILTER (WHERE is_final)
+			FROM search_site_daily WHERE provider = $1 AND site = chosen.site
+		) days`, p).Scan(&sc.site, &first, &last, &final); err != nil {
 		return sc, false, err
 	}
-	if first == nil {
+	if sc.site == "" || first == nil {
 		return sc, false, nil
 	}
 	sc.first, sc.latest, sc.final = dayOf(*first), dayOf(*last), dayOf(*last)
@@ -118,14 +135,18 @@ func (s *Service) Summary(ctx context.Context, p Provider) (Summary, error) {
 	if err != nil || !ok {
 		return out, err
 	}
+	terms, err := s.terms.BrandedTerms(ctx)
+	if err != nil {
+		return out, err
+	}
 	cur := window(sc.anchor, HeadlineDays, sc.spec.StepDays)
-	c, err := s.period(ctx, sc, cur)
+	c, err := s.period(ctx, sc, cur, terms)
 	if err != nil {
 		return out, err
 	}
 	out.Current = &c
 	if prev := window(cur.from.add(-1), HeadlineDays, sc.spec.StepDays); !prev.to.before(sc.first) {
-		p, err := s.period(ctx, sc, prev)
+		p, err := s.period(ctx, sc, prev, terms)
 		if err != nil {
 			return out, err
 		}
@@ -136,17 +157,11 @@ func (s *Service) Summary(ctx context.Context, p Provider) (Summary, error) {
 
 // period sums the site totals inside w, and the searches whose rows lie
 // wholly inside it.
-func (s *Service) period(ctx context.Context, sc scope, w span) (Period, error) {
-	terms, err := s.terms.BrandedTerms(ctx)
-	if err != nil {
-		return Period{}, err
-	}
+func (s *Service) period(ctx context.Context, sc scope, w span, terms []string) (Period, error) {
 	p := Period{From: w.from.String(), To: w.to.String(), Days: w.days()}
-	err = s.db.QueryRow(ctx, `SELECT coalesce(sum(clicks), 0), coalesce(sum(impressions), 0), `+avgPosition+`, count(*),
-			(SELECT coalesce(sum(clicks) FILTER (WHERE `+branded("$5")+`), 0) FROM search_query_stats
-				WHERE provider = $1 AND site = $2 AND first_day >= $3 AND last_day <= $4),
-			(SELECT coalesce(sum(clicks) FILTER (WHERE NOT `+branded("$5")+`), 0) FROM search_query_stats
-				WHERE provider = $1 AND site = $2 AND first_day >= $3 AND last_day <= $4)
+	err := s.db.QueryRow(ctx, `WITH q AS (`+brandSplit+`)
+		SELECT coalesce(sum(clicks), 0), coalesce(sum(impressions), 0), `+avgPosition+`, count(*),
+			(SELECT coalesce(sum(brand), 0) FROM q), (SELECT coalesce(sum(non_brand), 0) FROM q)
 		FROM search_site_daily WHERE provider = $1 AND site = $2 AND day BETWEEN $3 AND $4`,
 		sc.spec.Provider, sc.site, w.from.date(), w.to.date(), terms).Scan(&p.Clicks, &p.Impressions, &p.Position, &p.DaysWithData, &p.BrandClicks, &p.NonBrandClicks)
 	p.CTR = ctr(p.Clicks, p.Impressions)
@@ -261,6 +276,33 @@ func (s *Service) GooglePageDaily(ctx context.Context, page string, from, to tim
 		Google, site, page, dayOf(from).date(), dayOf(to).date())
 }
 
+// GooglePagesDaily returns GooglePageDaily rows oldest first for each
+// requested URL with data. Repeated URLs share one series.
+func (s *Service) GooglePagesDaily(ctx context.Context, pages []string, from, to time.Time) (map[string][]Day, error) {
+	out := make(map[string][]Day)
+	site, err := s.dataSite(ctx, Google)
+	if err != nil || site == "" {
+		return out, err
+	}
+	rows, err := s.db.Query(ctx, `SELECT page, to_char(first_day, 'YYYY-MM-DD'), clicks, impressions, position, is_final
+		FROM search_page_stats WHERE provider = $1 AND site = $2 AND page = ANY($3) AND first_day BETWEEN $4 AND $5 ORDER BY first_day`,
+		Google, site, pages, dayOf(from).date(), dayOf(to).date())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var page string
+		var d Day
+		if err := rows.Scan(&page, &d.Date, &d.Clicks, &d.Impressions, &d.Position, &d.Final); err != nil {
+			return nil, err
+		}
+		d.CTR = ctr(d.Clicks, d.Impressions)
+		out[page] = append(out[page], d)
+	}
+	return out, rows.Err()
+}
+
 // BrandPoint is the trailing 28 days of clicks ending on Date, split by
 // brand. Unlisted clicks are never non-brand.
 type BrandPoint struct {
@@ -304,40 +346,50 @@ func (s *Service) Brand(ctx context.Context, p Provider, r Range) (BrandSeries, 
 	if first := sc.first.add(length - 1); from.before(first) {
 		from = first
 	}
-	var ends []time.Time
+	var ends []day
 	for e := sc.anchor; !e.before(from); e = e.add(-step) {
 		if !to.before(e) {
-			ends = append(ends, e.date())
+			ends = append(ends, e)
 		}
 	}
 	if len(ends) == 0 {
 		return out, nil
 	}
-	rows, err := s.db.Query(ctx, `WITH ends AS (SELECT unnest($3::date[]) AS e),
-		site AS (SELECT day, clicks FROM search_site_daily WHERE provider = $1 AND site = $2 AND day BETWEEN $4 AND $5),
-		q AS (SELECT first_day, last_day, sum(clicks) FILTER (WHERE `+branded("$7")+`) AS brand,
-				sum(clicks) FILTER (WHERE NOT `+branded("$7")+`) AS non_brand
-			FROM search_query_stats WHERE provider = $1 AND site = $2 AND first_day >= $4 AND last_day <= $5
-			GROUP BY first_day, last_day)
-		SELECT to_char(e, 'YYYY-MM-DD'),
-			(SELECT coalesce(sum(clicks), 0) FROM site WHERE day BETWEEN e - $6::int AND e),
-			(SELECT coalesce(sum(brand), 0) FROM q WHERE first_day >= e - $6::int AND last_day <= e),
-			(SELECT coalesce(sum(non_brand), 0) FROM q WHERE first_day >= e - $6::int AND last_day <= e)
-		FROM ends ORDER BY e`,
-		p, sc.site, ends, dayOf(ends[len(ends)-1]).add(1-length).date(), ends[0], length-1, terms)
+	slices.Reverse(ends)
+	first, last := ends[0], ends[len(ends)-1]
+	rows, err := s.db.Query(ctx, `SELECT day, day, clicks, 0::bigint, 0::bigint FROM search_site_daily
+			WHERE provider = $1 AND site = $2 AND day BETWEEN $3 AND $4
+		UNION ALL SELECT first_day, last_day, 0, brand, non_brand FROM (`+brandSplit+`) q`,
+		p, sc.site, first.add(1-length).date(), last.date(), terms)
 	if err != nil {
 		return out, err
 	}
 	defer rows.Close()
+	points := make([]BrandPoint, len(ends))
 	for rows.Next() {
-		var b BrandPoint
-		if err := rows.Scan(&b.Date, &b.Clicks, &b.BrandClicks, &b.NonBrandClicks); err != nil {
+		var from, to time.Time
+		var clicks, brand, nonBrand int64
+		if err := rows.Scan(&from, &to, &clicks, &brand, &nonBrand); err != nil {
 			return out, err
 		}
-		b.UnlistedClicks = max(0, b.Clicks-b.BrandClicks-b.NonBrandClicks)
-		out.Points = append(out.Points, b)
+		// The row counts in every window it lies wholly inside: those ending
+		// from its last day until the window starts after its first.
+		for i := max(0, (dayOf(to).sub(first)+step-1)/step); i < len(ends) && i*step <= dayOf(from).sub(first)+length-1; i++ {
+			points[i].Clicks += clicks
+			points[i].BrandClicks += brand
+			points[i].NonBrandClicks += nonBrand
+		}
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return out, err
+	}
+	for i := range points {
+		b := &points[i]
+		b.Date = ends[i].String()
+		b.UnlistedClicks = max(0, b.Clicks-b.BrandClicks-b.NonBrandClicks)
+	}
+	out.Points = points
+	return out, nil
 }
 
 // Top asks for the top pages or queries over the window ending on the

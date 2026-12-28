@@ -391,6 +391,44 @@ func TestMissingCostIsFlagged(t *testing.T) {
 	}
 }
 
+func TestTickSkipsIdleFetchSettings(t *testing.T) {
+	e := newEnv(t, false)
+	tick := func() {
+		t.Helper()
+		if err := e.svc.Tick(e.ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	idle := func() {
+		t.Helper()
+		before := e.db.Stat().AcquireCount()
+		tick()
+		// Lock, interrupted job recovery, instance settings, the matching rules
+		// and their questions, posts without a verdict and digest check.
+		if n := e.db.Stat().AcquireCount() - before; n > 7 {
+			t.Fatalf("idle tick used %d pool acquisitions, want at most 7", n)
+		}
+	}
+
+	tick()
+	e.now = e.now.Add(6*time.Hour - time.Second)
+	idle()
+	e.now = e.now.Add(time.Second)
+	tick()
+	if n := e.count(`SELECT count(*) FROM job_run WHERE job = 'social_fetch'`); n != 2 {
+		t.Fatalf("got %d fetches, want one initially and one at six hours", n)
+	}
+
+	e.put(social.SettingsInput{Enabled: new(false)})
+	e.now = e.now.Add(6 * time.Hour)
+	idle()
+	e.now = e.now.Add(7 * 24 * time.Hour)
+	tick()
+	if n := e.count(`SELECT count(*) FROM alert WHERE kind = 'social_digest'`); n != 1 {
+		t.Fatalf("got %d digests after disabling social, want 1", n)
+	}
+}
+
 // Each finished period's digest is emitted once, however often the
 // scheduler ticks, and even when the marker that it was sent is lost.
 func TestDigestIsEmittedOncePerPeriod(t *testing.T) {

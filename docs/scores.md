@@ -36,7 +36,7 @@ More answers make the band tighter and a move easier to trust. The band counts e
 
 With several answers, a question in one AI app counts as naming you when most of its answers do, such as 2 of 3. Half, such as 1 of 2, is not most. Such a question shows no position, even though one answer named you. The questions table, **What changed**, **Missed questions** and the question's history go by that, and each shows how many of the answers named you. Gained means most answers did not name you before and most do now. Moved means most named you both times and your best position among them changed. Named you and Linked to your site count every answer.
 
-A check asks every question once in every AI app before it asks any a second time. A check that reaches its spend cap still has an answer for every question it got to.
+A check asks every question once in every AI app before it asks any a second time, except that an app whose answers run out of time is asked after the others. A check that reaches its spend cap still has an answer for every question it got to.
 
 Through the API, set `samples` with `PUT /v1/settings` or the `update_settings` tool. Each answer has `sample`, from 1. A cell of `GET /v1/runs/{id}/questions`, a pair of `GET /v1/compare` and a point of `GET /v1/questions/{id}/history` have `answered`, `named` and `answer_ids`. A pair of `GET /v1/gaps` has `answered`, `named_answers` and `answer_ids`.
 

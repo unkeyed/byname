@@ -1,21 +1,47 @@
 DATABASE_URL ?= postgres://byname:byname@localhost:5432/byname?sslmode=disable
 BASE_URL ?= http://localhost:8080
 GO_TEST_SKIP ?=
+GO_PACKAGES ?= ./...
 E2E_SETUP_TOKEN ?=
 
-.PHONY: dev test lint build web e2e entity-baseline
+.DEFAULT_GOAL := dev
+.PHONY: dev test test-with-db lint build web e2e entity-baseline
+
+# Some synced workspaces exclude dist even though its placeholder is tracked.
+# Go needs a match for all:dist before the first frontend build.
+web/dist/.gitkeep:
+	mkdir -p web/dist
+	touch $@
 
 # make dev keeps a local ENCRYPTION_KEY in .byname-dev-key (gitignored), so
 # secrets stored while developing stay readable across restarts.
-dev:
+dev: web/dist/.gitkeep
 	docker compose up -d --wait db
 	@test -s .byname-dev-key || openssl rand -base64 32 > .byname-dev-key
 	DATABASE_URL='$(DATABASE_URL)' ENCRYPTION_KEY="$$(cat .byname-dev-key)" go run ./cmd/byname
 
-test:
-	go test -skip '$(GO_TEST_SKIP)' ./...
+test: web/dist/.gitkeep
+	go test -skip '$(GO_TEST_SKIP)' $(GO_PACKAGES)
 
-lint:
+test-with-db:
+	docker compose up -d --wait db
+	$(MAKE) test
+
+# Keep the disposable cluster warm between runs. Compose chooses a free port.
+.PHONY: test-fast
+test-fast: web/dist/.gitkeep
+	docker compose up -d --wait test-db
+	@set -e; addr=$$(docker compose port test-db 5432); \
+		template=byname_template_$$$$; \
+		docker compose exec -T test-db createdb -U byname "$$template"; \
+		trap 'docker compose exec -T test-db dropdb -U byname "$$template"' EXIT; \
+		MIGRATION_DATABASE_URL="postgres://byname:byname@$$addr/$$template?sslmode=disable" \
+			go run ./cmd/byname migrate; \
+		BYNAME_TEST_TEMPLATE="$$template" \
+		TEST_DATABASE_URL="postgres://byname:byname@$$addr/byname?sslmode=disable" \
+		go test -skip '$(GO_TEST_SKIP)' $(TEST_FLAGS) $(or $(PKG),./...)
+
+lint: web/dist/.gitkeep
 	@test -z "$$(gofmt -l .)" || { gofmt -l .; echo "run: gofmt -w ."; exit 1; }
 	go vet ./...
 	go vet -tags e2e ./e2e/
@@ -24,6 +50,10 @@ lint:
 	@! grep -rnE '[Aa]bout \$$?\{money\(' web/src || { echo "write an estimate as money(usd, \"about\"), which drops the about for under a cent"; exit 1; }
 	@! grep -rnE 'ref=\{\([a-z]+\) *=>[^}]*focus\(' web/src || { echo "focus a field with ref={focusInPlace} from web/src/ui.tsx: an inline ref callback runs on every render and steals focus while typing"; exit 1; }
 	@! grep -rnE '\$$[0-9]+\.[0-9]{3,}' docs || { echo "docs write money in whole cents, as the app does: give a price under a cent per 1,000"; exit 1; }
+
+.PHONY: web-fast
+web-fast:
+	cd web && node build-if-changed.mjs
 
 web:
 	cd web && npm ci && npm run build

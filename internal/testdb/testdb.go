@@ -25,8 +25,8 @@ import (
 // DefaultURL is the docker compose database.
 const DefaultURL = "postgres://byname:byname@localhost:5432/byname?sslmode=disable"
 
-// New creates a database named byname_test_<random>, applies every migration
-// and returns a pool on it. The database is dropped when the test ends.
+// New returns a private, fully migrated database and drops it after the test.
+// CI supplies a clean BYNAME_TEST_TEMPLATE migrated once for this run.
 func New(t testing.TB) *pgxpool.Pool {
 	t.Helper()
 	return Through(t, "")
@@ -57,7 +57,15 @@ func ThroughIn(t testing.TB, last, schema string) *pgxpool.Pool {
 	defer admin.Close(context.Background())
 
 	name := "byname_test_" + randomHex(8)
-	if _, err := admin.Exec(ctx, "CREATE DATABASE "+name); err != nil {
+	// test-fast migrates a fresh template once per run. Upgrade and custom
+	// schema tests still need to start with an empty database.
+	create := "CREATE DATABASE " + name
+	template := os.Getenv("BYNAME_TEST_TEMPLATE")
+	clone := template != "" && last == "" && schema == ""
+	if clone {
+		create += " TEMPLATE " + pgx.Identifier{template}.Sanitize()
+	}
+	if _, err := admin.Exec(ctx, create); err != nil {
 		t.Fatalf("testdb: create %s: %v", name, err)
 	}
 	t.Cleanup(func() { drop(t, url, name) })
@@ -85,6 +93,9 @@ func ThroughIn(t testing.TB, last, schema string) *pgxpool.Pool {
 		t.Fatalf("testdb: connect %s: %v", name, err)
 	}
 	t.Cleanup(pool.Close)
+	if clone {
+		return pool
+	}
 	migrate := db.Migrate
 	if last != "" {
 		migrate = func(ctx context.Context, pool *pgxpool.Pool) error { return db.MigrateThrough(ctx, pool, last) }

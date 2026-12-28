@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -234,6 +235,69 @@ func TestAPageStaysUnreadWithoutATokenOrOverTheMonthlyCap(t *testing.T) {
 			t.Errorf("the second page = %+v after %d Treg calls, want the site's 403 and only the first page's call", p, len(e.treg.Calls()))
 		}
 	})
+}
+
+// More hosts at once must not mean more money at risk: a call counts toward
+// the cap only once it is stored, so the calls under way when the cap is
+// reached are what a round can overspend.
+func TestTheMonthlyCapHoldsHoweverManyHostsAreFetchedAtOnce(t *testing.T) {
+	const pages, underWay = 24, 4
+	e := setup(t)
+	s := checkstest.Settings()
+	s.SpendCapMonthUSD = usd(0.05)
+	if _, err := e.config.PutSettings(ctx, s); err != nil {
+		t.Fatal(err)
+	}
+	e.treg.SetBody(engines.PageExtract.ID, tregtest.ExtractBody("Contoso"))
+	var now, peak atomic.Int32
+	e.treg.Before(func(tregtest.Call) *tregtest.Refusal {
+		n := now.Add(1)
+		for p := peak.Load(); n > p && !peak.CompareAndSwap(p, n); p = peak.Load() {
+		}
+		time.Sleep(30 * time.Millisecond)
+		now.Add(-1)
+		return nil
+	})
+	var urls []string
+	for range pages {
+		urls = append(urls, serve(t, site{"/p": blocked}).URL+"/p")
+	}
+	e.cite(t, urls...)
+	if n, err := e.service(sources.Options{Hosts: pages}).Run(ctx); err != nil || n != pages {
+		t.Fatalf("Run = %d, %v; want %d", n, err, pages)
+	}
+	if n := peak.Load(); n > underWay {
+		t.Errorf("%d reads through Treg at once, want at most %d", n, underWay)
+	}
+	calls := len(e.treg.Calls())
+	if calls < 5 || calls > 5+underWay-1 {
+		t.Errorf("%d Treg calls, want the 5 the cap pays for and at most the %d under way with the last", calls, underWay-1)
+	}
+	if n := e.count(t, `SELECT count(*) FROM source_page WHERE error = 'HTTP 403'`); n != pages-calls {
+		t.Errorf("%d pages kept the site's own answer, want the %d not paid for", n, pages-calls)
+	}
+}
+
+// Pages waiting for their turn to be read through Treg do not hold a round
+// open past its time. They stay due, unpaid, for the next one.
+func TestAPageWithNoTurnAtTregWaitsForTheNextRound(t *testing.T) {
+	e := setup(t)
+	e.treg.SetBody(engines.PageExtract.ID, tregtest.ExtractBody("Contoso"))
+	e.treg.Before(func(tregtest.Call) *tregtest.Refusal { time.Sleep(time.Second); return nil })
+	var urls []string
+	for range 6 {
+		urls = append(urls, serve(t, site{"/p": blocked}).URL+"/p")
+	}
+	e.cite(t, urls...)
+	svc := e.service(sources.Options{Hosts: 6, RoundTime: 300 * time.Millisecond})
+	for round, want := range []int{4, 2} {
+		if n, err := svc.Run(ctx); err != nil || n != want {
+			t.Fatalf("round %d = %d, %v; want %d", round+1, n, err, want)
+		}
+	}
+	if n := e.count(t, `SELECT count(*) FROM source_page WHERE read_by = 'treg'`); n != 6 || len(e.paid(t)) != 6 || len(e.treg.Calls()) != 6 {
+		t.Errorf("%d pages read for %d stored and %d made calls, want 6 of each", n, len(e.paid(t)), len(e.treg.Calls()))
+	}
 }
 
 // A page Treg cannot read either costs what Treg charged for trying and

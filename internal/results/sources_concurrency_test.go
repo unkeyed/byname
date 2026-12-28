@@ -3,6 +3,7 @@ package results_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -46,6 +47,7 @@ func TestHistoryReportsLeaveCapacityForInteractiveReads(t *testing.T) {
 			"summary":     func() error { _, err := s.Summary(ctx, nil, sc); return err },
 			"share":       func() error { _, err := s.Share(ctx, nil, sc); return err },
 			"competitors": func() error { _, err := s.Competitors(ctx, nil, sc, results.BySurface); return err },
+			"others":      func() error { _, err := s.OtherBrands(ctx, nil, sc); return err },
 		} {
 			if err := read(); !errors.Is(err, db.ErrReportBusy) {
 				t.Fatalf("%s bypassed the report limit: %v", name, err)
@@ -64,22 +66,23 @@ func TestHistoryReportsLeaveCapacityForInteractiveReads(t *testing.T) {
 	}
 }
 
-// Pause only the first report before its count, without holding a connection.
+// Pause only the first report before it reads what checks cited, without
+// holding a connection.
 type pauseFirstReport struct {
 	db.Pool
 	started, resume chan struct{}
 	reads           atomic.Int32
 }
 
-func (p *pauseFirstReport) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
-	if p.reads.Add(1) == 1 {
+func (p *pauseFirstReport) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
+	if strings.Contains(sql, "run_sources") && p.reads.Add(1) == 1 {
 		close(p.started)
 		select {
 		case <-p.resume:
 		case <-ctx.Done():
 		}
 	}
-	return p.Pool.QueryRow(ctx, sql, args...)
+	return p.Pool.Query(ctx, sql, args...)
 }
 
 func TestSourcesShareOnlyMatchingInflightReads(t *testing.T) {

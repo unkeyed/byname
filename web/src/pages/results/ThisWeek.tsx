@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { api, type Change, type Costs, type Gap, type Grouping, type LeftOut, type OtherBrands, type QuestionSet, type ResultsFilter, type Run, type RunSummary, type SearchStatus, type Series, type SettingsView, type SocialMentionList, type SocialSettings, type Sources } from "../../api";
 import { BrandMark } from "../../brandmark";
-import { LineChart, LineKey, Sparkline, TableToggle, type ChartLine } from "../../charts";
+import { ChartTable, LineChart, LineKey, Sparkline, type ChartLine } from "../../charts";
 import { nextCheckDay, nextCheckPhrase } from "../../checks";
 import { useToast } from "../../components/Toaster";
 import { money } from "../../money";
@@ -735,8 +735,7 @@ function RatesCard({ filter, by, compact = false, through }: { filter: ResultsFi
               </li>
             ))}
           </ul>
-          <details className={cx("group/table text-xs", !compact && "lg:col-span-2")}>
-            <TableToggle />
+          <ChartTable className={cx(!compact && "lg:col-span-2")}>
             <div className="mt-2">
               <ScrollX label="rates table">
                 <table className="w-full min-w-max text-left tabular-nums">
@@ -767,7 +766,7 @@ function RatesCard({ filter, by, compact = false, through }: { filter: ResultsFi
                 </table>
               </ScrollX>
             </div>
-          </details>
+          </ChartTable>
         </div>
       );
   }
