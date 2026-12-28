@@ -722,3 +722,31 @@ func TestClaimingADueCheckNeedsOneConnectionAtATime(t *testing.T) {
 		t.Fatalf("claim due = %d, %v; want a queued check within 10s on one connection", id, err)
 	}
 }
+
+func TestClaimDueIdleReadsOnlyTheSchedule(t *testing.T) {
+	e := setup(t, nil)
+	ctx := context.Background()
+	now := time.Now()
+	for _, tc := range []struct {
+		name   string
+		paused bool
+		next   any
+	}{
+		{"paused", true, now.Add(-time.Hour)},
+		{"unscheduled", false, nil},
+		{"future", false, now.Add(time.Hour)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := e.db.Exec(ctx, `UPDATE instance_settings SET checks_paused = $1, next_check_at = $2`, tc.paused, tc.next); err != nil {
+				t.Fatal(err)
+			}
+			before := e.db.Stat().AcquireCount()
+			if id, err := e.checks.ClaimDue(ctx); err != nil || id != 0 {
+				t.Fatalf("claim due = %d, %v; want no run", id, err)
+			}
+			if got := e.db.Stat().AcquireCount() - before; got != 1 {
+				t.Fatalf("pool acquisitions = %d, want one schedule read", got)
+			}
+		})
+	}
+}

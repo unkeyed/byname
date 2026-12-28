@@ -32,7 +32,6 @@ import (
 // Config is what logos reads from internal/config.
 type Config interface {
 	Treg(ctx context.Context) (engines.Treg, bool, error)
-	Onboarded(ctx context.Context) (bool, error)
 	Settings(ctx context.Context) (config.SettingsView, error)
 }
 
@@ -180,10 +179,9 @@ func (s *Service) Tick(ctx context.Context) error {
 	}
 	var on bool
 	var limit int
-	if err := s.db.QueryRow(ctx, `SELECT brand_logos, brand_logo_month_limit FROM instance_settings`).Scan(&on, &limit); err != nil || !on {
-		return err
-	}
-	if done, err := s.config.Onboarded(ctx); err != nil || !done {
+	err = s.db.QueryRow(ctx, `SELECT brand_logos AND onboarded_at IS NOT NULL, brand_logo_month_limit
+		FROM instance_settings`).Scan(&on, &limit)
+	if err != nil || !on {
 		return err
 	}
 	treg, ok, err := s.config.Treg(ctx)

@@ -57,7 +57,15 @@ func ThroughIn(t testing.TB, last, schema string) *pgxpool.Pool {
 	defer admin.Close(context.Background())
 
 	name := "byname_test_" + randomHex(8)
-	if _, err := admin.Exec(ctx, "CREATE DATABASE "+name); err != nil {
+	// test-fast migrates a fresh template once per run. Upgrade and custom
+	// schema tests still need to start with an empty database.
+	create := "CREATE DATABASE " + name
+	template := os.Getenv("BYNAME_TEST_TEMPLATE")
+	clone := template != "" && last == "" && schema == ""
+	if clone {
+		create += " TEMPLATE " + pgx.Identifier{template}.Sanitize()
+	}
+	if _, err := admin.Exec(ctx, create); err != nil {
 		t.Fatalf("testdb: create %s: %v", name, err)
 	}
 	t.Cleanup(func() { drop(t, url, name) })
@@ -85,6 +93,9 @@ func ThroughIn(t testing.TB, last, schema string) *pgxpool.Pool {
 		t.Fatalf("testdb: connect %s: %v", name, err)
 	}
 	t.Cleanup(pool.Close)
+	if clone {
+		return pool
+	}
 	migrate := db.Migrate
 	if last != "" {
 		migrate = func(ctx context.Context, pool *pgxpool.Pool) error { return db.MigrateThrough(ctx, pool, last) }

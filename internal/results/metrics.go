@@ -347,11 +347,24 @@ func (s *Service) readGaps(ctx context.Context, runID int64, sc Scope) (Gaps, er
 		}
 		gaps = append(gaps, panel.NewGap(q, cells, brands, nil))
 	}
-	questions, err := s.questionRefs(ctx, order)
+	ranked := panel.RankGaps(gaps)
+	out := Gaps{RunID: runID, Answered: answered, Gaps: []Gap{}}
+	if len(ranked) == 0 {
+		return out, nil
+	}
+	questionIDs := make([]panel.QuestionID, 0, len(ranked))
+	var answerIDs []int64
+	for _, g := range ranked {
+		questionIDs = append(questionIDs, g.Question)
+		for _, a := range byQuestion[g.Question] {
+			answerIDs = append(answerIDs, a.id)
+		}
+	}
+	questions, err := s.questionRefs(ctx, questionIDs)
 	if err != nil {
 		return Gaps{}, err
 	}
-	links, err := s.answerLinks(ctx, answers)
+	links, err := s.answerLinks(ctx, answerIDs)
 	if err != nil {
 		return Gaps{}, err
 	}
@@ -359,8 +372,7 @@ func (s *Service) readGaps(ctx context.Context, runID int64, sc Scope) (Gaps, er
 	if err != nil {
 		return Gaps{}, err
 	}
-	out := Gaps{RunID: runID, Answered: answered, Gaps: []Gap{}}
-	for _, g := range panel.RankGaps(gaps) {
+	for _, g := range ranked {
 		row := Gap{Question: questions[g.Question], Engines: g.Engines, Named: g.Named, Competitors: g.Competitors,
 			Opportunity: g.Opportunity(), Demand: g.Demand, NamedOnMiss: namedInstead(byQuestion[g.Question], brands), Pairs: []GapPair{},
 			Pages: append([]MarkedPage{}, marked[g.Question]...)}
@@ -397,11 +409,7 @@ func appendNew(list []string, items ...string) []string {
 
 // answerLinks is each answer's linked pages, in order, without your own
 // site's.
-func (s *Service) answerLinks(ctx context.Context, answers []scoredAnswer) (map[int64][]string, error) {
-	ids := make([]int64, len(answers))
-	for i, a := range answers {
-		ids[i] = a.id
-	}
+func (s *Service) answerLinks(ctx context.Context, ids []int64) (map[int64][]string, error) {
 	rows, err := s.db.Query(ctx, `SELECT answer_id, url FROM citation WHERE answer_id = ANY($1) AND NOT is_self ORDER BY answer_id, ord`, ids)
 	if err != nil {
 		return nil, err

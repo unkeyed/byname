@@ -131,21 +131,41 @@ func (s *Service) Compare(ctx context.Context, before, after int64) (Comparison,
 }
 
 func (s *Service) compare(ctx context.Context, before, after int64, answers []sample) (Comparison, error) {
-	oldSet, oldVersion, err := s.runSet(ctx, before)
+	rows, err := s.db.Query(ctx, `SELECT r.id, q.id, q.version
+		FROM run r JOIN question_set q ON q.id = r.question_set_id
+		WHERE r.id IN ($1, $2)`, before, after)
 	if err != nil {
 		return Comparison{}, err
 	}
-	newSet, newVersion, err := s.runSet(ctx, after)
+	type runSet struct {
+		id      int64
+		version int
+	}
+	sets := make(map[int64]runSet, 2)
+	var runID int64
+	var set runSet
+	_, err = pgx.ForEachRow(rows, []any{&runID, &set.id, &set.version}, func() error {
+		sets[runID] = set
+		return nil
+	})
 	if err != nil {
 		return Comparison{}, err
 	}
-	if oldVersion > newVersion {
+	old, ok := sets[before]
+	if !ok {
+		return Comparison{}, fmt.Errorf("%w: no run %d", core.ErrNotFound, before)
+	}
+	current, ok := sets[after]
+	if !ok {
+		return Comparison{}, fmt.Errorf("%w: no run %d", core.ErrNotFound, after)
+	}
+	if old.version > current.version {
 		return Comparison{}, fmt.Errorf("%w: run %d asked question set version %d, newer than run %d's version %d; put the older run first",
-			core.ErrInvalid, before, oldVersion, after, newVersion)
+			core.ErrInvalid, before, old.version, after, current.version)
 	}
 	var m panel.QuestionMap
-	if oldSet != newSet {
-		if m, err = s.questionMap(ctx, oldSet, newSet); err != nil {
+	if old.id != current.id {
+		if m, err = s.questionMap(ctx, old.id, current.id); err != nil {
 			return Comparison{}, err
 		}
 	}
