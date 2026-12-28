@@ -541,6 +541,14 @@ func TestGoals(t *testing.T) {
 	if _, err := e.svc.UpdateGoal(e.ctx, imp.ID, search.GoalInput{Provider: search.Google, Metric: search.MetricClicks, WindowDays: 28, Target: 5, DueOn: "2028-03-15"}); !errors.Is(err, core.ErrConflict) {
 		t.Fatalf("updating a goal onto another's key: %v", err)
 	}
+	edit := search.GoalInput{Provider: search.Google, Metric: search.MetricClicks, WindowDays: 28, Target: 400, DueOn: "2028-04-01"}
+	updated, err := e.svc.UpdateGoal(e.ctx, imp.ID, edit)
+	if err != nil || updated.ID != imp.ID || updated.GoalInput != edit || updated.Progress == nil || updated.Progress.Value != 280 || updated.Progress.Fraction != 0.7 {
+		t.Fatalf("updated goal = %+v, progress = %+v, %v", updated, updated.Progress, err)
+	}
+	if _, err := e.svc.UpdateGoal(e.ctx, -1, edit); !errors.Is(err, core.ErrNotFound) {
+		t.Fatalf("updating a missing goal: %v", err)
+	}
 	if err := e.svc.DeleteGoal(e.ctx, imp.ID); err != nil {
 		t.Fatal(err)
 	}

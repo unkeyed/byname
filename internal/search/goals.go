@@ -77,17 +77,24 @@ type Progress struct {
 	DaysWithData int `json:"days_with_data"`
 }
 
+const goalColumns = `id, provider, metric, window_days, target, to_char(due_on, 'YYYY-MM-DD')`
+
+func scanGoal(row pgx.Row) (Goal, error) {
+	var g Goal
+	err := row.Scan(&g.ID, &g.Provider, &g.Metric, &g.WindowDays, &g.Target, &g.DueOn)
+	return g, err
+}
+
 // Goals lists every provider's goals by due date with their progress.
 // None exist until someone adds one.
 func (s *Service) Goals(ctx context.Context) ([]Goal, error) {
-	rows, err := s.db.Query(ctx, `SELECT id, provider, metric, window_days, target, to_char(due_on, 'YYYY-MM-DD') FROM goal
+	rows, err := s.db.Query(ctx, `SELECT `+goalColumns+` FROM goal
 		ORDER BY due_on, window_days, array_position(ARRAY['impressions', 'clicks', 'non_brand_clicks'], metric), provider, id`)
 	if err != nil {
 		return nil, err
 	}
 	goals, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Goal, error) {
-		var g Goal
-		return g, r.Scan(&g.ID, &g.Provider, &g.Metric, &g.WindowDays, &g.Target, &g.DueOn)
+		return scanGoal(r)
 	})
 	if err != nil {
 		return nil, err
@@ -137,17 +144,12 @@ func (s *Service) progress(ctx context.Context, goals []Goal) error {
 	return nil
 }
 
-func (s *Service) goal(ctx context.Context, id int64) (Goal, error) {
-	goals, err := s.Goals(ctx)
-	if err != nil {
+func (s *Service) withProgress(ctx context.Context, g Goal) (Goal, error) {
+	goals := []Goal{g}
+	if err := s.progress(ctx, goals); err != nil {
 		return Goal{}, err
 	}
-	for _, g := range goals {
-		if g.ID == id {
-			return g, nil
-		}
-	}
-	return Goal{}, fmt.Errorf("%w: no goal %d", core.ErrNotFound, id)
+	return goals[0], nil
 }
 
 // UpsertGoal adds a goal, or sets the target of the goal with the same
@@ -156,14 +158,13 @@ func (s *Service) UpsertGoal(ctx context.Context, in GoalInput) (Goal, error) {
 	if err := in.validate(); err != nil {
 		return Goal{}, err
 	}
-	var id int64
-	err := s.db.QueryRow(ctx, `INSERT INTO goal (provider, metric, window_days, target, due_on) VALUES ($1, $2, $3, $4, $5)
+	g, err := scanGoal(s.db.QueryRow(ctx, `INSERT INTO goal (provider, metric, window_days, target, due_on) VALUES ($1, $2, $3, $4, $5)
 		ON CONFLICT (provider, metric, window_days, due_on) DO UPDATE SET target = excluded.target, updated_at = now()
-		RETURNING id`, in.Provider, in.Metric, in.WindowDays, in.Target, in.DueOn).Scan(&id)
+		RETURNING `+goalColumns, in.Provider, in.Metric, in.WindowDays, in.Target, in.DueOn))
 	if err != nil {
 		return Goal{}, err
 	}
-	return s.goal(ctx, id)
+	return s.withProgress(ctx, g)
 }
 
 // UpdateGoal replaces goal id.
@@ -171,18 +172,18 @@ func (s *Service) UpdateGoal(ctx context.Context, id int64, in GoalInput) (Goal,
 	if err := in.validate(); err != nil {
 		return Goal{}, err
 	}
-	tag, err := s.db.Exec(ctx, `UPDATE goal SET provider = $2, metric = $3, window_days = $4, target = $5, due_on = $6, updated_at = $7 WHERE id = $1`,
-		id, in.Provider, in.Metric, in.WindowDays, in.Target, in.DueOn, s.now())
+	g, err := scanGoal(s.db.QueryRow(ctx, `UPDATE goal SET provider = $2, metric = $3, window_days = $4, target = $5, due_on = $6, updated_at = $7 WHERE id = $1
+		RETURNING `+goalColumns, id, in.Provider, in.Metric, in.WindowDays, in.Target, in.DueOn, s.now()))
 	if pg := (*pgconn.PgError)(nil); errors.As(err, &pg) && pg.Code == "23505" {
 		return Goal{}, fmt.Errorf("%w: a %s goal for %s over %d days due %s already exists", core.ErrConflict, in.Provider, in.Metric, in.WindowDays, in.DueOn)
+	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Goal{}, fmt.Errorf("%w: no goal %d", core.ErrNotFound, id)
 	}
 	if err != nil {
 		return Goal{}, err
 	}
-	if tag.RowsAffected() == 0 {
-		return Goal{}, fmt.Errorf("%w: no goal %d", core.ErrNotFound, id)
-	}
-	return s.goal(ctx, id)
+	return s.withProgress(ctx, g)
 }
 
 // DeleteGoal deletes goal id.
