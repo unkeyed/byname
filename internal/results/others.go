@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"time"
 
@@ -102,9 +103,13 @@ func (s *Service) OtherBrands(ctx context.Context, since *time.Time, sc Scope) (
 	if err := rows.Err(); err != nil {
 		return out, err
 	}
+	if len(byID) == 0 {
+		return out, nil
+	}
+	ids := slices.Collect(maps.Keys(byID))
 	rows, err = s.db.Query(ctx, `SELECT d.brand_id, q.id, q.text, count(*)`+scopedFrom+`
 			JOIN discovered_mention d ON d.answer_id = a.id AND d.offered IS NOT FALSE JOIN brand b ON b.id = d.brand_id AND b.kind = 'untracked'`+
-		scopedWhere+counted+`AND a.status <> 'failed' GROUP BY 1, 2, 3`, args...)
+		scopedWhere+counted+`AND a.status <> 'failed' AND d.brand_id = ANY($4) GROUP BY 1, 2, 3`, append(args, ids)...)
 	if err != nil {
 		return out, err
 	}

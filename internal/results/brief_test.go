@@ -134,3 +134,37 @@ func unrendered(t *testing.T, prompt string) {
 		}
 	}
 }
+
+func TestBriefExcerptWithAndWithoutCitations(t *testing.T) {
+	e := setup(t)
+	e.treg.SetBody(claudeLive, []byte(claudeLoses))
+	run := e.check(t)
+	prefix := strings.Repeat("界", 1495)
+	var question, answer int64
+	if err := e.db.QueryRow(ctx, `UPDATE answer SET text = $1
+		WHERE run_id = $2 AND surface_model_id = $3 AND question_id = (SELECT id FROM question WHERE text = $4)
+		RETURNING question_id, id`, "  "+prefix+", next word", run, e.pairID(t, engines.ClaudeCode), checkstest.Questions[0].Text).Scan(&question, &answer); err != nil {
+		t.Fatal(err)
+	}
+
+	check := func(wantLinks ...string) {
+		t.Helper()
+		b, err := e.results.Brief(ctx, question, run, results.Scope{Surface: engines.ClaudeCode})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(b.Lines) != 1 || !slices.Equal(b.Lines[0].Links, wantLinks) {
+			t.Fatalf("got lines %+v, want one with links %v", b.Lines, wantLinks)
+		}
+		if b.Lines[0].Excerpt != prefix+"…" || !strings.Contains(b.Prompt, "> "+prefix+"…") {
+			t.Error("expected the trimmed Unicode excerpt in the line and prompt")
+		}
+	}
+	check()
+	const other = "https://example.org/second"
+	if _, err := e.db.Exec(ctx, `INSERT INTO citation (answer_id, ord, url, domain, is_self) VALUES
+		($1, 8, $2, 'example.org', false), ($1, 3, $3, 'reviews.example', false)`, answer, other, reviewPage); err != nil {
+		t.Fatal(err)
+	}
+	check(reviewPage, other)
+}
