@@ -427,7 +427,7 @@ func TestSecondFactorThrottlesPerUser(t *testing.T) {
 	in, err := f.users.PasswordLogin(f.ctx, "ada@example.com", "correct-horse-battery", browser)
 	f.must(err)
 	for i := range 5 {
-		if _, err := f.users.SecondFactorCode(f.ctx, in.Pending, "000000", Client{IP: "198.51.100." + string(rune('1'+i))}); !errors.Is(err, errBadCode) {
+		if _, err := f.users.SecondFactorCode(f.ctx, in.Pending, "xxxxxx", Client{IP: "198.51.100." + string(rune('1'+i))}); !errors.Is(err, errBadCode) {
 			t.Fatalf("wrong code %d: %v", i+1, err)
 		}
 	}
@@ -743,7 +743,7 @@ func TestReauthenticate(t *testing.T) {
 	}
 
 	cur = stale()
-	if err := f.users.ReauthCode(f.ctx, cur, "000000", browser); !errors.Is(err, errBadCode) {
+	if err := f.users.ReauthCode(f.ctx, cur, "xxxxxx", browser); !errors.Is(err, errBadCode) {
 		t.Fatalf("wrong re-verification code: %v", err)
 	}
 	f.must(f.users.ReauthCode(f.ctx, cur, code(t, secret, time.Now().Add(totpPeriod*time.Second)), browser))

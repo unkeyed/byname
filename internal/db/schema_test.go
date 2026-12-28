@@ -91,27 +91,21 @@ func quoted(def string) []string {
 	return vals
 }
 
-func migratedSchemas(t *testing.T) (*pgxpool.Pool, []string) {
-	t.Helper()
-	pool := testdb.New(t)
-	w, err := db.CreateEntity(context.Background(), pool, "Second", "second")
-	if err != nil {
-		t.Fatal(err)
-	}
-	return pool, []string{"public", w.Schema.String()}
-}
-
 func sorted(vals []string) []string {
 	vals = slices.Clone(vals)
 	slices.Sort(vals)
 	return vals
 }
 
-// TestPanelChecksMatchEngines fails when the surface, fidelity, match mode
-// or brand kind CHECKs allow other values than the Go code that writes
-// them.
+// Compare the migrated constraints and tracked_brand views with the Go
+// values they must accept. Only the public schema stores credentials.
 func TestPanelChecksMatchEngines(t *testing.T) {
-	pool, schemas := migratedSchemas(t)
+	pool := testdb.New(t)
+	w, err := db.CreateEntity(context.Background(), pool, "Second", "second")
+	if err != nil {
+		t.Fatal(err)
+	}
+	schemas := []string{"public", w.Schema.String()}
 	var surfaces []string
 	for _, s := range engines.All() {
 		surfaces = append(surfaces, string(s.Surface))
@@ -136,6 +130,26 @@ func TestPanelChecksMatchEngines(t *testing.T) {
 			}
 		}
 	}
+
+	for _, schema := range schemas {
+		var def string
+		if err := pool.QueryRow(context.Background(), `SELECT pg_get_viewdef(to_regclass($1))`, schema+".tracked_brand").Scan(&def); err != nil {
+			t.Fatal(err)
+		}
+		if got, want := quoted(def), sorted(kindStrings(panel.TrackedKinds)); !slices.Equal(got, want) {
+			t.Errorf("%s.tracked_brand holds kinds %v, panel.TrackedKinds is %v", schema, got, want)
+		}
+	}
+
+	var kinds []string
+	for _, k := range engines.CredentialKinds {
+		kinds = append(kinds, string(k))
+	}
+	for _, got := range checkValues(t, pool, "public", "credential", "kind") {
+		if want := sorted(kinds); !slices.Equal(got, want) {
+			t.Errorf("credential CHECK (kind IN ...) allows %v, internal/engines has %v", got, want)
+		}
+	}
 }
 
 func routeStrings() []string {
@@ -152,30 +166,4 @@ func kindStrings(kinds []panel.BrandKind) []string {
 		out[i] = string(k)
 	}
 	return out
-}
-
-func TestTrackedBrandMatchesPanel(t *testing.T) {
-	pool, schemas := migratedSchemas(t)
-	for _, schema := range schemas {
-		var def string
-		if err := pool.QueryRow(context.Background(), `SELECT pg_get_viewdef(to_regclass($1))`, schema+".tracked_brand").Scan(&def); err != nil {
-			t.Fatal(err)
-		}
-		if got, want := quoted(def), sorted(kindStrings(panel.TrackedKinds)); !slices.Equal(got, want) {
-			t.Errorf("%s.tracked_brand holds kinds %v, panel.TrackedKinds is %v", schema, got, want)
-		}
-	}
-}
-
-func TestCredentialKindsMatchEngines(t *testing.T) {
-	pool := testdb.New(t)
-	var kinds []string
-	for _, k := range engines.CredentialKinds {
-		kinds = append(kinds, string(k))
-	}
-	for _, got := range checkValues(t, pool, "public", "credential", "kind") {
-		if want := sorted(kinds); !slices.Equal(got, want) {
-			t.Errorf("credential CHECK (kind IN ...) allows %v, internal/engines has %v", got, want)
-		}
-	}
 }

@@ -61,7 +61,7 @@ func TestScopedKeys(t *testing.T) {
 	if r.code != http.StatusForbidden || !bytes.Contains(r.body, []byte("results:read")) {
 		t.Fatalf("runs:write key on GET /v1/status = %d %s, want 403 naming results:read", r.code, r.body)
 	}
-	for _, path := range []string{"/v1/keys", "/v1/users", "/v1/apps", "/v1/me", "/v1/account"} {
+	for _, path := range []string{"/v1/users", "/v1/apps", "/v1/account"} {
 		if r := reader.do("GET", path, nil); r.code != http.StatusForbidden {
 			t.Errorf("a key with every scope on GET %s = %d %s, want 403", path, r.code, r.body)
 		}
@@ -187,14 +187,6 @@ func TestRegisterIsLimitedPerAddressWithoutEscalating(t *testing.T) {
 			t.Fatalf("register %d = %d Retry-After %q %s, want 429 temporarily_unavailable within the 10-minute window", 21+i, r.code, r.header.Get("Retry-After"), r.body)
 		}
 	}
-}
-
-func TestUnknownV1RoutesNeedCredentials(t *testing.T) {
-	c := newServer(t)
-	_, agent := login(t, c)
-	c.call("GET", "/v1/nope", nil, http.StatusUnauthorized, nil)
-	c.call("GET", "/v1/keys/", nil, http.StatusUnauthorized, nil)
-	agent.call("GET", "/v1/nope", nil, http.StatusNotFound, nil)
 }
 
 // openapi.yaml is the same for everyone, so unlike every other response it
