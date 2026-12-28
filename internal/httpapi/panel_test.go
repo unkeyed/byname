@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -141,13 +142,16 @@ func TestConfigureAndReadAChecksResults(t *testing.T) {
 	if len(answers) != 4 || len(answers[0].Mentions) == 0 {
 		t.Fatalf("answers = %+v", answers)
 	}
-	var answer struct {
-		Text string          `json:"text"`
-		Raw  json.RawMessage `json:"raw"`
+	path := fmt.Sprintf("/v1/answers/%d", answers[0].ID)
+	var full, compact map[string]json.RawMessage
+	get(path, &full)
+	if len(full["text"]) <= 2 || len(full["raw"]) == 0 || full["raw"][0] != '{' {
+		t.Fatal("want answer text and the raw JSON object by default")
 	}
-	get(fmt.Sprintf("/v1/answers/%d", answers[0].ID), &answer)
-	if answer.Text == "" || len(answer.Raw) < 2 || answer.Raw[0] != '{' {
-		t.Fatalf("answer = %+v, want its text and the raw JSON object", answer)
+	get(path+"?include_raw=false", &compact)
+	full["raw"] = json.RawMessage("null")
+	if !reflect.DeepEqual(compact, full) {
+		t.Fatal("include_raw=false should only change raw to null")
 	}
 	var compare struct {
 		Counts map[string]int `json:"counts"`

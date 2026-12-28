@@ -116,6 +116,24 @@ func (e *env) count(t *testing.T, sql string, args ...any) int {
 	return n
 }
 
+func TestReadyRequiresDiscoveryAndOnboarding(t *testing.T) {
+	e := setup(t, nil)
+	e.setFind(t, false)
+	if ready, err := e.found.Ready(ctx); err != nil || ready {
+		t.Fatalf("with discovery off: ready=%v, err=%v", ready, err)
+	}
+	e.setFind(t, true)
+	if ready, err := e.found.Ready(ctx); err != nil || !ready {
+		t.Fatalf("with discovery on: ready=%v, err=%v", ready, err)
+	}
+	if _, err := e.db.Exec(ctx, `UPDATE instance_settings SET onboarded_at = NULL`); err != nil {
+		t.Fatal(err)
+	}
+	if ready, err := e.found.Ready(ctx); err != nil || ready {
+		t.Fatalf("before onboarding: ready=%v, err=%v", ready, err)
+	}
+}
+
 func TestCheckReadsEachAnswerForBrandsNobodyTracks(t *testing.T) {
 	e := setup(t, nil)
 	run := e.check(t, true)
