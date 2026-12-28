@@ -106,6 +106,7 @@ func Build(w db.Entity, pool db.Pool, o Options) (app.Services, func(context.Con
 				OtherBrands: []scheduler.Ticker{brands, logoLookups}, MCPReview: svc.MCPGrade, Crawlers: svc.Crawlers}).Run(ctx)
 		})
 		jobs.Go(func() { alerts.Run(ctx) })
+		jobs.Go(func() { res.KeepSources(ctx, log) })
 		jobs.Wait()
 	}
 	return svc, run

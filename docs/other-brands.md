@@ -47,7 +47,7 @@ Answers stored before reading was on, or whose check stopped before they were re
 
 A brand is listed once answers to at least 3 different questions offered it as a choice. A brand answers only mention along the way is never listed, however often. Change the 3 under **Settings > Competitors > Other brands**, from 1 to 50. Answers read before Byname asked whether a brand was offered count as offering every brand they name.
 
-Each brand shows how many of the answers in the selected range named it, the questions it was named for most, and the change between the latest check and the one before. The list counts only answers that count in scores, so a question that [names your brand](scores.md#questions-that-name-your-brand) adds nothing.
+Each brand shows how many of the answers in the selected range named it, the questions it was named for most, and the change between the latest check and the one before. The list counts only answers that count in scores, so a question that [names your brand](scores.md#questions-that-name-your-brand) adds nothing. It opens with the 8 named in the most answers, and **Show 50 more** adds the next ones.
 
 - **Track** makes it a competitor, with every spelling answers used as an alias. It counts in share of mentions and every other score from then on, and Byname scores every past answer again, locally and for free, so its history is there at once.
 - **Not a competitor** takes it off the list. Its answers are still read, and **Not competitors** above the list brings it back.

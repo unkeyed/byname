@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 
@@ -56,6 +57,14 @@ type call struct {
 	// via is the pair's surface on its route: the adapter that asks and the
 	// endpoint stored on the answer.
 	via config.Binding
+	// attempt counts the calls made so far, 0 before the first.
+	attempt int
+	// keyNumber ends the idempotency key, and waited is how long Treg has
+	// asked to wait for the first call with that key.
+	keyNumber int
+	waited    time.Duration
+	// backoffs counts the times Treg asked to wait before calling again.
+	backoffs int
 }
 
 // outcome is why a run stopped queueing calls, the first reason wins.
@@ -238,37 +247,118 @@ func (s *Service) overBudget(p plan, out *outcome) bool {
 	return false
 }
 
+// callQueue hands out a run's calls in order, except that a pair whose calls
+// run out of time does not get to hold every slot while others wait.
+type callQueue struct {
+	slots   int
+	waiting []call
+	// flying counts the calls in flight per pair, and late holds the pairs
+	// whose last call to end ran out of time.
+	flying map[int64]int
+	late   map[int64]bool
+}
+
+// next is the index of the call to make in a free slot. While other pairs
+// have calls waiting, a late pair gets one call at a time, which finds out
+// when it answers again, and late pairs together at most half the slots.
+// With one slot they go last. No call is dropped, only put off.
+func (q *callQueue) next() int {
+	if !slices.ContainsFunc(q.waiting, func(c call) bool { return !q.late[c.pair.ID] }) {
+		return 0
+	}
+	late := 0
+	for pair := range q.late {
+		late += q.flying[pair]
+	}
+	return slices.IndexFunc(q.waiting, func(c call) bool {
+		return !q.late[c.pair.ID] || q.flying[c.pair.ID] == 0 && late < q.slots/2
+	})
+}
+
+// take removes call i from the queue and counts it in flight.
+func (q *callQueue) take(i int) call {
+	c := q.waiting[i]
+	q.waiting = slices.Delete(q.waiting, i, i+1)
+	q.flying[c.pair.ID]++
+	return c
+}
+
+// putBack queues a call for its next attempt, ahead of the calls not yet
+// begun.
+func (q *callQueue) putBack(c call) {
+	q.waiting = slices.Insert(q.waiting, 0, c)
+}
+
+// ended is how a call left its slot.
+type ended struct {
+	call call
+	// again is whether the call ran out of time with attempts left.
+	again bool
+	pace  pace
+}
+
+// pace is what a call's last attempt says about its pair.
+type pace int
+
+const (
+	// unknown is a refusal, which says nothing about the AI app.
+	unknown pace = iota
+	onTime
+	tooLate
+)
+
 // execute asks every call with at most concurrency in flight. Before each
 // new call it waits for a free slot and checks the caps against the spend
 // recorded so far, so with concurrency 1 the run stops right after the call
-// that reached a cap.
+// that reached a cap. A call already begun gets its remaining attempts even
+// then, since its first one may have been paid for.
 func (s *Service) execute(ctx context.Context, p plan, out *outcome) {
-	slots := make(chan struct{}, p.settings.Concurrency)
-	var wg sync.WaitGroup
-	for _, c := range p.calls {
-		select {
-		case slots <- struct{}{}:
-		case <-ctx.Done():
-			wg.Wait()
+	q := &callQueue{slots: p.settings.Concurrency, waiting: slices.Clone(p.calls), flying: map[int64]int{}, late: map[int64]bool{}}
+	done := make(chan ended)
+	flying := 0
+	for {
+		for flying < q.slots && len(q.waiting) > 0 && ctx.Err() == nil {
+			i := q.next()
+			if q.waiting[i].attempt == 0 && (out.stopped() || s.overBudget(p, out)) {
+				q.waiting = slices.DeleteFunc(q.waiting, func(c call) bool { return c.attempt == 0 })
+				continue
+			}
+			c := q.take(i)
+			flying++
+			go func() { done <- s.attempt(ctx, p, c, out) }()
+		}
+		if flying == 0 {
 			return
 		}
-		if out.stopped() || s.overBudget(p, out) {
-			<-slots
-			break
+		e := <-done
+		flying--
+		pair := e.call.pair.ID
+		q.flying[pair]--
+		switch e.pace {
+		case tooLate:
+			q.late[pair] = true
+		case onTime:
+			delete(q.late, pair)
 		}
-		wg.Go(func() {
-			defer func() { <-slots }()
-			if err := s.ask(ctx, p, c, out); err != nil && ctx.Err() == nil {
-				s.log.Error("store answer", "run", p.runID, "question", c.question.ID, "pair", c.pair.ID, "sample", c.sample, "err", err)
-				if permanent(err) {
-					out.stop(Failed, "could not store an answer: "+err.Error(), "")
-				} else {
-					out.halt(err)
-				}
-			}
-		})
+		if e.again {
+			q.putBack(e.call)
+		}
 	}
-	wg.Wait()
+}
+
+// attempt runs ask in a slot and stops the run when its answer could not
+// be stored.
+func (s *Service) attempt(ctx context.Context, p plan, c call, out *outcome) ended {
+	e, err := s.ask(ctx, p, c, out)
+	if err != nil && ctx.Err() == nil {
+		s.log.Error("store answer", "run", p.runID, "question", c.question.ID, "pair", c.pair.ID, "sample", c.sample, "err", err)
+		if permanent(err) {
+			out.stop(Failed, "could not store an answer: "+err.Error(), "")
+		} else {
+			out.halt(err)
+		}
+	}
+	return e
 }
 
 // ask makes one call with retries through the pair's route and stores its
@@ -276,8 +366,9 @@ func (s *Service) execute(ctx context.Context, p plan, out *outcome) {
 // to wait, and otherwise stops the run. A refusal about this call alone
 // leaves a failed answer and the run goes on. When ctx ends mid-call nothing
 // is stored, so a resumed run asks again with the same idempotency key and
-// Treg replays the answer.
-func (s *Service) ask(ctx context.Context, p plan, c call, out *outcome) error {
+// Treg replays the answer. A call that runs out of time gives its slot back
+// before its next attempt, so a hung app's retries wait their turn too.
+func (s *Service) ask(ctx context.Context, p plan, c call, out *outcome) (ended, error) {
 	req := engines.Request{
 		Question: c.question.Text, Surface: c.pair.Surface, Model: c.pair.Model, ForceWebSearch: c.pair.ForceWebSearch,
 		Location: p.settings.Market, Language: p.settings.Language,
@@ -285,10 +376,11 @@ func (s *Service) ask(ctx context.Context, p plan, c call, out *outcome) error {
 	timeout := time.Duration(p.settings.TimeoutS) * time.Second
 	var res engines.Result
 	var err error
-	attempt, backoffs := 1, 0
-	// keyNumber ends the idempotency key, and waited is how long Treg has
-	// asked to wait for the first call with that key.
-	keyNumber, waited := 1, time.Duration(0)
+	last := unknown
+	if c.attempt == 0 {
+		c.keyNumber = 1
+	}
+	c.attempt++
 	cell := fmt.Sprintf("byname/%srun-%d/q-%d/sm-%d", db.KeyScope(s.db), p.runID, c.question.ID, c.pair.ID)
 	// The first sample keeps the key from before samples, so a call in
 	// flight across the upgrade replays instead of being paid twice.
@@ -297,63 +389,77 @@ func (s *Service) ask(ctx context.Context, p plan, c call, out *outcome) error {
 	}
 calls:
 	for {
-		req.IdempotencyKey = fmt.Sprintf("%s/%d", cell, keyNumber)
+		req.IdempotencyKey = fmt.Sprintf("%s/%d", cell, c.keyNumber)
 		callCtx, cancel := context.WithTimeout(ctx, timeout)
 		res, err = c.via.Adapter.Call(callCtx, req)
+		timedOut := err != nil && callCtx.Err() != nil
 		cancel()
 		if ctx.Err() != nil {
-			return nil
+			return ended{call: c}, nil
 		}
 		refusal, refused := errors.AsType[*engines.Refusal](err)
 		switch {
+		case refused:
+			last = unknown
+		case timedOut:
+			last = tooLate
+		default:
+			last = onTime
+		}
+		switch {
 		case refused && refusal.InProgress():
-			if waited >= timeout {
+			if c.waited >= timeout {
+				last = tooLate
 				break calls
 			}
-			wait := min(backoffFor(refusal, 1), timeout-waited)
-			waited += wait
+			wait := min(backoffFor(refusal, 1), timeout-c.waited)
+			c.waited += wait
 			if s.sleep(ctx, wait) != nil {
-				return nil
+				return ended{call: c}, nil
 			}
 			continue
 		case refused && refusal.OverMaxCost():
 			break calls
 		case refused && !refusal.AnswerLost():
-			if backoffCodes[refusal.StatusCode] && backoffs < maxBackoffs {
-				backoffs++
-				if s.sleep(ctx, backoffFor(refusal, backoffs)) != nil {
-					return nil
+			if backoffCodes[refusal.StatusCode] && c.backoffs < maxBackoffs {
+				c.backoffs++
+				if s.sleep(ctx, backoffFor(refusal, c.backoffs)) != nil {
+					return ended{call: c}, nil
 				}
 				continue
 			}
 			out.stop(Refused, refusal.Error(), refusal.Code)
-			return nil
+			return ended{call: c}, nil
 		case err == nil && res.Status != engines.StatusFailed:
 			break calls
 		}
-		if attempt > p.settings.Retries {
+		if c.attempt > p.settings.Retries {
 			break
 		}
-		attempt++
+		if timedOut && !refused {
+			return ended{call: c, again: true, pace: tooLate}, nil
+		}
+		c.attempt++
 		// A failed answer, or one Treg no longer has, is all its key will
 		// ever give. After a timeout or a dropped connection the key may
 		// still hold an answer that was paid for, so the retry keeps it.
 		if err == nil || refused {
-			keyNumber++
+			c.keyNumber++
 		}
 	}
+	end := ended{call: c, pace: last}
 	if err != nil {
 		res = engines.Result{Status: engines.StatusFailed, Error: err.Error()}
 	}
-	answerID, spent, err := s.storeRetrying(ctx, p, c, res, attempt)
+	answerID, spent, err := s.storeRetrying(ctx, p, c, res, c.attempt)
 	if err != nil {
-		return err
+		return end, err
 	}
 	out.setSpent(spent)
 	if p.find && res.Status == engines.StatusOK && !s.overBudget(p, out) {
 		s.findBrands(ctx, p, answerID, res.Text, out)
 	}
-	return nil
+	return end, nil
 }
 
 // findBrands reads a stored answer for other brands and adds what that
