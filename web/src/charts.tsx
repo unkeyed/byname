@@ -2,7 +2,22 @@ import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import { axisLabels } from "./lines";
 import { cx, Icon, useMedia } from "./ui";
 
-export function TableToggle() {
+/**
+ * A chart's figures as a table, behind a toggle. The table renders on first
+ * open, since a year of checks is thousands of cells. It then stays, so closing
+ * it keeps its scroll position.
+ */
+export function ChartTable({ className, children }: { className?: string; children: ReactNode }) {
+  const [opened, setOpened] = useState(false);
+  return (
+    <details className={cx("group/table text-xs", className)} onToggle={(e) => e.currentTarget.open && setOpened(true)}>
+      <TableToggle />
+      {opened && children}
+    </details>
+  );
+}
+
+function TableToggle() {
   return (
     <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-inner font-medium text-muted hover:text-fg md:min-h-6">
       <Icon name="table" className="size-3.5" />
