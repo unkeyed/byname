@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/unkeyed/byname/internal/checks"
@@ -514,6 +515,27 @@ func TestRunCompletesWhenTheDatabaseDropsItsConnections(t *testing.T) {
 	}
 	if r := e.run(t, id); r.Status != checks.Completed || r.Answers != 12 || r.Failed != 0 {
 		t.Fatalf("after the database dropped every connection mid-check: %+v, want completed with all 12 answers", r)
+	}
+}
+
+type idlePool struct{ *pgxpool.Pool }
+
+func (idlePool) Begin(context.Context) (pgx.Tx, error) {
+	return nil, fmt.Errorf("idle worker opened a transaction")
+}
+
+func TestIdleWorkerSkipsLeaseTransaction(t *testing.T) {
+	e := setup(t, nil)
+	idle := checks.New(idlePool{e.db}, e.config, checks.Options{})
+	if err := idle.Work(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	e.runNow(t)
+	if err := e.checks.Work(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := idle.Work(t.Context()); err != nil {
+		t.Fatal(err)
 	}
 }
 

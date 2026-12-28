@@ -279,6 +279,13 @@ func (s *Service) Work(ctx context.Context) error {
 // none or another process's lease on one has not passed. Lease times are
 // the database's clock, so processes with skewed clocks agree.
 func (s *Service) claim(ctx context.Context) (int64, error) {
+	// Skip the lease transaction on idle polls. A run queued just after
+	// this read is picked up on the next wake or tick. The UPDATE still
+	// checks for open work and competing leases under the lock.
+	var open bool
+	if err := s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM run WHERE status IN ('queued', 'running'))`).Scan(&open); err != nil || !open {
+		return 0, err
+	}
 	var id int64
 	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(`+leaseLock+`)`); err != nil {
