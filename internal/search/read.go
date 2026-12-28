@@ -20,8 +20,10 @@ type Terms interface {
 
 // branded is the SQL test for a branded query: it contains a branded term,
 // ignoring case. $terms names the parameter holding the lowercased terms.
+// The patterns are built once a statement, not once a row, and escaped, so
+// a term's own %, _ and \ match only themselves.
 func branded(terms string) string {
-	return `EXISTS (SELECT 1 FROM unnest(` + terms + `::text[]) t WHERE strpos(lower(query), t) > 0)`
+	return `lower(query) LIKE ANY (ARRAY(SELECT '%' || regexp_replace(t, '([\\%_])', '\\\1', 'g') || '%' FROM unnest(` + terms + `::text[]) t))`
 }
 
 // avgPosition weights position by impressions over the rows that have one.
