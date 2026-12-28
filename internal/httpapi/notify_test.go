@@ -210,6 +210,43 @@ func TestACheckNotifiesEveryChannelWithTheComparison(t *testing.T) {
 	}
 }
 
+func TestAlertCountOnly(t *testing.T) {
+	c := newServer(t)
+	person, agent := login(t, c)
+	for i := range 100 {
+		if err := c.svc.Notify.Emit(t.Context(), notify.Event{Subject: fmt.Sprintf("search/%d", i), Payload: notify.SearchMovedPayload{
+			Provider: "google", Engine: "Google", Metric: "clicks", WindowDays: 28, Before: 100, After: 150,
+		}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := c.svc.Notify.Emit(t.Context(), notify.Event{Subject: "token", Payload: notify.TokenExpiringPayload{}}); err != nil {
+		t.Fatal(err)
+	}
+
+	var list notify.AlertList
+	full := agent.call("GET", "/v1/alerts?limit=100", nil, http.StatusOK, &list)
+	if len(list.Alerts) != 100 || list.Unread != 100 {
+		t.Fatalf("full list: %d alerts, %d unread", len(list.Alerts), list.Unread)
+	}
+	count := func(who client, query string, want int) int {
+		t.Helper()
+		var got notify.AlertList
+		r := who.call("GET", "/v1/alerts?count_only=true"+query, nil, http.StatusOK, &got)
+		if got.Alerts == nil || len(got.Alerts) != 0 || got.Unread != want {
+			t.Fatalf("count: %s, want [] and %d unread", r.body, want)
+		}
+		return len(r.body)
+	}
+	t.Logf("full %d bytes, count %d bytes", len(full.body), count(agent, "", 100))
+	count(person, "&limit=1", 101) // Only the admin session sees the expiring token.
+	person.call("POST", "/v1/alerts/read", map[string]any{"ids": []int64{list.Alerts[0].ID}}, http.StatusOK, nil)
+	count(agent, "&unread=true", 99)
+	for _, limit := range []string{"bad", "-1", "201"} {
+		agent.call("GET", "/v1/alerts?count_only=true&limit="+limit, nil, http.StatusBadRequest, nil)
+	}
+}
+
 func firstBody(reqs []notifytest.Request) string {
 	if len(reqs) == 0 {
 		return ""
