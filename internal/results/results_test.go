@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -583,11 +584,11 @@ func TestACellOfSeveralAnswersReadsAsMostOfThem(t *testing.T) {
 		}
 	}
 	allNamed, err := e.results.Gaps(ctx, after, results.Scope{})
-	if err != nil || allNamed.Answered != 11 || len(allNamed.Gaps) != 0 {
+	if err != nil || allNamed.RunID != after || allNamed.Answered != 11 || allNamed.Gaps == nil || len(allNamed.Gaps) != 0 {
 		t.Errorf("gaps after = %+v %v, want no missed questions in 11 scored answers", allNamed, err)
 	}
 	noAnswers, err := e.results.Gaps(ctx, after, results.Scope{Surface: engines.ClaudeCode, Model: "not-checked"})
-	if err != nil || noAnswers.RunID != after || noAnswers.Answered != 0 || len(noAnswers.Gaps) != 0 {
+	if err != nil || noAnswers.RunID != after || noAnswers.Answered != 0 || noAnswers.Gaps == nil || len(noAnswers.Gaps) != 0 {
 		t.Errorf("gaps on unchecked model = %+v %v, want no scored answers", noAnswers, err)
 	}
 
@@ -662,17 +663,20 @@ func TestACellOfSeveralAnswersReadsAsMostOfThem(t *testing.T) {
 			t.Errorf("tied point = %+v, want 1 of 2 named, no position, lost", p)
 		}
 	}
-	gaps, err = e.results.Gaps(ctx, tied, results.Scope{})
-	if err != nil {
+	if _, err := e.db.Exec(ctx, `INSERT INTO citation(answer_id,ord,url,domain,is_self)
+		SELECT id,1,'https://example.org/'||sample,'example.org',false FROM answer WHERE run_id = $1 AND question_id = $2`, tied, q1); err != nil {
 		t.Fatal(err)
 	}
-	for _, g := range gaps.Gaps {
-		if g.Question.ID != q1 {
-			continue
-		}
-		if len(g.Pairs) != 1 || g.Pairs[0].Named || g.Pairs[0].Position != nil || g.Pairs[0].NamedAnswers != 1 {
-			t.Errorf("tied gap = %+v, want Claude 1 of 2 named, no position", g)
-		}
+	gaps, err = e.results.Gaps(ctx, tied, results.Scope{})
+	if err != nil || gaps.Answered != 4 || len(gaps.Gaps) != 1 || gaps.Gaps[0].Question.ID != q1 || len(gaps.Gaps[0].Pairs) != 1 {
+		t.Fatalf("tied gaps = %+v %v, want only the tied question and all four readable answers counted", gaps, err)
+	}
+	pair := gaps.Gaps[0].Pairs[0]
+	if pair.Named || pair.Position != nil || pair.NamedAnswers != 1 {
+		t.Errorf("tied gap = %+v, want Claude 1 of 2 named, no position", pair)
+	}
+	if !slices.Equal(pair.Links, []string{"https://example.org/1", "https://example.org/2", "https://example.org/3"}) {
+		t.Errorf("links = %v, want every sample in order", pair.Links)
 	}
 	prompts, err = e.results.Prompts(ctx, nil, results.Scope{})
 	if err != nil {
