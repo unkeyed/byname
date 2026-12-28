@@ -59,6 +59,18 @@ type Summary struct {
 	Previous *Period  `json:"previous" jsonschema:"the window before current; null without data there"`
 }
 
+const dataSiteSQL = `SELECT coalesce(
+		(SELECT site FROM search_connection WHERE provider = $1 AND site IS NOT NULL),
+		(SELECT site FROM search_site_daily WHERE provider = $1 ORDER BY day DESC LIMIT 1), '') AS site`
+
+// dataSite is the site the read API reports on for p: the connected one,
+// else the one with the latest stored day. "" when there is neither.
+func (s *Service) dataSite(ctx context.Context, p Provider) (string, error) {
+	var site string
+	err := s.db.QueryRow(ctx, dataSiteSQL, p).Scan(&site)
+	return site, err
+}
+
 // scope is the site the read API reports on for a provider, and the days
 // its windows end on.
 type scope struct {
@@ -80,15 +92,17 @@ func (s *Service) scope(ctx context.Context, p Provider) (scope, bool, error) {
 		return scope{}, false, err
 	}
 	sc := scope{spec: sp}
-	if sc.site, err = s.dataSite(ctx, p); err != nil || sc.site == "" {
-		return sc, false, err
-	}
+	// Select the site once. The aggregate keeps it even before its first sync.
 	var first, last, final *time.Time
-	if err := s.db.QueryRow(ctx, `SELECT min(day), max(day), max(day) FILTER (WHERE is_final) FROM search_site_daily WHERE provider = $1 AND site = $2`, p, sc.site).
-		Scan(&first, &last, &final); err != nil {
+	if err := s.db.QueryRow(ctx, `WITH chosen AS MATERIALIZED (`+dataSiteSQL+`)
+		SELECT chosen.site, days.*
+		FROM chosen CROSS JOIN LATERAL (
+			SELECT min(day), max(day), max(day) FILTER (WHERE is_final)
+			FROM search_site_daily WHERE provider = $1 AND site = chosen.site
+		) days`, p).Scan(&sc.site, &first, &last, &final); err != nil {
 		return sc, false, err
 	}
-	if first == nil {
+	if sc.site == "" || first == nil {
 		return sc, false, nil
 	}
 	sc.first, sc.latest, sc.final = dayOf(*first), dayOf(*last), dayOf(*last)
