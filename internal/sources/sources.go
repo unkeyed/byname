@@ -46,6 +46,10 @@ const (
 // robotsToken is the product token robots.txt groups name Byname by.
 const robotsToken = "byname"
 
+// robotsUnread starts the error of a page left unread because its host's
+// robots.txt could not be. due finds those pages by it.
+const robotsUnread = "robots.txt could not be read: "
+
 var lock = db.EntityLock("byname.sources.fetch")
 
 type Options struct {
@@ -55,6 +59,11 @@ type Options struct {
 	// RefetchAfter is how old a page's last fetch gets before it is fetched
 	// again. Default 7 days.
 	RefetchAfter time.Duration
+	// RetryRobots is how long the pages of a host whose robots.txt could not
+	// be read wait instead of RefetchAfter. Default 6 hours: a site down for
+	// a moment is read the same day, and one that is gone costs a round one
+	// request four times a day.
+	RetryRobots time.Duration
 	// Timeout bounds each request, robots.txt included. Default 15s.
 	Timeout time.Duration
 	// MaxBody is the largest page read, in bytes. Default 2 MiB.
@@ -89,6 +98,9 @@ type Service struct {
 func New(db db.Pool, cfg *config.Service, o Options) *Service {
 	if o.RefetchAfter == 0 {
 		o.RefetchAfter = 7 * 24 * time.Hour
+	}
+	if o.RetryRobots == 0 {
+		o.RetryRobots = 6 * time.Hour
 	}
 	if o.Timeout == 0 {
 		o.Timeout = 15 * time.Second
@@ -168,17 +180,18 @@ func (s *Service) Run(ctx context.Context) (int, error) {
 // wait. A page no answer cites any more is left alone, since reading it again
 // can cost money.
 func (s *Service) due(ctx context.Context) ([]string, error) {
+	now := s.o.Now()
 	rows, err := s.db.Query(ctx, `SELECT url FROM (
 			SELECT url, fetched_at, row_number() OVER (PARTITION BY lower(split_part(url, '/', 3)) ORDER BY fetched_at NULLS FIRST, url) AS turn FROM (
 				SELECT DISTINCT c.url, NULL::timestamptz AS fetched_at FROM citation c
 				WHERE NOT EXISTS (SELECT 1 FROM source_page p WHERE p.url = c.url)
 				UNION ALL
 				SELECT p.url, p.fetched_at FROM source_page p
-				WHERE p.fetched_at < $1
+				WHERE (p.fetched_at < $1 OR (p.fetched_at < $2 AND p.status = 'failed' AND starts_with(p.error, $3)))
 				AND EXISTS (SELECT 1 FROM citation c WHERE c.url = p.url)
 			) d
-		) t ORDER BY fetched_at IS NOT NULL, turn, fetched_at, url LIMIT $2`,
-		s.o.Now().Add(-s.o.RefetchAfter), s.o.PerRound)
+		) t ORDER BY fetched_at IS NOT NULL, turn, fetched_at, url LIMIT $4`,
+		now.Add(-s.o.RefetchAfter), now.Add(-s.o.RetryRobots), robotsUnread, s.o.PerRound)
 	if err != nil {
 		return nil, err
 	}
@@ -289,7 +302,7 @@ func (s *Service) fetchAll(ctx context.Context, job int64, due []string) (int, e
 				if o.err != nil {
 					p = failure(c.page(), o.err)
 					if p.status == StatusFailed {
-						p.err = "robots.txt could not be read: " + p.err
+						p.err = robotsUnread + p.err
 					}
 				} else {
 					p = f.fetch(ctx, c, o.rules)

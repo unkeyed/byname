@@ -414,6 +414,56 @@ func TestOneSiteIsPacedAsOneHoweverItIsSpelled(t *testing.T) {
 	}
 }
 
+// A site that is down for a moment must not lose its pages for a week. Its
+// robots.txt is asked for once a round, however many pages wait on it.
+func TestPagesWaitHoursNotDaysForAnUnreadableRobots(t *testing.T) {
+	e := setup(t)
+	var down atomic.Bool
+	var asked atomic.Int32
+	down.Store(true)
+	srv := serve(t, site{
+		"/robots.txt": func(w http.ResponseWriter, r *http.Request) {
+			asked.Add(1)
+			if down.Load() {
+				w.WriteHeader(http.StatusServiceUnavailable)
+				return
+			}
+			http.NotFound(w, r)
+		},
+		"/a": html(article("Contoso")), "/b": html(article("Contoso")), "/c": html(article("Contoso")),
+	})
+	e.cite(t, srv.URL+"/a", srv.URL+"/b", srv.URL+"/c", srv.URL+"/gone")
+	// Marking pages asks the site for nothing, so it must not pause for it.
+	short, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	if n, err := e.service(sources.Options{HostDelay: time.Hour}).Run(short); err != nil || n != 4 || asked.Load() != 1 {
+		t.Fatalf("Run = %d, %v after %d robots.txt requests; want 4 pages after 1", n, err, asked.Load())
+	}
+	if p := e.page(t, srv.URL+"/a"); p.status != "failed" || !strings.HasPrefix(p.err, "robots.txt could not be read: ") {
+		t.Errorf("page = %+v, want why it was not read", p)
+	}
+	svc := e.service(sources.Options{})
+	e.now = e.now.Add(5 * time.Hour)
+	if n, err := svc.Run(ctx); err != nil || n != 0 {
+		t.Fatalf("5 hours later = %d, %v; want nothing due yet", n, err)
+	}
+	down.Store(false)
+	e.now = e.now.Add(2 * time.Hour)
+	if n, err := svc.Run(ctx); err != nil || n != 4 {
+		t.Fatalf("7 hours later = %d, %v; want the pages tried again", n, err)
+	}
+	if p := e.page(t, srv.URL+"/a"); p.status != "ok" || p.err != "" {
+		t.Errorf("page = %+v, want it read once the site is back", p)
+	}
+	e.now = e.now.Add(24 * time.Hour)
+	if n, err := svc.Run(ctx); err != nil || n != 0 {
+		t.Errorf("a day later = %d, %v; want nothing: read pages and the site's own 404 wait their week", n, err)
+	}
+	if n := len(e.treg.Calls()); n != 1 {
+		t.Errorf("%d Treg calls, want only the one for the 404", n)
+	}
+}
+
 func TestRefetchIsIdempotent(t *testing.T) {
 	e := setup(t)
 	body := `<p>Contoso</p>`
