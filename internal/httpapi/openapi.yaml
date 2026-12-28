@@ -1164,6 +1164,13 @@ paths:
     get:
       tags: [results]
       operationId: getAnswer
+      parameters:
+        - name: include_raw
+          in: query
+          description: Set to false to return null for raw without reading the provider response.
+          schema:
+            type: boolean
+            default: true
       summary: One answer in full, with its text, raw response and citations.
       security:
         - apiKey: [results:read]
@@ -7112,7 +7119,7 @@ components:
             text:
               type: string
             raw:
-              description: The provider's response body as any JSON value. Null once past raw_retention_days.
+              description: The provider's response body as any JSON value. Null once past raw_retention_days or when include_raw=false.
             fan_out:
               type: array
               items:

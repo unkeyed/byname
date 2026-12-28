@@ -2366,7 +2366,7 @@ export const api = {
     answers: (id: number) => request<AnswerSummary[]>("GET", `/v1/runs/${id}/answers`),
   },
   jobs: (limit = 20) => request<Job[]>("GET", `/v1/jobs${qs({ limit })}`),
-  answer: (id: number) => request<Answer>("GET", `/v1/answers/${id}`),
+  answer: (id: number) => request<Answer>("GET", `/v1/answers/${id}?include_raw=false`),
   compare: (before: number, after: number, signal?: AbortSignal) => request<Comparison>("GET", `/v1/compare${qs({ before, after })}`, { signal }),
   history: (question: number, since?: Timestamp) => request<History>("GET", `/v1/questions/${question}/history${qs({ since })}`),
   brief: (question: number, run?: number, f: ResultsFilter = {}) => request<Brief>("GET", `/v1/questions/${question}/brief${qs({ run, surface: f.surface, model: f.model })}`),

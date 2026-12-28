@@ -133,6 +133,9 @@ func questionSet(ctx context.Context, q querier, version string, args ...any) (Q
 	if set.Questions, err = questions(ctx, q, set.ID); err != nil {
 		return set, err
 	}
+	if set.Version == 1 {
+		return set, nil
+	}
 	rows, err := q.Query(ctx, `SELECT p.id, m.new_question_id FROM question p
 		JOIN question_set ps ON ps.id = p.set_id AND ps.version = $1 - 1
 		LEFT JOIN question_map m ON m.old_question_id = p.id

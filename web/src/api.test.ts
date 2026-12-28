@@ -22,6 +22,14 @@ function fakeBrowser(path: string) {
   return { sent, go };
 }
 
+test("answer details skip the raw provider response", async () => {
+  const { sent } = fakeBrowser("/e/a/results");
+  const answer = api.answer(42);
+  assert.equal(sent[0].url, "/e/a/v1/answers/42?include_raw=false");
+  sent[0].answer();
+  await answer;
+});
+
 const settled = (p: Promise<unknown>) =>
   Promise.race([p.then(() => "resolved", (e: unknown) => e), new Promise((r) => setTimeout(() => r("still running"), 100))]);
 
