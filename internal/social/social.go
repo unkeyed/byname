@@ -162,6 +162,14 @@ type settings struct {
 	lastStartsAt *time.Time
 }
 
+func instanceLocation(zone string) *time.Location {
+	loc, err := time.LoadLocation(zone)
+	if err != nil {
+		return time.UTC
+	}
+	return loc
+}
+
 func (s *Service) settings(ctx context.Context) (settings, error) {
 	return s.loadSettings(ctx, false)
 }
@@ -183,9 +191,7 @@ func (s *Service) loadSettings(ctx context.Context, tick bool) (settings, error)
 		return st, err
 	}
 	st.on = st.enabled && onboarded
-	if st.loc, err = time.LoadLocation(zone); err != nil {
-		st.loc = time.UTC
-	}
+	st.loc = instanceLocation(zone)
 	var name string
 	var domains, aliases []string
 	if tick {
