@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { api, type Answer, type BrandEntry, type HistoryPoint, type HistorySeries } from "../../api";
 import { BrandMark } from "../../brandmark";
-import { fidelityInfo, lineKey, shortDay, shortUrl, useLabels } from "../../lines";
+import { fidelityInfo, firstCheckShown, lineKey, shortDay, shortUrl, useLabels } from "../../lines";
 import { money } from "../../money";
 import { keys, useBrands, useSettings, useSurfaces } from "../../queries";
 import { Markdown } from "../../markdown";
@@ -109,6 +109,7 @@ function Body({ question, onClose }: { question: number; onClose: () => void }) 
   const history = useQuery({ queryKey: keys.history(question, since), queryFn: () => api.history(question, since) });
   const marked = useMarkedPages(question);
   const wide = useWide();
+  const [all, setAll] = useState(false);
 
   if (history.isPending) return <Pending />;
   if (history.isError)
@@ -125,6 +126,18 @@ function Body({ question, onClose }: { question: number; onClose: () => void }) 
   const selSeries = qa ? exact : series[0];
   const selPoint = selSeries?.points.find((p) => p.answer_ids.includes(qa)) ?? selSeries?.points[selSeries.points.length - 1];
   const selAnswer = selPoint?.answer_ids.includes(qa) ? qa : selPoint?.answer_id;
+  // Both lists of checks start at the same one, and always reach the selected check.
+  const from = firstCheckShown(runs.map(([id]) => id), selPoint?.run_id);
+  const start = all ? 0 : from;
+  const shown = runs.filter(([id]) => id >= start);
+  const pointsByRun = new Map(series.map((s) => [s, new Map(s.points.map((p) => [p.run_id, p]))]));
+  const showAll = from > 0 && (
+    <div className="border-t border-line px-1 py-1">
+      <Button size="sm" variant="ghost" onClick={() => setAll(!all)}>
+        {all ? "Show fewer checks" : `Show all ${runs.length} checks`}
+      </Button>
+    </div>
+  );
   const pick = (answer: number, patch: { qv?: string | null } = {}) => view.set({ qa: answer, ...patch });
 
   return (
@@ -204,38 +217,41 @@ function Body({ question, onClose }: { question: number; onClose: () => void }) 
 
             <section>
               <h3 className="mb-2 text-sm font-semibold">Check history · {labels.line(selSeries.pair)}</h3>
-              <ol className="divide-y divide-line rounded-surface border border-line bg-surface">
-                {[...selSeries.points].reverse().map((p) => (
-                  <li key={p.answer_id}>
-                    <button
-                      type="button"
-                      onClick={() => pick(p.answer_id, { qv: "raw" })}
-                      title="Read this check's full answer"
-                      className={cx("flex w-full items-start gap-3 px-3 py-3.5 text-left hover:bg-subtle md:py-2", p.answer_id === selPoint.answer_id && "bg-subtle")}
-                    >
-                      <span className="w-24 shrink-0 text-xs text-muted">
-                        #{p.run_id} · {shortDay(p.run_started_at)}
-                      </span>
-                      <span className="min-w-0 flex-1 text-xs">{p.summary || "No change"}</span>
-                      <NamedOf c={p} />
-                      <Mark point={p} />
-                    </button>
-                  </li>
-                ))}
-              </ol>
+              <div className="rounded-surface border border-line bg-surface">
+                <ol className="divide-y divide-line">
+                  {selSeries.points.filter((p) => p.run_id >= start).reverse().map((p) => (
+                    <li key={p.answer_id}>
+                      <button
+                        type="button"
+                        onClick={() => pick(p.answer_id, { qv: "raw" })}
+                        title="Read this check's full answer"
+                        className={cx("flex w-full items-start gap-3 px-3 py-3.5 text-left hover:bg-subtle md:py-2", p.answer_id === selPoint.answer_id && "bg-subtle")}
+                      >
+                        <span className="w-24 shrink-0 text-xs text-muted">
+                          #{p.run_id} · {shortDay(p.run_started_at)}
+                        </span>
+                        <span className="min-w-0 flex-1 text-xs">{p.summary || "No change"}</span>
+                        <NamedOf c={p} />
+                        <Mark point={p} />
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+                {showAll}
+              </div>
             </section>
 
             <section>
               <h3 className="mb-2 text-sm font-semibold">Your position per check</h3>
               <div className="overflow-hidden rounded-surface border border-line bg-surface">
-                <ScrollX label="positions per check" startAtEnd>
+                <ScrollX key={start} label="positions per check" startAtEnd>
                   <table className="w-full min-w-max text-sm">
                     <thead className="border-b border-line text-xs text-muted">
                       <tr>
                         <th scope="col" className="sticky left-0 z-[1] bg-surface px-3 py-2 text-left font-medium shadow-[inset_-1px_0_0_var(--line)]">
                           AI app and model
                         </th>
-                        {runs.map(([id, at]) => (
+                        {shown.map(([id, at]) => (
                           <th key={id} scope="col" className="w-12 min-w-12 px-1 py-2 text-center font-medium" title={`Check #${id}, ${shortDay(at)}`}>
                             #{id}
                           </th>
@@ -254,8 +270,8 @@ function Body({ question, onClose }: { question: number; onClose: () => void }) 
                               </span>
                             )}
                           </th>
-                          {runs.map(([id]) => {
-                            const p = s.points.find((x) => x.run_id === id);
+                          {shown.map(([id]) => {
+                            const p = pointsByRun.get(s)!.get(id);
                             return (
                               <td key={id} className="px-0.5 py-1">
                                 <Mark point={p} selected={p?.answer_id === selPoint.answer_id} onClick={p && (() => pick(p.answer_id))} />
@@ -267,6 +283,7 @@ function Body({ question, onClose }: { question: number; onClose: () => void }) 
                     </tbody>
                   </table>
                 </ScrollX>
+                {showAll}
               </div>
               <p className="mt-1.5 text-xs text-faint">
                 <span className="font-semibold text-success">#2</span> named you, as the 2nd brand. <span className="text-info">Linked</span> linked to your site without naming you. — did not name you. · not asked. Pick a mark to

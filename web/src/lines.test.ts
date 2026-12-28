@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import cases from "../../internal/notify/changes.json" with { type: "json" };
-import { axisLabels, changeLine, normalRange, rangeLabel } from "./lines.ts";
+import { axisLabels, changeLine, firstCheckShown, normalRange, rangeLabel } from "./lines.ts";
 
 test("changeLine matches the cases shared with internal/notify", () => {
   assert.ok(cases.length > 0, "changes.json has no cases");
@@ -24,4 +24,17 @@ test("axisLabels never puts a label right before the last one", () => {
   assert.deepEqual([...axisLabels(1, 1)], [0]);
   assert.deepEqual([...axisLabels(2, 1)], [0, 1]);
   assert.deepEqual([...axisLabels(0, 1)], []);
+});
+
+test("firstCheckShown keeps a month of checks and the selected one", () => {
+  const runs = Array.from({ length: 365 }, (_, i) => i + 1);
+  assert.equal(firstCheckShown(runs), 335);
+  assert.equal(firstCheckShown(runs, 365), 335);
+  assert.equal(firstCheckShown(runs, 100), 100);
+  // Nothing is left out, so there is nothing to ask for.
+  assert.equal(firstCheckShown(runs, 1), 0);
+  assert.equal(firstCheckShown(runs.slice(0, 31)), 0);
+  assert.equal(firstCheckShown(runs.slice(0, 32)), 2);
+  assert.equal(firstCheckShown([7]), 0);
+  assert.equal(firstCheckShown([]), 0);
 });

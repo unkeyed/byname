@@ -100,3 +100,12 @@ export function axisLabels(count: number, every: number): Set<number> {
   if (count > 0) shown.add(last);
   return shown;
 }
+
+/** A month of daily checks, so the default range always shows in full. */
+const latestChecks = 31;
+
+/** The oldest check of runs (oldest first) to show before being asked for the rest: the latest ones, back to the selected one. 0 when that is all of them. */
+export function firstCheckShown(runs: number[], selected = Infinity): number {
+  const first = Math.min(runs.at(-latestChecks) ?? 0, selected);
+  return first <= runs[0] ? 0 : first;
+}
