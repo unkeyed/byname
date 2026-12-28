@@ -55,21 +55,22 @@ type FilterInput struct {
 // Read the filters once per query. Looking up each rule separately for
 // every candidate makes even an empty filter list expensive on long feeds.
 // Keep topic labels and patterns in the same order for a stable reason.
-const filterSet = `SELECT
-	array_agg(value ORDER BY id) FILTER (WHERE kind = 'topic' AND mode = 'leave_out') AS excluded_labels,
-	array_agg(pattern ORDER BY id) FILTER (WHERE kind = 'topic' AND mode = 'leave_out') AS excluded_topics,
-	array_agg(pattern) FILTER (WHERE kind = 'topic' AND mode = 'only') AS required_topics,
-	array_agg(value) FILTER (WHERE kind = 'subreddit' AND mode = 'leave_out') AS excluded_subs,
-	array_agg(value) FILTER (WHERE kind = 'subreddit' AND mode = 'only') AS required_subs
-	FROM social_filter`
+// rules is the fingerprint of every pattern: the topics in this query's
+// own snapshot, and @rules for the rest. OFFSET 0 hashes them once, not
+// once per post.
+const filterSet = `SELECT *, sha256(convert_to(@rules || ROW(excluded_labels, excluded_topics, required_topics)::text, 'UTF8')) AS rules
+	FROM (SELECT
+		array_agg(value ORDER BY id) FILTER (WHERE kind = 'topic' AND mode = 'leave_out') AS excluded_labels,
+		array_agg(pattern ORDER BY id) FILTER (WHERE kind = 'topic' AND mode = 'leave_out') AS excluded_topics,
+		array_agg(pattern ORDER BY id) FILTER (WHERE kind = 'topic' AND mode = 'only') AS required_topics,
+		array_agg(value) FILTER (WHERE kind = 'subreddit' AND mode = 'leave_out') AS excluded_subs,
+		array_agg(value) FILTER (WHERE kind = 'subreddit' AND mode = 'only') AS required_subs
+		FROM social_filter) s OFFSET 0`
 
-const filterReason = `coalesce(
-	CASE WHEN f.excluded_topics IS NOT NULL THEN
-		(SELECT 'topic ' || t.label FROM unnest(f.excluded_labels, f.excluded_topics) t(label, pattern)
-			WHERE m.text ~* t.pattern LIMIT 1) END,
+const filterReason = `coalesce(j.excluded,
 	CASE WHEN m.subreddit = ANY(f.excluded_subs) THEN 'r/' || m.subreddit END,
 	CASE WHEN m.network = 'reddit' AND m.subreddit <> ALL(f.required_subs) THEN 'not in your subreddits' END,
-	CASE WHEN m.text !~* ALL(f.required_topics) THEN 'none of your topics' END,
+	CASE WHEN j.off_topic THEN 'none of your topics' END,
 	'')`
 
 // filterMatches is the SQL, over a filter f, counting the stored mentions

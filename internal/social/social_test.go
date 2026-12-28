@@ -403,9 +403,10 @@ func TestTickSkipsIdleFetchSettings(t *testing.T) {
 		t.Helper()
 		before := e.db.Stat().AcquireCount()
 		tick()
-		// Lock, interrupted job recovery, instance settings and digest check.
-		if n := e.db.Stat().AcquireCount() - before; n > 4 {
-			t.Fatalf("idle tick used %d pool acquisitions, want at most 4", n)
+		// Lock, interrupted job recovery, instance settings, the matching rules
+		// and their questions, posts without a verdict and digest check.
+		if n := e.db.Stat().AcquireCount() - before; n > 7 {
+			t.Fatalf("idle tick used %d pool acquisitions, want at most 7", n)
 		}
 	}
 

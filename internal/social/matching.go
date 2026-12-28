@@ -284,9 +284,11 @@ func (m Matching) productPattern() *string {
 }
 
 func (m Matching) args() pgx.NamedArgs {
-	topics := m.Topics
+	var topics []string
+	if m.Mode != "all" {
+		topics = slices.Clone(m.Topics)
+	}
 	if m.Mode == "focused" {
-		topics = slices.Clone(topics)
 		for _, t := range m.Suggested {
 			topics = append(topics, t)
 			if strings.ToUpper(t) == t && strings.ToLower(t) != t && !strings.HasSuffix(t, "S") {
@@ -300,7 +302,7 @@ func (m Matching) args() pgx.NamedArgs {
 			}
 		}
 	}
-	return pgx.NamedArgs{
+	args := pgx.NamedArgs{
 		"all":      m.Mode == "all",
 		"products": m.productPattern(),
 		"domains":  pattern(m.Domains, `(?:^|[[:space:]("'<\[])(?:https?://|@)?(?:[a-z0-9-]+\.)*`, `(?=$|[/:?#[:space:],;!'"()>\]]|\.(?:[[:space:]]|$))`),
@@ -308,6 +310,8 @@ func (m Matching) args() pgx.NamedArgs {
 		"phrases":  pattern(m.Phrases, `(?:^|\W)`, `(?:$|\W)`),
 		"topics":   pattern(topics, `(?:^|\W)`, `(?:$|\W)`),
 	}
+	args["rules"] = fingerprint(args)
+	return args
 }
 
 // A provider's loose search may return a direct tag such as @acmehq

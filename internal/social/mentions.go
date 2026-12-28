@@ -55,33 +55,24 @@ type Mention struct {
 // show the impact of a change using the very same rules as the feed.
 const candidates = ` FROM social_mention m
 	LEFT JOIN social_left_out l ON l.network = m.network AND l.handle = m.author_handle
-	CROSS JOIN (` + filterSet + `) f
-	CROSS JOIN LATERAL (SELECT ` + filterReason + ` AS reason OFFSET 0) fr
+	CROSS JOIN (` + filterSet + `) f` + verdict + `
+	CROSS JOIN LATERAL (SELECT ` + filterReason + ` AS reason) fr
 	CROSS JOIN LATERAL (SELECT coalesce(
 		'Account · ' || l.label, nullif(fr.reason, ''),
 		CASE WHEN m.decision = 'hide' THEN 'Hidden by your team'
 			WHEN m.decision = 'keep' THEN 'Kept by your team' END,
-		CASE WHEN strpos(m.text, '.') > 0 OR cardinality(m.linked_hosts) > 0
-			THEN 'Domain · ' || (regexp_match(m.text || ' ' || array_to_string(m.linked_hosts, ' '), @domains, 'i'))[1] END,
-		CASE WHEN strpos(m.text, '@') > 0 THEN 'Tagged · ' || (regexp_match(m.text, @handles, 'i'))[1] END,
-		'Name · ' || (regexp_match(m.text, @phrases, 'i'))[1],
+		j.direct,
 		CASE WHEN f.required_topics IS NOT NULL THEN 'Included topic'
 			WHEN m.network = 'reddit' AND f.required_subs IS NOT NULL
 				THEN 'Included subreddit · r/' || m.subreddit END
-	) AS reason OFFSET 0) fixed `
+	) AS reason) fixed `
 
-// The only variable evidence is the mode and the vocabulary it uses.
-const contextReason = `CASE WHEN @all THEN 'Search term · ' || m.term ELSE coalesce(
-	'Topic · ' || (regexp_match(m.text, @topics, 'i'))[1],
-	'Product · ' || (regexp_match(m.text, @products, 'i'))[1]) END`
-
-const evidence = candidates + ` CROSS JOIN LATERAL (SELECT coalesce(fixed.reason, ` + contextReason + `) AS reason OFFSET 0) ev `
+const evidence = candidates + ` CROSS JOIN LATERAL (SELECT coalesce(fixed.reason,
+	CASE WHEN @all THEN 'Search term · ' || m.term ELSE j.context END) AS reason) ev `
 
 const matchStatus = `CASE WHEN l.id IS NOT NULL OR fr.reason <> '' OR m.decision = 'hide' THEN 'hidden'
 	WHEN ev.reason IS NOT NULL THEN 'relevant' ELSE 'possible' END`
 
-// OFFSET 0 in the lateral expressions keeps PostgreSQL from evaluating
-// every regular expression again for each reference in the outer query.
 const classified = `SELECT m.id, m.network, m.posted_at, m.engagement, m.first_seen_at, m.author_handle,
 		coalesce(l.label, '') AS left_out_as, fr.reason AS filtered_by,
 		` + matchStatus + ` AS status, coalesce(ev.reason, 'Name only') AS reason` + evidence
@@ -180,7 +171,9 @@ func (s *Service) PreviewMatching(ctx context.Context, in MatchingInput) (Matchi
 	for _, k := range []string{"all", "products", "topics"} {
 		args["saved_"+k] = current[k]
 	}
-	saved := strings.ReplaceAll(contextReason, "@", "@saved_")
+	// The verdict is the proposed rules', so the saved vocabulary is
+	// searched for here.
+	saved := `CASE WHEN @saved_all THEN 'Search term · ' || m.term ELSE ` + strings.ReplaceAll(contextReason, "@", "@saved_") + ` END`
 	err = s.db.QueryRow(ctx, `WITH compared AS MATERIALIZED (
 		SELECT m.id, m.posted_at, `+matchStatus+` AS status, ev.reason,
 			coalesce(fixed.reason, `+saved+`) AS old_reason`+evidence+`),
