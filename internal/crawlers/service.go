@@ -249,30 +249,6 @@ func (s *Service) Summary(ctx context.Context, days int) (Summary, error) {
 	for i := range v.Purposes {
 		purposes[v.Purposes[i].Purpose] = &v.Purposes[i]
 	}
-	rows, err := s.db.Query(ctx, `SELECT crawler, count(*) FILTER (WHERE at >= $1), count(*) FILTER (WHERE at < $1),
-			count(DISTINCT (host, path)) FILTER (WHERE at >= $1), max(at)
-		FROM crawler_hit WHERE at >= $2 GROUP BY crawler ORDER BY 2 DESC, crawler`, first, before)
-	if err != nil {
-		return v, err
-	}
-	var key string
-	var c CrawlerHits
-	var previous int
-	if _, err := pgx.ForEachRow(rows, []any{&key, &c.Hits, &previous, &c.Pages, &c.LastSeen}, func() error {
-		known, ok := Lookup(key)
-		if !ok {
-			return nil
-		}
-		c.Crawler = known
-		purposes[known.Purpose].Hits += c.Hits
-		purposes[known.Purpose].Previous += previous
-		if c.Hits > 0 {
-			v.Crawlers = append(v.Crawlers, c)
-		}
-		return nil
-	}); err != nil {
-		return v, err
-	}
 
 	byDate := map[string]*Day{}
 	for d := first; !d.After(today); d = d.AddDate(0, 0, 1) {
@@ -281,15 +257,35 @@ func (s *Service) Summary(ctx context.Context, days int) (Summary, error) {
 	for i := range v.Daily {
 		byDate[v.Daily[i].Date] = &v.Daily[i]
 	}
-	rows, err = s.db.Query(ctx, `SELECT to_char((at AT TIME ZONE $2)::date, 'YYYY-MM-DD'), crawler, count(*)
-		FROM crawler_hit WHERE at >= $1 GROUP BY 1, 2`, first, loc.String())
+	// Converting every hit's time to the time zone is slow, so this finds
+	// the first instant of each day and compares hits with those. Clocks
+	// change on a quarter hour, so quarter hours find every day's start.
+	//
+	// Both reads are planned for their own dates. A prepared statement's
+	// plan guesses how many hits any dates cover, and sorts them on disk.
+	rows, err := s.db.Query(ctx, `WITH day AS (
+			SELECT date, start, row_number() OVER (ORDER BY start) AS bucket
+			FROM (SELECT (t AT TIME ZONE $3)::date AS date, min(t) AS start
+				FROM generate_series($1::timestamptz, $4::timestamptz, interval '15 minutes') t GROUP BY 1) d
+		), hit AS (
+			SELECT width_bucket(at, ARRAY(SELECT start FROM day ORDER BY start)) AS bucket, crawler,
+				count(*) FILTER (WHERE at >= $1) AS hits, count(*) FILTER (WHERE at < $1) AS previous
+			FROM crawler_hit WHERE at >= $2 GROUP BY 1, 2
+		)
+		SELECT COALESCE(to_char(date, 'YYYY-MM-DD'), ''), crawler, hits, previous FROM hit LEFT JOIN day USING (bucket)`,
+		pgx.QueryExecModeCacheDescribe, first, before, loc.String(), today.AddDate(0, 0, 1))
 	if err != nil {
 		return v, err
 	}
-	var date string
-	var n int
-	if _, err := pgx.ForEachRow(rows, []any{&date, &key, &n}, func() error {
-		d, known := byDate[date], byKey[key]
+	var date, key string
+	var n, previous int
+	if _, err := pgx.ForEachRow(rows, []any{&date, &key, &n, &previous}, func() error {
+		known, ok := Lookup(key)
+		if !ok {
+			return nil
+		}
+		purposes[known.Purpose].Previous += previous
+		d := byDate[date]
 		switch {
 		case d == nil:
 		case known.Purpose == User:
@@ -304,15 +300,41 @@ func (s *Service) Summary(ctx context.Context, days int) (Summary, error) {
 		return v, err
 	}
 
-	rows, err = s.db.Query(ctx, `SELECT host, path, sum(n)::int, array_agg(crawler ORDER BY n DESC, crawler)
-		FROM (SELECT host, path, crawler, count(*) AS n FROM crawler_hit WHERE at >= $1 GROUP BY 1, 2, 3) t
-		GROUP BY host, path ORDER BY 3 DESC, path, host LIMIT 20`, first)
+	// One pass groups the hits by page and crawler, and both lists read
+	// that. A row without a path is a crawler. Grouping in byte order is
+	// much faster than in the database's own, which only ties need.
+	rows, err = s.db.Query(ctx, `WITH fetched AS (
+			SELECT host COLLATE "C" AS host, path COLLATE "C" AS path, crawler COLLATE "C" AS crawler, count(*) AS n, max(at) AS last
+			FROM crawler_hit WHERE at >= $1 GROUP BY 1, 2, 3
+		), top AS (
+			SELECT host, path, sum(n)::bigint AS hits FROM fetched GROUP BY 1, 2
+			ORDER BY 3 DESC, path COLLATE "default", host COLLATE "default" LIMIT 20
+		)
+		SELECT crawler COLLATE "default" AS crawler, NULL AS host, NULL AS path, sum(n)::bigint AS hits, count(*), max(last), NULL::text[]
+			FROM fetched GROUP BY fetched.crawler
+		UNION ALL
+		SELECT NULL, host COLLATE "default", path COLLATE "default", hits, NULL, NULL, array_agg(f.crawler ORDER BY f.n DESC, f.crawler COLLATE "default")
+			FROM top JOIN fetched f USING (host, path) GROUP BY host, path, hits
+		ORDER BY hits DESC, path, host, crawler`, pgx.QueryExecModeCacheDescribe, first)
 	if err != nil {
 		return v, err
 	}
-	v.Pages, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (Page, error) {
-		var p Page
-		return p, r.Scan(&p.Host, &p.Path, &p.Hits, &p.Crawlers)
+	var crawler, host, path *string
+	var hits int
+	var pages *int
+	var last *time.Time
+	var by []string
+	_, err = pgx.ForEachRow(rows, []any{&crawler, &host, &path, &hits, &pages, &last, &by}, func() error {
+		if path != nil {
+			v.Pages = append(v.Pages, Page{Host: *host, Path: *path, Hits: hits, Crawlers: by})
+			by = nil
+			return nil
+		}
+		if known, ok := Lookup(*crawler); ok {
+			purposes[known.Purpose].Hits += hits
+			v.Crawlers = append(v.Crawlers, CrawlerHits{Crawler: known, Hits: hits, Pages: *pages, LastSeen: *last})
+		}
+		return nil
 	})
 	return v, err
 }
