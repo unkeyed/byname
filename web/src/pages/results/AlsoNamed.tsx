@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Link } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -83,7 +83,17 @@ export function AlsoNamed({ filter }: { filter: ResultsFilter }) {
         <>
           <ul ref={listed} className="divide-y divide-line border-t border-line">
             {d.brands.slice(0, count).map((b) => (
-              <Row key={b.brand_id} b={b} d={d} canEdit={canEdit} actions={actions} />
+              <Row
+                key={b.brand_id}
+                b={b}
+                answered={d.answered}
+                previous={d.previous_run}
+                canEdit={canEdit}
+                tracking={actions.track.isPending && actions.track.variables === b.brand_id}
+                hiding={actions.hide.isPending && actions.hide.variables === b.brand_id}
+                track={actions.track.mutate}
+                hide={actions.hide.mutate}
+              />
             ))}
           </ul>
           {(more > 0 || fewer) && (
@@ -113,9 +123,21 @@ export function AlsoNamed({ filter }: { filter: ResultsFilter }) {
   );
 }
 
-function Row({ b, d, canEdit, actions }: { b: OtherBrand; d: OtherBrands; canEdit: boolean; actions: ReturnType<typeof useBrandActions> }) {
+type RowProps = {
+  b: OtherBrand;
+  answered: number;
+  previous: number;
+  canEdit: boolean;
+  tracking: boolean;
+  hiding: boolean;
+  track: (brand: number) => void;
+  hide: (brand: number) => void;
+};
+
+/** Memoized, with props that hold still, so showing more or tracking a brand renders only the rows it changes and not the hundreds already listed. */
+const Row = memo(function Row({ b, answered, previous, canEdit, tracking, hiding, track, hide }: RowProps) {
   const view = useView();
-  const busy = (actions.track.isPending && actions.track.variables === b.brand_id) || (actions.hide.isPending && actions.hide.variables === b.brand_id);
+  const busy = tracking || hiding;
   return (
     <li tabIndex={-1} className="flex flex-col gap-2 px-4 py-3 md:flex-row md:items-start md:gap-4">
       <div className="flex min-w-0 flex-1 items-start gap-3">
@@ -128,9 +150,9 @@ function Row({ b, d, canEdit, actions }: { b: OtherBrand; d: OtherBrands; canEdi
           <p className="text-sm text-muted">
             Named in{" "}
             <span className="font-medium text-fg tabular-nums">
-              {b.named} of {answers(d.answered)}
+              {b.named} of {answers(answered)}
             </span>
-            <span className="text-faint"> · {changeText(b, d.previous_run)}</span>
+            <span className="text-faint"> · {changeText(b, previous)}</span>
           </p>
           {b.questions.length > 0 && (
             <ul className="mt-1 space-y-0.5 text-xs text-muted">
@@ -148,18 +170,18 @@ function Row({ b, d, canEdit, actions }: { b: OtherBrand; d: OtherBrands; canEdi
       </div>
       {canEdit && (
         <div className="flex shrink-0 gap-2 pl-10 md:pl-0">
-          <Button size="sm" variant="secondary" disabled={busy} onClick={() => actions.track.mutate(b.brand_id)} aria-label={`Track ${b.name} as a competitor`}>
-            {actions.track.isPending && actions.track.variables === b.brand_id ? <Spinner className="size-3.5 border" /> : null}
+          <Button size="sm" variant="secondary" disabled={busy} onClick={() => track(b.brand_id)} aria-label={`Track ${b.name} as a competitor`}>
+            {tracking ? <Spinner className="size-3.5 border" /> : null}
             Track
           </Button>
-          <Button size="sm" variant="ghost" disabled={busy} onClick={() => actions.hide.mutate(b.brand_id)} aria-label={`${b.name} is not a competitor`}>
+          <Button size="sm" variant="ghost" disabled={busy} onClick={() => hide(b.brand_id)} aria-label={`${b.name} is not a competitor`}>
             Not a competitor
           </Button>
         </div>
       )}
     </li>
   );
-}
+});
 
 /** What this list is, before it has anything in it. */
 function Empty({ d, on }: { d: OtherBrands; on: boolean }) {
