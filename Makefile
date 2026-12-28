@@ -25,6 +25,10 @@ lint:
 	@! grep -rnE 'ref=\{\([a-z]+\) *=>[^}]*focus\(' web/src || { echo "focus a field with ref={focusInPlace} from web/src/ui.tsx: an inline ref callback runs on every render and steals focus while typing"; exit 1; }
 	@! grep -rnE '\$$[0-9]+\.[0-9]{3,}' docs || { echo "docs write money in whole cents, as the app does: give a price under a cent per 1,000"; exit 1; }
 
+.PHONY: web-fast
+web-fast:
+	cd web && node build-if-changed.mjs
+
 web:
 	cd web && npm ci && npm run build
 

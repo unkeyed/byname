@@ -34,6 +34,8 @@ Open <http://localhost:5173>. Vite reloads the UI on every change and forwards `
 
 To build the binary with the UI inside, run `make build`. The result is `bin/byname`.
 
+When iterating on Go code, run `make web-fast` before compiling to reuse an unchanged UI. The first run does a clean web build. Later runs compare the contents of the web sources, lockfile and built files, plus the Node version, platform, architecture, `NODE_ENV` and `VITE_*` variables. Use `make web` for a clean rebuild after changing external tools or npm settings. Release builds always build from scratch.
+
 To try checks without paying for calls, point Byname at a fake Treg with `TREG_BASE_URL`. [Configuration](docs/configuration.md#development-and-test-overrides) lists every override for tests and local development. Never set them in production.
 
 ## Check your change
