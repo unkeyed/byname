@@ -10,13 +10,16 @@ import (
 // Alerts are results:read, with read state per person. Notification
 // channels hold secrets, so only a signed-in admin manages them.
 
-// listAlerts query ?unread=true&limit=N.
+// listAlerts query ?unread=true&limit=N&count_only=true.
 func (s *server) listAlerts(w http.ResponseWriter, r *http.Request, a core.Actor) error {
 	limit, err := queryInt(r, "limit")
 	if err != nil {
 		return err
 	}
-	v, err := s.svc.Notify.Alerts(r.Context(), a, notify.AlertQuery{Unread: r.URL.Query().Get("unread") == "true", Limit: limit})
+	q := r.URL.Query()
+	v, err := s.svc.Notify.Alerts(r.Context(), a, notify.AlertQuery{
+		Unread: q.Get("unread") == "true", Limit: limit, CountOnly: q.Get("count_only") == "true",
+	})
 	return respond(w, http.StatusOK, v, err)
 }
 

@@ -22,6 +22,14 @@ function fakeBrowser(path: string) {
   return { sent, go };
 }
 
+test("answer details skip the raw provider response", async () => {
+  const { sent } = fakeBrowser("/e/a/results");
+  const answer = api.answer(42);
+  assert.equal(sent[0].url, "/e/a/v1/answers/42?include_raw=false");
+  sent[0].answer();
+  await answer;
+});
+
 const settled = (p: Promise<unknown>) =>
   Promise.race([p.then(() => "resolved", (e: unknown) => e), new Promise((r) => setTimeout(() => r("still running"), 100))]);
 
@@ -108,4 +116,17 @@ test("a server failure carries its request ID through to the UI", async () => {
   await assert.rejects(api.settings.get(), { status: 503, message: "Busy", requestID: "1234567890abcdef" });
   globalThis.fetch = async () => new Response("", { status: 502, headers: { "X-Request-ID": "abcdef1234567890" } });
   await assert.rejects(api.settings.get(), { status: 502, requestID: "abcdef1234567890" });
+});
+
+test("the bell asks only for a count and notification lists still request cards", async () => {
+  const { sent, go } = fakeBrowser("/e/demo/notifications/");
+  go("/e/demo/notifications/");
+  const requests = [api.alerts.count(), api.alerts.list({ limit: 100 }), api.alerts.list({ unread: true, limit: 100 })];
+  assert.deepEqual(sent.map((s) => s.url), [
+    "/e/demo/v1/alerts?count_only=true",
+    "/e/demo/v1/alerts?limit=100",
+    "/e/demo/v1/alerts?unread=true&limit=100",
+  ]);
+  for (const request of sent) request.answer();
+  await Promise.all(requests);
 });
