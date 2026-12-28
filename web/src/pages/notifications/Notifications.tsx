@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type Alert, type AlertList, type EventKindName } from "../../api";
-import { keys, useIsAdmin, useNotifications, useRuns, useSurfaces } from "../../queries";
+import { keys, notificationCountKey, useIsAdmin, useNotifications, useRuns, useSurfaces } from "../../queries";
 import { Button, buttonClass, cx, EmptyState, ErrorNote, errorMessage, Icon, PageHeader, Pending, scrollArea, selectClass, useLoading } from "../../ui";
 import { useToast } from "../../components/Toaster";
 import { useEntity } from "../../routing";
@@ -29,17 +29,23 @@ function useMarkRead() {
   const qc = useQueryClient();
   const toast = useToast();
   return useMutation({
+    mutationKey: keys.notifications,
     mutationFn: api.alerts.read,
-    onMutate: (body) => {
+    onMutate: async (body) => {
+      await qc.cancelQueries({ queryKey: keys.notifications });
+      // A card can navigate away immediately, even on a direct visit with no cached count.
+      const prior = qc.getQueryData<AlertList>(keys.notifications) ?? qc.getQueryData<AlertList>(unreadKey);
+      const remaining = (n: number) => "all" in body ? 0 : Math.max(0, n - body.ids.length);
+      if (prior) qc.setQueryData<AlertList>(notificationCountKey, { alerts: [], unread: remaining(prior.unread) });
       const read = (a: Alert) => "all" in body || body.ids.includes(a.id);
       qc.setQueryData<AlertList>(keys.notifications, (l) => {
         if (!l) return l;
         const alerts = l.alerts.map((a) => (read(a) ? { ...a, read: true } : a));
-        return { alerts, unread: "all" in body ? 0 : Math.max(0, l.unread - body.ids.length) };
+        return { alerts, unread: remaining(l.unread) };
       });
       qc.setQueryData<AlertList>(unreadKey, (l) => l && ({
         alerts: l.alerts.filter((a) => !read(a)),
-        unread: "all" in body ? 0 : Math.max(0, l.unread - body.ids.length),
+        unread: remaining(l.unread),
       }));
     },
     onError: (err) => toast(errorMessage(err), "error"),

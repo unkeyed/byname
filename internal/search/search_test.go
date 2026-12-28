@@ -286,6 +286,32 @@ func TestServiceAccount(t *testing.T) {
 	}
 }
 
+func TestSummarySiteSelection(t *testing.T) {
+	e := newEnv(t)
+	_, err := e.db.Exec(e.ctx, `INSERT INTO search_site_daily
+		(provider, site, day, clicks, impressions, position, is_final) VALUES
+		('google', 'older', '2026-11-16', 1, 10, 1, true),
+		('google', $1, '2026-11-18', 2, 20, 1, false),
+		('bing', $1, '2026-11-19', 3, 30, 1, true)`, prefixProperty)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	e.connectServiceAccount(domainProperty)
+	sum, err := e.svc.Summary(e.ctx, search.Google)
+	if err != nil || sum.Site != domainProperty || sum.Current != nil {
+		t.Fatalf("before first sync: %+v, %v", sum, err)
+	}
+
+	if err := e.svc.Disconnect(e.ctx, search.Google); err != nil {
+		t.Fatal(err)
+	}
+	sum, err = e.svc.Summary(e.ctx, search.Google)
+	if err != nil || sum.Site != prefixProperty || sum.Current == nil || sum.Current.To != "2026-11-18" || sum.Current.Clicks != 2 {
+		t.Fatalf("after disconnect: site %q, current %+v, %v", sum.Site, sum.Current, err)
+	}
+}
+
 func TestFinalAndPartialDays(t *testing.T) {
 	e := newEnv(t)
 	for n := 6; n >= 1; n-- {

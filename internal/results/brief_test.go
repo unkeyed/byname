@@ -99,6 +99,27 @@ func TestBrief(t *testing.T) {
 	}
 	unrendered(t, gemini.Prompt)
 
+	model, err := e.results.Brief(ctx, question, 0, results.Scope{Model: claude.Pair.Model})
+	if err != nil || model.RunID != run || len(model.Lines) != 1 || model.Lines[0].AnswerID != claude.AnswerID {
+		t.Fatalf("model brief = %+v %v, want only Claude", model, err)
+	}
+
+	// An app with a NULL model still matches a surface-only scope. Its
+	// failed sample must stay out of the line's answer IDs.
+	appIndex := slices.IndexFunc(b.Lines, func(l results.BriefLine) bool { return l.Pair.Surface == engines.GoogleAIOverview })
+	if appIndex < 0 {
+		t.Fatal("missing AI Overview in unscoped brief")
+	}
+	app := b.Lines[appIndex]
+	if _, err := e.db.Exec(ctx, `INSERT INTO answer (run_id, question_id, surface_model_id, sample, endpoint, fidelity, status, attempts, mentioned, cited)
+		SELECT run_id, question_id, surface_model_id, 2, endpoint, fidelity, 'failed', 1, false, false FROM answer WHERE id = $1`, app.AnswerID); err != nil {
+		t.Fatal(err)
+	}
+	overview, err := e.results.Brief(ctx, question, run, results.Scope{Surface: engines.GoogleAIOverview})
+	if err != nil || len(overview.Lines) != 1 || !slices.Equal(overview.Lines[0].AnswerIDs, []int64{app.AnswerID}) {
+		t.Fatalf("app brief = %+v %v, want only the successful AI Overview answer", overview, err)
+	}
+
 	_, err = e.results.Brief(ctx, question, 0, results.Scope{Surface: engines.ChatGPTApp})
 	is(t, err, core.ErrNotFound)
 	_, err = e.results.Brief(ctx, question, run+1, results.Scope{})
@@ -112,4 +133,38 @@ func unrendered(t *testing.T, prompt string) {
 			t.Errorf("prompt carries %q:\n%s", s, prompt)
 		}
 	}
+}
+
+func TestBriefExcerptWithAndWithoutCitations(t *testing.T) {
+	e := setup(t)
+	e.treg.SetBody(claudeLive, []byte(claudeLoses))
+	run := e.check(t)
+	prefix := strings.Repeat("界", 1495)
+	var question, answer int64
+	if err := e.db.QueryRow(ctx, `UPDATE answer SET text = $1
+		WHERE run_id = $2 AND surface_model_id = $3 AND question_id = (SELECT id FROM question WHERE text = $4)
+		RETURNING question_id, id`, "  "+prefix+", next word", run, e.pairID(t, engines.ClaudeCode), checkstest.Questions[0].Text).Scan(&question, &answer); err != nil {
+		t.Fatal(err)
+	}
+
+	check := func(wantLinks ...string) {
+		t.Helper()
+		b, err := e.results.Brief(ctx, question, run, results.Scope{Surface: engines.ClaudeCode})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(b.Lines) != 1 || !slices.Equal(b.Lines[0].Links, wantLinks) {
+			t.Fatalf("got lines %+v, want one with links %v", b.Lines, wantLinks)
+		}
+		if b.Lines[0].Excerpt != prefix+"…" || !strings.Contains(b.Prompt, "> "+prefix+"…") {
+			t.Error("expected the trimmed Unicode excerpt in the line and prompt")
+		}
+	}
+	check()
+	const other = "https://example.org/second"
+	if _, err := e.db.Exec(ctx, `INSERT INTO citation (answer_id, ord, url, domain, is_self) VALUES
+		($1, 8, $2, 'example.org', false), ($1, 3, $3, 'reviews.example', false)`, answer, other, reviewPage); err != nil {
+		t.Fatal(err)
+	}
+	check(reviewPage, other)
 }
