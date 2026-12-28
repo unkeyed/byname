@@ -26,6 +26,7 @@ type MatchingInput struct {
 
 type Matching struct {
 	MatchingInput
+	timeZone  string   // Instance time zone for date-only mention filters.
 	names     []string // Single-word brand names for adjacent product phrases.
 	Suggested []string `json:"suggested" jsonschema:"topics from current questions and tracked brands, used in focused mode"`
 	Domains   []string `json:"domains"`
@@ -83,11 +84,11 @@ func (m *Matching) addNames(names []string) {
 func (s *Service) matching(ctx context.Context) (Matching, error) {
 	out := Matching{Domains: []string{}, Handles: []string{}, Phrases: []string{}}
 	var names, terms, peers []string
-	err := s.db.QueryRow(ctx, `SELECT s.social_match_mode, s.social_topics, s.social_terms,
+	err := s.db.QueryRow(ctx, `SELECT s.social_match_mode, s.social_topics, s.social_terms, s.time_zone,
 			array_prepend(coalesce(b.name, ''), b.aliases), coalesce(b.domains, '{}'),
 			ARRAY(SELECT name FROM tracked_brand WHERE kind <> 'self' ORDER BY lower(name), id)
 		FROM instance_settings s LEFT JOIN brand b ON b.kind = 'self'`).
-		Scan(&out.Mode, &out.Topics, &terms, &names, &out.Domains, &peers)
+		Scan(&out.Mode, &out.Topics, &terms, &out.timeZone, &names, &out.Domains, &peers)
 	if err != nil {
 		return out, err
 	}

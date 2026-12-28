@@ -161,6 +161,14 @@ type settings struct {
 	lastStartsAt *time.Time
 }
 
+func instanceLocation(zone string) *time.Location {
+	loc, err := time.LoadLocation(zone)
+	if err != nil {
+		return time.UTC
+	}
+	return loc
+}
+
 func (s *Service) settings(ctx context.Context) (settings, error) {
 	var st settings
 	var zone string
@@ -176,9 +184,7 @@ func (s *Service) settings(ctx context.Context) (settings, error) {
 		return st, err
 	}
 	st.on = st.enabled && onboarded
-	if st.loc, err = time.LoadLocation(zone); err != nil {
-		st.loc = time.UTC
-	}
+	st.loc = instanceLocation(zone)
 	var name string
 	var domains, aliases []string
 	err = s.db.QueryRow(ctx, `SELECT name, domains, aliases FROM brand WHERE kind = 'self'`).Scan(&name, &domains, &aliases)
