@@ -107,6 +107,7 @@ func (s *Service) progress(ctx context.Context, goals []Goal) error {
 	}
 	scopes := map[Provider]*scope{}
 	periods := map[key]Period{}
+	var terms []string
 	for i, g := range goals {
 		sc, seen := scopes[g.Provider]
 		if !seen {
@@ -126,7 +127,13 @@ func (s *Service) progress(ctx context.Context, goals []Goal) error {
 		p, done := periods[k]
 		if !done {
 			var err error
-			if p, err = s.period(ctx, *sc, window(sc.anchor, g.WindowDays, sc.spec.StepDays)); err != nil {
+			// Load terms with the first period. A nil result is valid.
+			if len(periods) == 0 {
+				if terms, err = s.terms.BrandedTerms(ctx); err != nil {
+					return err
+				}
+			}
+			if p, err = s.period(ctx, *sc, window(sc.anchor, g.WindowDays, sc.spec.StepDays), terms); err != nil {
 				return err
 			}
 			periods[k] = p
