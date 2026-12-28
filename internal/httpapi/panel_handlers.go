@@ -266,7 +266,11 @@ func (s *server) getAnswer(w http.ResponseWriter, r *http.Request, _ core.Actor)
 	if err != nil {
 		return err
 	}
-	v, err := s.svc.Results.Answer(r.Context(), id)
+	answer := s.svc.Results.Answer
+	if r.URL.Query().Get("include_raw") == "false" {
+		answer = s.svc.Results.AnswerWithoutRaw
+	}
+	v, err := answer(r.Context(), id)
 	return respond(w, http.StatusOK, v, err)
 }
 
