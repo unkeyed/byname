@@ -56,6 +56,10 @@ While iterating, use `make test GO_PACKAGES='./internal/auth ./internal/httpapi'
 
 If your workspace sync excludes `dist`, these Make targets restore the empty embed placeholder automatically. For direct Go commands, run `make web/dist/.gitkeep` once. No Node install or UI build is needed for Go tests.
 
+For repeated uncached database tests, `make test-fast` starts a separate Postgres 17 container on a free loopback port. It uses up to 1 GiB of RAM for disposable data. Each run migrates one fresh template, then gives each test a private copy. Upgrade and custom-schema tests still migrate from scratch. Use the regular `make test` for CI parity and migration changes.
+
+Run a package with `make test-fast PKG=./internal/social` or select tests with `TEST_FLAGS='-run TestFetch -count=1'`. The container stays warm between runs. Stop it with `docker compose stop test-db` to release the memory and discard its data.
+
 The end-to-end tests drive a running Byname over HTTP. The stack needs an `ENCRYPTION_KEY` in `.env`:
 
 ```sh
