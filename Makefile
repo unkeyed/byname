@@ -1,6 +1,7 @@
 DATABASE_URL ?= postgres://byname:byname@localhost:5432/byname?sslmode=disable
 BASE_URL ?= http://localhost:8080
 GO_TEST_SKIP ?=
+GO_PACKAGES ?= ./...
 E2E_SETUP_TOKEN ?=
 
 .DEFAULT_GOAL := dev
@@ -20,7 +21,7 @@ dev: web/dist/.gitkeep
 	DATABASE_URL='$(DATABASE_URL)' ENCRYPTION_KEY="$$(cat .byname-dev-key)" go run ./cmd/byname
 
 test: web/dist/.gitkeep
-	go test -skip '$(GO_TEST_SKIP)' ./...
+	go test -skip '$(GO_TEST_SKIP)' $(GO_PACKAGES)
 
 # Keep the disposable cluster warm between runs. Compose chooses a free port.
 .PHONY: test-fast
