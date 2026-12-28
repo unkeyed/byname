@@ -22,6 +22,7 @@ jobs:
           node-version: 24
       - run: bash .github/ci-scope-test.sh
       - run: make lint
+      - run: python3 -B evals/agents/test_eval.py
 
   go:
     runs-on: ubuntu-latest
