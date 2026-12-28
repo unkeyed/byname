@@ -5,12 +5,14 @@ import (
 	"compress/gzip"
 	"context"
 	"errors"
+	"io"
 	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -198,6 +200,28 @@ func TestIngestRefusesABodyOverTheLimit(t *testing.T) {
 	w.Close()
 	if _, err := e.svc.Ingest(e.ctx, e.token(), &gz, ""); !errors.Is(err, core.ErrInvalid) {
 		t.Fatalf("a body over 10 MiB once unzipped: %v; want invalid", err)
+	}
+}
+
+func TestIngestStoresNothingOfABatchCutOffOnTheWay(t *testing.T) {
+	e := newEnv(t)
+	tok := e.token()
+	body := fixture(t, "cloudflare.ndjson")
+	for _, cut := range []int{0, bytes.IndexByte(body, '\n') + 1, len(body)} {
+		r := io.MultiReader(bytes.NewReader(body[:cut]), iotest.ErrReader(io.ErrUnexpectedEOF))
+		if _, err := e.svc.Ingest(e.ctx, tok, r, ""); !errors.Is(err, core.ErrInvalid) {
+			t.Errorf("cut off after %d bytes: %v; want invalid", cut, err)
+		}
+	}
+	s, err := e.svc.Summary(e.ctx, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rows := e.rows(); len(rows) != 0 || s.Status.Lines != 0 || s.Status.LastReceivedAt != nil {
+		t.Fatalf("stored %d rows, status %+v; want nothing of a cut off batch", len(rows), s.Status)
+	}
+	if r := e.ingest(tok, body, ""); r != (crawlers.Received{Lines: 4, Crawlers: 3, New: 3}) {
+		t.Fatalf("resend = %+v; want 4 lines, 3 hits, all new", r)
 	}
 }
 
