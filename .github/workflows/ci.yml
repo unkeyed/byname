@@ -10,8 +10,25 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: bash .github/ci-scope-test.sh
+      - run: make lint
+
   go:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [api, checks, sources, rest]
     services:
       postgres:
         image: postgres:17
@@ -22,6 +39,7 @@ jobs:
         ports:
           - 5432:5432
         options: >-
+          --tmpfs /var/lib/postgresql/data:rw,size=2048m
           --health-cmd "pg_isready -U byname -d byname"
           --health-interval 2s
           --health-timeout 5s
@@ -39,12 +57,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - run: bash .github/ci-scope-test.sh
-      - run: make lint
-      - run: make test
+      - run: bash .github/test-go.sh "${{ matrix.suite }}"
         if: steps.scope.outputs.go != 'false'
 
   web:
