@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/unkeyed/byname/internal/checks"
@@ -517,6 +518,27 @@ func TestRunCompletesWhenTheDatabaseDropsItsConnections(t *testing.T) {
 	}
 }
 
+type idlePool struct{ *pgxpool.Pool }
+
+func (idlePool) Begin(context.Context) (pgx.Tx, error) {
+	return nil, fmt.Errorf("idle worker opened a transaction")
+}
+
+func TestIdleWorkerSkipsLeaseTransaction(t *testing.T) {
+	e := setup(t, nil)
+	idle := checks.New(idlePool{e.db}, e.config, checks.Options{})
+	if err := idle.Work(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	e.runNow(t)
+	if err := e.checks.Work(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := idle.Work(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestAHungProcessHoldsACheckOnlyUntilItsLeasePasses(t *testing.T) {
 	e := setup(t, nil)
 	ctx := context.Background()
@@ -698,5 +720,33 @@ func TestClaimingADueCheckNeedsOneConnectionAtATime(t *testing.T) {
 	id, err := checks.New(one, settings, checks.Options{}).ClaimDue(bounded)
 	if err != nil || id == 0 {
 		t.Fatalf("claim due = %d, %v; want a queued check within 10s on one connection", id, err)
+	}
+}
+
+func TestClaimDueIdleReadsOnlyTheSchedule(t *testing.T) {
+	e := setup(t, nil)
+	ctx := context.Background()
+	now := time.Now()
+	for _, tc := range []struct {
+		name   string
+		paused bool
+		next   any
+	}{
+		{"paused", true, now.Add(-time.Hour)},
+		{"unscheduled", false, nil},
+		{"future", false, now.Add(time.Hour)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := e.db.Exec(ctx, `UPDATE instance_settings SET checks_paused = $1, next_check_at = $2`, tc.paused, tc.next); err != nil {
+				t.Fatal(err)
+			}
+			before := e.db.Stat().AcquireCount()
+			if id, err := e.checks.ClaimDue(ctx); err != nil || id != 0 {
+				t.Fatalf("claim due = %d, %v; want no run", id, err)
+			}
+			if got := e.db.Stat().AcquireCount() - before; got != 1 {
+				t.Fatalf("pool acquisitions = %d, want one schedule read", got)
+			}
+		})
 	}
 }

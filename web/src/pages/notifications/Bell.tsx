@@ -1,5 +1,5 @@
-import { NavLink } from "react-router";
-import { useNotifications } from "../../queries";
+import { NavLink, useMatch } from "react-router";
+import { useBellCount } from "../../queries";
 import { buttonClass, cx, Icon } from "../../ui";
 
 /**
@@ -8,7 +8,7 @@ import { buttonClass, cx, Icon } from "../../ui";
  * hidden at zero, so a count arriving or changing never moves anything.
  */
 export function Bell({ onClick, className }: { onClick?: () => void; className?: string }) {
-  const unread = useNotifications().data?.unread ?? 0;
+  const unread = useBellCount(!!useMatch("/notifications"));
   const label = unread > 0 ? `Notifications, ${unread} unread` : "Notifications";
   return (
     <NavLink

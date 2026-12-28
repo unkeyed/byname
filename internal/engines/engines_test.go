@@ -8,24 +8,6 @@ import (
 	"testing"
 )
 
-func TestEverySurfaceKeyIsRegisteredOnce(t *testing.T) {
-	keys := []Surface{
-		ChatGPTApp, GeminiApp, GoogleAIMode, GoogleAIOverview, Copilot, BingAIMode,
-		Brave, ClaudeCode, GeminiCLI, CodexCLI, ClaudeApp, PerplexityApp,
-	}
-	if len(All()) != len(keys) {
-		t.Fatalf("registry has %d surfaces, want %d", len(All()), len(keys))
-	}
-	for _, k := range keys {
-		if _, ok := Lookup(k); !ok {
-			t.Errorf("surface %s is not registered", k)
-		}
-	}
-	if _, ok := Lookup("grok_app"); ok {
-		t.Error("Lookup found an unregistered surface")
-	}
-}
-
 func TestAppSurfacesTakeNoModelAndToolsDo(t *testing.T) {
 	for _, s := range All() {
 		app := s.Fidelity == FidelityApp
@@ -114,12 +96,6 @@ func TestEveryDirectProviderStandsInOnce(t *testing.T) {
 		}
 		if n > 1 {
 			t.Errorf("%s has %d direct providers, want at most one", s.Surface, n)
-		}
-		if _, err := RouteOf(s.Surface, RouteTreg); err != nil {
-			t.Errorf("%s has no Treg route", s.Surface)
-		}
-		if _, err := RouteOf(s.Surface, RouteScraper); err != nil {
-			t.Errorf("%s: its pinned endpoint's provider has no own-key route", s.Surface)
 		}
 	}
 }

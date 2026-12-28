@@ -32,7 +32,6 @@ import (
 // Config is what discovery reads from internal/config.
 type Config interface {
 	Treg(ctx context.Context) (engines.Treg, bool, error)
-	Onboarded(ctx context.Context) (bool, error)
 	PanelBrands(ctx context.Context) ([]panel.Brand, error)
 	MatchRules(ctx context.Context) ([]panel.Brand, panel.MatchMode, error)
 	BrandChange(ctx context.Context, f func(pgx.Tx) error) error
@@ -132,11 +131,8 @@ func hostname(d string) string {
 // token is stored and onboarding is finished.
 func (s *Service) ready(ctx context.Context) (engines.Treg, bool, error) {
 	var on bool
-	if err := s.db.QueryRow(ctx, `SELECT find_brands FROM instance_settings`).Scan(&on); err != nil || !on {
-		return engines.Treg{}, false, err
-	}
-	done, err := s.config.Onboarded(ctx)
-	if err != nil || !done {
+	err := s.db.QueryRow(ctx, `SELECT find_brands AND onboarded_at IS NOT NULL FROM instance_settings`).Scan(&on)
+	if err != nil || !on {
 		return engines.Treg{}, false, err
 	}
 	return s.config.Treg(ctx)
