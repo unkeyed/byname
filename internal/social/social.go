@@ -207,13 +207,7 @@ func (s *Service) loadSettings(ctx context.Context, tick bool) (settings, error)
 	identity := Matching{Domains: domains}
 	identity.addNames(aliases)
 	st.brandSignals = slices.Concat(identity.Domains, identity.Handles, identity.Phrases)
-	st.defaults = []string{}
-	if name != "" {
-		st.defaults = append(st.defaults, name)
-	}
-	if len(domains) > 0 && !strings.EqualFold(domains[0], name) {
-		st.defaults = append(st.defaults, domains[0])
-	}
+	st.defaults = defaultTerms(name, domains)
 	st.terms, st.custom = st.defaults, stored != nil
 	if st.custom {
 		st.terms = stored
@@ -232,6 +226,18 @@ func (s *Service) loadSettings(ctx context.Context, tick bool) (settings, error)
 		st.networkOn[n] = on
 	}
 	return st, rows.Err()
+}
+
+// defaultTerms are what is searched for when no terms are set.
+func defaultTerms(name string, domains []string) []string {
+	out := []string{}
+	if name != "" {
+		out = append(out, name)
+	}
+	if len(domains) > 0 && !strings.EqualFold(domains[0], name) {
+		out = append(out, domains[0])
+	}
+	return out
 }
 
 // networks is what a fetch searches: the networks turned on, less those

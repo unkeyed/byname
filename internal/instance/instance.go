@@ -7,6 +7,8 @@ import (
 	"context"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/unkeyed/byname/internal/config"
 	"github.com/unkeyed/byname/internal/db"
 	"github.com/unkeyed/byname/internal/discovery"
@@ -25,21 +27,20 @@ type Status struct {
 // cost.
 type Config interface {
 	Onboarded(context.Context) (bool, error)
-	Settings(context.Context) (config.SettingsView, error)
-	AnswerCosts(context.Context) ([]config.AnswerCost, error)
-	CheckCosts(context.Context) (config.CheckCosts, error)
+	QueueCosts(*pgx.Batch) func() config.Costs
 	FinishOnboarding(ctx context.Context, socialMonthUSD float64) (config.Onboarding, error)
 }
 
 // Social is internal/social's cost estimate.
 type Social interface {
 	CostEstimate(context.Context) (social.CostEstimate, error)
+	QueueCostEstimate(*pgx.Batch) func(token bool) social.CostEstimate
 }
 
 // OtherBrands is internal/discovery's settings, with what reading answers
 // and looking up logos cost.
 type OtherBrands interface {
-	Settings(context.Context) (discovery.Settings, error)
+	QueueSettings(first *pgx.Batch) func(finding config.Finding, second *pgx.Batch) (*discovery.Settings, error)
 }
 
 type Service struct {
@@ -48,6 +49,7 @@ type Service struct {
 	config  Config
 	social  Social
 	brands  OtherBrands
+	reads   db.Reads[struct{}, Costs]
 }
 
 func New(version string, db db.Pool, cfg Config, soc Social, brands OtherBrands) *Service {
@@ -105,30 +107,32 @@ type MonthCost struct {
 }
 
 func (s *Service) Costs(ctx context.Context) (Costs, error) {
+	// Sharing keeps this to one connection however many people look, so it
+	// does not also queue behind the history reports for one of their slots.
+	return s.reads.Do(ctx, struct{}{}, s.costs)
+}
+
+// costs reads everything in two round trips. The second needs the month's
+// start, which depends on the time zone the first reads.
+func (s *Service) costs(ctx context.Context) (Costs, error) {
 	var out Costs
-	var err error
-	if out.PerAnswer, err = s.config.AnswerCosts(ctx); err != nil {
+	var first, second pgx.Batch
+	costs, estimate, settings := s.config.QueueCosts(&first), s.social.QueueCostEstimate(&first), s.brands.QueueSettings(&first)
+	if err := s.db.SendBatch(ctx, &first).Close(); err != nil {
 		return out, err
 	}
-	if out.Checks, err = s.config.CheckCosts(ctx); err != nil {
-		return out, err
-	}
-	if out.Social, err = s.social.CostEstimate(ctx); err != nil {
-		return out, err
-	}
-	if out.OtherBrands, err = s.brands.Settings(ctx); err != nil {
-		return out, err
-	}
-	out.MonthEstimateUSD = out.Checks.MonthUSD + out.Social.MonthUSD
-	out.DefaultMonthCapUSD = config.DefaultMonthCap(out.MonthEstimateUSD)
-	st, err := s.config.Settings(ctx)
+	cfg := costs()
+	brands, err := settings(cfg.Finding, &second)
 	if err != nil {
 		return out, err
 	}
-	loc := st.Schedule().Location
+	out.PerAnswer, out.Checks, out.Social = cfg.AnswerCosts(), cfg.CheckCosts(), estimate(cfg.Finding.HasToken)
+	out.MonthEstimateUSD = out.Checks.MonthUSD + out.Social.MonthUSD
+	out.DefaultMonthCapUSD = config.DefaultMonthCap(out.MonthEstimateUSD)
+	loc := cfg.Settings.Schedule().Location
 	local := time.Now().In(loc)
-	out.Month = MonthCost{Start: time.Date(local.Year(), local.Month(), 1, 0, 0, 0, 0, loc), CapUSD: st.SpendCapMonthUSD}
-	err = s.db.QueryRow(ctx, `SELECT
+	out.Month = MonthCost{Start: time.Date(local.Year(), local.Month(), 1, 0, 0, 0, 0, loc), CapUSD: cfg.Settings.SpendCapMonthUSD}
+	second.Queue(`SELECT
 			coalesce((SELECT sum(usd) FROM spend WHERE at >= $1 AND source = 'checks'), 0)::float8,
 			coalesce((SELECT sum(usd) FROM spend WHERE at >= $1 AND source = 'social'), 0)::float8,
 			coalesce((SELECT sum(usd) FROM spend WHERE at >= $1 AND source = 'brands'), 0)::float8,
@@ -139,9 +143,15 @@ func (s *Service) Costs(ctx context.Context) (Costs, error) {
 			+ (SELECT count(*) FROM brand_call WHERE called_at >= $1 AND cost_usd IS NULL AND status = 'ok')::int
 			+ (SELECT count(*) FROM mcp_review WHERE called_at >= $1 AND cost_usd IS NULL AND treg_call_id <> '' AND status <> 'refused')::int
 			+ (SELECT count(*) FROM source_call WHERE called_at >= $1 AND cost_usd IS NULL AND treg_call_id <> '' AND status <> 'refused')::int`,
-		out.Month.Start).Scan(&out.Month.ChecksUSD, &out.Month.SocialUSD, &out.Month.BrandsUSD, &out.Month.MCPReviewUSD, &out.Month.SourcesUSD, &out.Month.MissingCostCalls)
+		out.Month.Start).QueryRow(func(row pgx.Row) error {
+		return row.Scan(&out.Month.ChecksUSD, &out.Month.SocialUSD, &out.Month.BrandsUSD, &out.Month.MCPReviewUSD, &out.Month.SourcesUSD, &out.Month.MissingCostCalls)
+	})
+	if err := s.db.SendBatch(ctx, &second).Close(); err != nil {
+		return out, err
+	}
+	out.OtherBrands = *brands
 	out.Month.SpentUSD = out.Month.ChecksUSD + out.Month.SocialUSD + out.Month.BrandsUSD + out.Month.MCPReviewUSD + out.Month.SourcesUSD
-	return out, err
+	return out, nil
 }
 
 // FinishOnboarding finishes onboarding, setting the default monthly cap

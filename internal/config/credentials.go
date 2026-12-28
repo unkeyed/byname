@@ -369,6 +369,10 @@ func (s *Service) conn(ctx context.Context, kind engines.CredentialKind) (engine
 	if err != nil {
 		return engines.Conn{}, err
 	}
+	return s.open(kind, sealed, org)
+}
+
+func (s *Service) open(kind engines.CredentialKind, sealed, org string) (engines.Conn, error) {
 	secret, err := s.secrets.Open(sealed, seal(kind))
 	if err != nil {
 		return engines.Conn{}, fmt.Errorf("open the %s key: %w; was ENCRYPTION_KEY changed without ENCRYPTION_KEY_PREVIOUS?", credentialTitle(kind), err)

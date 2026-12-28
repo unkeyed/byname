@@ -271,10 +271,11 @@ func TestRecommendedAppsFollowMarketWithoutChangingSavedChoices(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		costs, err := svc.AnswerCosts(ctx)
+		all, err := svc.Costs(ctx)
 		if err != nil {
 			t.Fatal(err)
 		}
+		costs := all.AnswerCosts()
 		for i, app := range list {
 			want := app.Key == engines.GeminiApp || app.Key == engines.GoogleAIMode || (app.Key == engines.ChatGPTApp && market == "US")
 			if app.DefaultOn != want || costs[i].DefaultOn != want || (want && app.TakesModel) {

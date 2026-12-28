@@ -2,13 +2,11 @@ package config
 
 import (
 	"context"
-	"errors"
 	"math"
 	"slices"
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/unkeyed/byname/internal/core"
 	"github.com/unkeyed/byname/internal/engines"
 )
 
@@ -50,30 +48,52 @@ type FindEstimate struct {
 	CostUSD          float64 `json:"cost_usd"`
 }
 
+const selectFindCost = `SELECT avg(cost_usd)::float8 FROM brand_call WHERE purpose = 'find' AND cost_usd IS NOT NULL`
+
 // FindCostPerAnswer is what reading one answer for other brands costs: the
 // mean of the reads that reported a cost, or the tool's sample price
 // before any did.
 func FindCostPerAnswer(ctx context.Context, q interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
 }) (float64, error) {
+	return scanFindCost(q.QueryRow(ctx, selectFindCost))
+}
+
+func scanFindCost(row pgx.Row) (float64, error) {
 	var mean *float64
-	err := q.QueryRow(ctx, `SELECT avg(cost_usd)::float8 FROM brand_call WHERE purpose = 'find' AND cost_usd IS NOT NULL`).Scan(&mean)
+	err := row.Scan(&mean)
 	if mean == nil {
 		return engines.BrandFinder.SampleCostUSD, err
 	}
 	return *mean, err
 }
 
-// findEstimate prices reading calls answers, or is nil when reading is off
-// or no Treg token is stored.
-func (s *Service) findEstimate(ctx context.Context, calls int) (*FindEstimate, error) {
-	var on bool
-	if err := s.db.QueryRow(ctx, `SELECT find_brands AND EXISTS (SELECT 1 FROM credential WHERE kind = $1) FROM instance_settings`,
-		engines.CredentialTreg).Scan(&on); err != nil || !on {
-		return nil, err
-	}
-	per, err := FindCostPerAnswer(ctx, s.db)
-	return &FindEstimate{Answers: calls, CostPerAnswerUSD: per, CostUSD: per * float64(calls)}, err
+// Finding is whether answers can be read for other brands, and for how
+// much each.
+type Finding struct {
+	HasToken bool
+	// TokenErr is why the stored Treg token could not be opened.
+	TokenErr         error
+	CostPerAnswerUSD float64
+}
+
+// QueueFinding adds Finding's reads to b. It is complete once b has run.
+func (s *Service) QueueFinding(b *pgx.Batch) *Finding {
+	f := &Finding{}
+	b.Queue(`SELECT ciphertext, org FROM credential WHERE kind = $1`, engines.CredentialTreg).QueryRow(func(row pgx.Row) error {
+		var sealed, org string
+		err := row.Scan(&sealed, &org)
+		if err == nil {
+			f.HasToken = true
+			_, f.TokenErr = s.open(engines.CredentialTreg, sealed, org)
+		}
+		return optional(err)
+	})
+	b.Queue(selectFindCost).QueryRow(func(row pgx.Row) (err error) {
+		f.CostPerAnswerUSD, err = scanFindCost(row)
+		return err
+	})
+	return f
 }
 
 type EstimateRow struct {
@@ -106,13 +126,8 @@ type meanCost struct {
 	n   int
 }
 
-func (s *Service) callCosts(ctx context.Context) (callCosts, error) {
+func collectCallCosts(rows pgx.Rows) (callCosts, error) {
 	out := callCosts{}
-	rows, err := s.db.Query(ctx, `SELECT endpoint, avg(cost_usd)::float8, count(*) FROM answer WHERE cost_usd IS NOT NULL GROUP BY endpoint`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
 	for rows.Next() {
 		var e string
 		var m meanCost
@@ -136,30 +151,62 @@ func (c callCosts) of(rs engines.RouteSpec, endpoint string) callCost {
 	return callCost{source: CostUnknown}
 }
 
+// Costs is what the instance is set up to ask and what past answers cost,
+// read once for everything that prices answers and checks.
+type Costs struct {
+	Settings  SettingsView
+	Finding   Finding
+	find      bool
+	questions int
+	surfaces  map[engines.Surface]surfaceState
+	pairs     []Pair
+	calls     callCosts
+}
+
+// QueueCosts adds Costs' reads to b. They are complete once b has run.
+func (s *Service) QueueCosts(b *pgx.Batch) func() Costs {
+	c := Costs{}
+	settings, finding := s.queueSettings(b), s.QueueFinding(b)
+	b.Queue(`SELECT find_brands, (SELECT count(*) FROM question WHERE set_id = (SELECT id FROM question_set ORDER BY version DESC LIMIT 1))
+		FROM instance_settings`).QueryRow(func(row pgx.Row) error { return row.Scan(&c.find, &c.questions) })
+	b.Queue(selectSurfaceStates).Query(func(rows pgx.Rows) (err error) {
+		c.surfaces, err = collectSurfaceStates(rows)
+		return err
+	})
+	b.Queue(selectPairs).Query(func(rows pgx.Rows) (err error) {
+		c.pairs, err = pgx.CollectRows(rows, scanPair)
+		return err
+	})
+	b.Queue(`SELECT endpoint, avg(cost_usd)::float8, count(*) FROM answer WHERE cost_usd IS NOT NULL GROUP BY endpoint`).Query(func(rows pgx.Rows) (err error) {
+		c.calls, err = collectCallCosts(rows)
+		return err
+	})
+	return func() Costs {
+		c.Settings, c.Finding = *settings, *finding
+		return c
+	}
+}
+
+func (s *Service) Costs(ctx context.Context) (Costs, error) {
+	var b pgx.Batch
+	costs := s.QueueCosts(&b)
+	err := s.db.SendBatch(ctx, &b).Close()
+	return costs(), err
+}
+
 func (s *Service) Estimate(ctx context.Context) (Estimate, error) {
-	out := Estimate{Rows: []EstimateRow{}}
-	set, err := s.CurrentQuestions(ctx)
-	if err != nil && !errors.Is(err, core.ErrNotFound) {
-		return out, err
-	}
-	out.Questions = len(set.Questions)
-	if err := s.db.QueryRow(ctx, `SELECT samples FROM instance_settings`).Scan(&out.Samples); err != nil {
-		return out, err
-	}
-	pairs, err := s.ActivePairs(ctx)
-	if err != nil {
-		return out, err
-	}
-	states, err := s.surfaceStates(ctx, s.db)
-	if err != nil {
-		return out, err
-	}
-	costs, err := s.callCosts(ctx)
-	if err != nil {
-		return out, err
-	}
-	for _, p := range pairs {
-		st := states[p.Surface]
+	c, err := s.Costs(ctx)
+	return c.estimate(), err
+}
+
+func (c Costs) estimate() Estimate {
+	out := Estimate{Questions: c.questions, Samples: c.Settings.Samples, Rows: []EstimateRow{}}
+	for _, p := range c.pairs {
+		st := c.surfaces[p.Surface]
+		// As ActivePairs: the pairs a check asks.
+		if !p.Enabled || p.PausedReason != "" || !st.enabled {
+			continue
+		}
 		rs, err := engines.RouteOf(p.Surface, st.route)
 		if err != nil {
 			continue
@@ -168,8 +215,8 @@ func (s *Service) Estimate(ctx context.Context) (Estimate, error) {
 			PairID: p.ID, Surface: p.Surface, Title: rs.Spec.Title, Model: p.Model, Fidelity: p.Fidelity,
 			Route: st.route, Endpoint: rs.EndpointID(st.baseURL), Calls: out.Questions * out.Samples,
 		}
-		c := costs.of(rs, row.Endpoint)
-		row.CostPerCallUSD, row.Source, row.Samples = c.usd, c.source, c.samples
+		call := c.calls.of(rs, row.Endpoint)
+		row.CostPerCallUSD, row.Source, row.Samples = call.usd, call.source, call.samples
 		if row.CostPerCallUSD != nil {
 			cost := *row.CostPerCallUSD * float64(row.Calls)
 			row.CostUSD = &cost
@@ -181,13 +228,11 @@ func (s *Service) Estimate(ctx context.Context) (Estimate, error) {
 	}
 	out.Pairs = len(out.Rows)
 	out.Calls = out.Questions * out.Pairs * out.Samples
-	if out.FindBrands, err = s.findEstimate(ctx, out.Calls); err != nil {
-		return out, err
-	}
-	if out.FindBrands != nil {
+	if per := c.Finding.CostPerAnswerUSD; c.find && c.Finding.HasToken {
+		out.FindBrands = &FindEstimate{Answers: out.Calls, CostPerAnswerUSD: per, CostUSD: per * float64(out.Calls)}
 		out.KnownUSD += out.FindBrands.CostUSD
 	}
-	return out, nil
+	return out
 }
 
 // AnswerCost is what one answer costs on a surface on its current route,
@@ -209,24 +254,16 @@ type AnswerCost struct {
 
 // AnswerCosts prices one answer on every surface, on or off, in the
 // order onboarding shows them.
-func (s *Service) AnswerCosts(ctx context.Context) ([]AnswerCost, error) {
-	surfaces, err := s.Surfaces(ctx)
-	if err != nil {
-		return nil, err
-	}
-	costs, err := s.callCosts(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (c Costs) AnswerCosts() []AnswerCost {
 	out := []AnswerCost{}
-	for _, sf := range surfaces {
+	for _, sf := range surfacesOf(c.surfaces, c.pairs, c.Settings.Market) {
 		rs, err := engines.RouteOf(sf.Key, sf.Route)
 		if err != nil {
 			continue
 		}
-		c := costs.of(rs, sf.Endpoint)
+		call := c.calls.of(rs, sf.Endpoint)
 		row := AnswerCost{Surface: sf.Key, Title: sf.Title, Group: sf.Group, Route: sf.Route, Endpoint: sf.Endpoint, Enabled: sf.Enabled,
-			DefaultOn: sf.DefaultOn, Models: []string{}, CostPerAnswerUSD: c.usd, Source: c.source, Samples: c.samples}
+			DefaultOn: sf.DefaultOn, Models: []string{}, CostPerAnswerUSD: call.usd, Source: call.source, Samples: call.samples}
 		for _, p := range sf.Pairs {
 			if p.Enabled && p.Model != "" && !slices.Contains(row.Models, p.Model) {
 				row.Models = append(row.Models, p.Model)
@@ -234,7 +271,7 @@ func (s *Service) AnswerCosts(ctx context.Context) ([]AnswerCost, error) {
 		}
 		out = append(out, row)
 	}
-	return out, nil
+	return out
 }
 
 // daysPerMonth is the average calendar month.
@@ -250,20 +287,21 @@ type CheckCosts struct {
 }
 
 func (s *Service) CheckCosts(ctx context.Context) (CheckCosts, error) {
-	est, err := s.Estimate(ctx)
+	c, err := s.Costs(ctx)
 	if err != nil {
 		return CheckCosts{}, err
 	}
-	st, err := s.Settings(ctx)
-	if err != nil {
-		return CheckCosts{}, err
-	}
+	return c.CheckCosts(), nil
+}
+
+func (c Costs) CheckCosts() CheckCosts {
+	est, st := c.estimate(), c.Settings
 	out := CheckCosts{Check: est, CheckEveryDays: st.CheckEveryDays, Paused: st.ChecksPaused}
 	if !st.ChecksPaused {
 		out.ChecksPerMonth = daysPerMonth / float64(st.CheckEveryDays)
 	}
 	out.MonthUSD = est.KnownUSD * out.ChecksPerMonth
-	return out, nil
+	return out
 }
 
 // DefaultMonthCap is the monthly spend cap onboarding sets when none is

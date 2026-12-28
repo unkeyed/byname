@@ -122,6 +122,10 @@ func (b bound) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
 	return b.p.QueryRow(b.bind(ctx), sql, args...)
 }
 
+func (b bound) SendBatch(ctx context.Context, batch *pgx.Batch) pgx.BatchResults {
+	return b.p.SendBatch(b.bind(ctx), batch)
+}
+
 func (b bound) Begin(ctx context.Context) (pgx.Tx, error) { return b.p.Begin(b.bind(ctx)) }
 
 func (b bound) Acquire(ctx context.Context) (*pgxpool.Conn, error) { return b.p.Acquire(b.bind(ctx)) }
