@@ -109,3 +109,16 @@ test("a server failure carries its request ID through to the UI", async () => {
   globalThis.fetch = async () => new Response("", { status: 502, headers: { "X-Request-ID": "abcdef1234567890" } });
   await assert.rejects(api.settings.get(), { status: 502, requestID: "abcdef1234567890" });
 });
+
+test("the bell asks only for a count and notification lists still request cards", async () => {
+  const { sent, go } = fakeBrowser("/e/demo/notifications/");
+  go("/e/demo/notifications/");
+  const requests = [api.alerts.count(), api.alerts.list({ limit: 100 }), api.alerts.list({ unread: true, limit: 100 })];
+  assert.deepEqual(sent.map((s) => s.url), [
+    "/e/demo/v1/alerts?count_only=true",
+    "/e/demo/v1/alerts?limit=100",
+    "/e/demo/v1/alerts?unread=true&limit=100",
+  ]);
+  for (const request of sent) request.answer();
+  await Promise.all(requests);
+});

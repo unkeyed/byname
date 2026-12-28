@@ -2512,6 +2512,7 @@ export const api = {
 
   alerts: {
     /** Newest first, with the caller's read state and unread count. */
+    count: () => request<AlertList>("GET", "/v1/alerts?count_only=true"),
     list: (opts: { unread?: boolean; limit?: number } = {}) => request<AlertList>("GET", `/v1/alerts${qs({ unread: opts.unread ? "true" : undefined, limit: opts.limit })}`),
     read: (body: { ids: number[] } | { all: true }) => request<{ unread: number }>("POST", "/v1/alerts/read", { body }),
   },
