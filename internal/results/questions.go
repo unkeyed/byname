@@ -5,6 +5,8 @@ import (
 	"context"
 	"slices"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/unkeyed/byname/internal/engines"
 	"github.com/unkeyed/byname/internal/panel"
 )
@@ -51,14 +53,44 @@ type QuestionTable struct {
 	Rows          []QuestionRow `json:"rows" jsonschema:"in question order"`
 }
 
+// The questions table and its comparison need the same samples. Fetch
+// both runs together without citation counts, fan-out or brand mentions.
+type sample struct {
+	ID, runID int64
+	Question  QuestionRef
+	Series
+	scored panel.Scored
+}
+
+func (s *Service) samples(ctx context.Context, before, after int64, sc Scope) ([]sample, error) {
+	rows, err := s.db.Query(ctx, `SELECT a.id, a.run_id, q.id, q.group_name, q.text, q.counts_in_scores,
+			m.id, m.surface_key, coalesce(m.model, ''), a.endpoint, a.fidelity,
+			a.status, a.mentioned, a.cited, coalesce(a.position, 0)
+		FROM answer a JOIN question q ON q.id = a.question_id JOIN surface_model m ON m.id = a.surface_model_id
+		WHERE a.run_id = ANY($1) AND `+pairFilter+`ORDER BY a.run_id, q.ord, m.id, a.sample`,
+		[]int64{before, after}, string(sc.Surface), sc.Model)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (sample, error) {
+		var a sample
+		err := row.Scan(&a.ID, &a.runID, &a.Question.ID, &a.Question.Group, &a.Question.Text, &a.Question.CountsInScores,
+			&a.Pair.ID, &a.Pair.Surface, &a.Pair.Model, &a.Endpoint, &a.Fidelity,
+			&a.scored.Status, &a.scored.Mentioned, &a.scored.Cited, &a.scored.Position)
+		return a, err
+	})
+}
+
 // RunQuestions lays out one run's answers on the pairs in scope as the
 // questions table.
 func (s *Service) RunQuestions(ctx context.Context, runID int64, sc Scope) (QuestionTable, error) {
+	return s.questions.do(ctx, runKey{runID, sc}, func(ctx context.Context) (QuestionTable, error) {
+		return s.readRunQuestions(ctx, runID, sc)
+	})
+}
+
+func (s *Service) readRunQuestions(ctx context.Context, runID int64, sc Scope) (QuestionTable, error) {
 	if err := sc.check(); err != nil {
-		return QuestionTable{}, err
-	}
-	answers, err := s.RunAnswers(ctx, runID)
-	if err != nil {
 		return QuestionTable{}, err
 	}
 	out := QuestionTable{RunID: runID, Columns: []Series{}, Rows: []QuestionRow{}}
@@ -68,21 +100,28 @@ func (s *Service) RunQuestions(ctx context.Context, runID int64, sc Scope) (Ques
 	if err := s.db.QueryRow(ctx, `SELECT coalesce(max(run_id), 0) FROM answer WHERE run_id < $1`, runID).Scan(&prev); err != nil {
 		return QuestionTable{}, err
 	}
+	answers, err := s.samples(ctx, prev, runID, sc)
+	if err != nil {
+		return QuestionTable{}, err
+	}
 	if prev != 0 {
 		out.PreviousRunID = &prev
-		c, err := s.Compare(ctx, prev, runID)
+		c, err := s.compare(ctx, prev, runID, answers)
 		if err != nil {
 			return QuestionTable{}, err
 		}
 		for _, p := range c.Pairs {
 			outcomes[key{p.QuestionID, p.PairID}] = p.Outcome
 		}
+	} else if len(answers) == 0 {
+		_, _, err := s.runSet(ctx, runID)
+		return out, err
 	}
 
-	answers = slices.DeleteFunc(answers, func(a AnswerSummary) bool { return !sc.holds(a.Pair) })
+	answers = slices.DeleteFunc(answers, func(a sample) bool { return a.runID != runID })
 	col := map[Series]int{}
 	for _, a := range answers {
-		sr := Series{Pair: a.Pair, Endpoint: a.Endpoint, Fidelity: a.Fidelity}
+		sr := a.Series
 		if _, ok := col[sr]; !ok {
 			col[sr] = len(out.Columns)
 			out.Columns = append(out.Columns, sr)
@@ -94,7 +133,7 @@ func (s *Service) RunQuestions(ctx context.Context, runID int64, sc Scope) (Ques
 	}
 
 	row := map[int64]int{}
-	cells := map[[2]int][]AnswerSummary{}
+	cells := map[[2]int][]sample{}
 	for _, a := range answers {
 		i, ok := row[a.Question.ID]
 		if !ok {
@@ -102,17 +141,14 @@ func (s *Service) RunQuestions(ctx context.Context, runID int64, sc Scope) (Ques
 			row[a.Question.ID] = i
 			out.Rows = append(out.Rows, QuestionRow{Question: a.Question, Cells: make([]*Cell, len(out.Columns))})
 		}
-		at := [2]int{i, col[Series{Pair: a.Pair, Endpoint: a.Endpoint, Fidelity: a.Fidelity}]}
+		at := [2]int{i, col[a.Series]}
 		cells[at] = append(cells[at], a)
 	}
 	for at, cell := range cells {
 		scored := make([]panel.Scored, len(cell))
 		c := &Cell{Outcome: panel.NotComparable}
 		for j, a := range cell {
-			scored[j] = panel.Scored{Status: engines.Status(a.Status), Mentioned: a.Mentioned, Cited: a.Cited}
-			if a.Position != nil {
-				scored[j].Position = *a.Position
-			}
+			scored[j] = a.scored
 			c.AnswerIDs = append(c.AnswerIDs, a.ID)
 		}
 		t := panel.TallyOf(scored)

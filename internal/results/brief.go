@@ -149,10 +149,7 @@ func (s *Service) Brief(ctx context.Context, questionID, runID int64, sc Scope) 
 	if err != nil {
 		return Brief{}, err
 	}
-	kinds, err := s.brandKinds(ctx)
-	if err != nil {
-		return Brief{}, err
-	}
+	kinds := brandKinds(brands)
 	p := briefPrompt{Brief: Brief{RunID: runID, Question: refs[panel.QuestionID(questionID)], Instead: namedInstead(answers, brands),
 		FanOut: []string{}, Lines: []BriefLine{}, Pages: []BriefPage{}}}
 	if err := s.db.QueryRow(ctx, `SELECT market, language, to_char(coalesce(r.started_at, r.queued_at) AT TIME ZONE time_zone, 'YYYY-MM-DD')

@@ -14,6 +14,7 @@ export default defineConfig({
       "/auth": api,
       "/mcp": api,
       "/healthz": api,
+      "/readyz": api,
     },
   },
 });

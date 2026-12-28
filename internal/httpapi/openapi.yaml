@@ -24,9 +24,11 @@ info:
     needs), 404 no such thing, 405 wrong method for this path (the `Allow`
     header lists the right ones), 409 it already exists, 429 wait for
     `Retry-After` seconds, 502 Treg did not answer a call Byname made for
-    this request (the message says which), 503 the database or key store is
-    down so retry later. Any other 5xx carries `request_id`, which the server
-    log repeats.
+    this request (the message says which), 503 a report queue is full or
+    the database or key store is unavailable. On 503 wait for `Retry-After`
+    seconds before retrying reads. Check whether writes succeeded before
+    resubmitting them. Each response includes `X-Request-ID`. On 500 and
+    503 the same `request_id` appears in the body and the server log.
 
     Lists are never null: an empty list is `[]`. Timestamps are RFC 3339.
     Unknown body fields are rejected with 400.
@@ -145,6 +147,17 @@ paths:
       responses:
         "200":
           description: The process is up.
+  /readyz:
+    get:
+      tags: [system]
+      operationId: readyz
+      summary: Check that the request pool can run a database query within one second.
+      security: []
+      responses:
+        "200":
+          description: The database answered through the request pool.
+        "503":
+          $ref: "#/components/responses/Unavailable"
   /v1/openapi.yaml:
     get:
       tags: [system]
@@ -5250,7 +5263,12 @@ components:
           schema:
             $ref: "#/components/schemas/Error"
     Unavailable:
-      description: The database or the key store (Postgres or Unkey) could not answer. Retry shortly.
+      description: The database or key store could not answer, or all report slots are busy.
+      headers:
+        Retry-After:
+          description: Seconds to wait before trying another read.
+          schema:
+            type: integer
       content:
         application/json:
           schema:

@@ -5,8 +5,9 @@ import (
 	"context"
 	"maps"
 	"slices"
-	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/unkeyed/byname/internal/engines"
 	"github.com/unkeyed/byname/internal/panel"
@@ -61,11 +62,20 @@ type Prompts struct {
 // (nil for all time) on the pairs in scope. Earlier runs' questions follow
 // the question map onto the latest run's versions.
 func (s *Service) Prompts(ctx context.Context, since *time.Time, sc Scope) (Prompts, error) {
-	out := Prompts{Runs: []RunRef{}, Rows: []PromptRow{}}
 	if err := sc.check(); err != nil {
-		return out, err
+		return Prompts{}, err
 	}
-	answers, err := s.scoredAnswers(ctx, scopedFilter, since, string(sc.Surface), sc.Model)
+	return s.prompts.history(ctx, s.db, rangeKey{since: sinceKey(since), scope: sc}, func(ctx context.Context) (Prompts, error) {
+		return s.readPrompts(ctx, since, sc)
+	})
+}
+
+func (s *Service) readPrompts(ctx context.Context, since *time.Time, sc Scope) (Prompts, error) {
+	out := Prompts{Runs: []RunRef{}, Rows: []PromptRow{}}
+	// Only the latest run needs full answers with brand mentions. Older
+	// runs contribute one tally per question and series.
+	latest := `a.run_id = (SELECT max(a.run_id)` + answersFrom + scopedWhere + `) AND ` + pairFilter
+	answers, err := s.scoredAnswers(ctx, latest, since, string(sc.Surface), sc.Model)
 	if err != nil || len(answers) == 0 {
 		return out, err
 	}
@@ -73,93 +83,31 @@ func (s *Service) Prompts(ctx context.Context, since *time.Time, sc Scope) (Prom
 	if err != nil {
 		return out, err
 	}
-	latest := answers[len(answers)-1].runID
-	sets, err := s.runSets(ctx, answers)
-	if err != nil {
-		return out, err
-	}
-	carry := map[int64]panel.QuestionMap{}
-	for _, set := range sets {
-		if set != sets[latest] && carry[set] == nil {
-			if carry[set], err = s.questionMap(ctx, set, sets[latest]); err != nil {
-				return out, err
-			}
-		}
-	}
-
-	runIndex := map[int64]int{}
+	out.LatestRunID = answers[0].runID
+	current := map[panel.QuestionID][]scoredAnswer{}
 	for _, a := range answers {
-		if _, ok := runIndex[a.runID]; !ok {
-			runIndex[a.runID] = len(out.Runs)
-			out.Runs = append(out.Runs, RunRef{ID: a.runID, StartedAt: a.started})
-		}
+		current[a.question] = append(current[a.question], a)
 	}
-	asked := map[panel.QuestionID]map[int64][]scoredAnswer{}
-	var current []panel.QuestionID
-	onLatest := map[panel.QuestionID][]scoredAnswer{}
-	for _, a := range answers {
-		q := a.question
-		if set := sets[a.runID]; set != sets[latest] {
-			mapped, ok := carry[set][q]
-			if !ok {
-				continue
-			}
-			q = mapped
-		}
-		if a.runID == latest {
-			if _, ok := onLatest[q]; !ok {
-				current = append(current, q)
-			}
-			onLatest[q] = append(onLatest[q], a)
-		}
-		if asked[q] == nil {
-			asked[q] = map[int64][]scoredAnswer{}
-		}
-		asked[q][a.runID] = append(asked[q][a.runID], a)
-	}
-	order, err := s.questionOrder(ctx, sets[latest])
+	ids := slices.Collect(maps.Keys(current))
+	refs, err := s.orderedQuestions(ctx, ids)
 	if err != nil {
 		return out, err
 	}
-	slices.SortFunc(current, func(a, b panel.QuestionID) int { return cmp.Compare(order[a], order[b]) })
-	refs, err := s.questionRefs(ctx, current)
+	runs, history, err := s.promptHistory(ctx, since, sc, ids, out.LatestRunID)
 	if err != nil {
 		return out, err
 	}
-	for _, q := range current {
-		row := PromptRow{Question: refs[q], NamedBy: []Series{}, Dots: make([]*Dot, len(out.Runs))}
-		for run, answers := range asked[q] {
-			d := &Dot{RunID: run}
-			cited := 0
-			for _, cell := range cellsBy(answers, bySeries) {
-				t := panel.TallyOf(scoredOf(cell))
-				if t.Status != engines.StatusFailed {
-					d.Answered++
-				}
-				if t.Mentioned() {
-					d.Named++
-				}
-				if t.MostlyCited() {
-					cited++
-				}
-			}
-			switch {
-			case d.Named > 0:
-				d.State = DotNamed
-			case cited > 0:
-				d.State = DotCited
-			case d.Answered > 0:
-				d.State = DotNotNamed
-			default:
-				d.State = DotFailed
-			}
-			row.Dots[runIndex[run]] = d
+	out.Runs = append(runs, RunRef{ID: out.LatestRunID, StartedAt: answers[0].started})
+	for _, ref := range refs {
+		q := panel.QuestionID(ref.ID)
+		row := PromptRow{Question: ref, NamedBy: []Series{}, Dots: make([]*Dot, len(out.Runs))}
+		for i, run := range runs {
+			row.Dots[i] = history[q][run.ID]
 		}
-		for _, cell := range cellsBy(onLatest[q], bySeries) {
+		dot := &Dot{RunID: out.LatestRunID}
+		for _, cell := range cellsBy(current[q], bySeries) {
 			t := panel.TallyOf(scoredOf(cell))
-			if t.Status != engines.StatusFailed {
-				row.Answered++
-			}
+			dot.add(t)
 			if t.Mentioned() {
 				row.NamedBy = append(row.NamedBy, cell[0].series)
 			}
@@ -167,15 +115,75 @@ func (s *Service) Prompts(ctx context.Context, since *time.Time, sc Scope) (Prom
 				row.BestPosition = &p
 			}
 		}
-		row.Instead = namedInstead(onLatest[q], brands)
+		row.Dots[len(runs)] = dot
+		row.Answered = dot.Answered
+		row.Instead = namedInstead(current[q], brands)
 		out.Rows = append(out.Rows, row)
 	}
-	out.LatestRunID = latest
 	return out, nil
 }
 
-// scopedFilter is scopedWhere for scoredAnswers, which adds its own WHERE.
-var scopedFilter = strings.TrimPrefix(strings.TrimSpace(scopedWhere), "WHERE ")
+// add incorporates one series. A mention wins over a citation, which
+// wins over an ordinary answer. Failed calls do not vote.
+func (d *Dot) add(t panel.Tally) {
+	if t.Answered > 0 {
+		d.Answered++
+	}
+	if t.Mentioned() {
+		d.Named++
+	}
+	switch {
+	case d.Named > 0:
+		d.State = DotNamed
+	case t.MostlyCited() || d.State == DotCited:
+		d.State = DotCited
+	case d.Answered > 0:
+		d.State = DotNotNamed
+	default:
+		d.State = DotFailed
+	}
+}
+
+// Follow all the current questions back through edits in one pass. The
+// left join keeps a column even for a run where every question was retired.
+func (s *Service) promptHistory(ctx context.Context, since *time.Time, sc Scope, ids []panel.QuestionID, latest int64) ([]RunRef, map[panel.QuestionID]map[int64]*Dot, error) {
+	rows, err := s.db.Query(ctx, `WITH RECURSIVE lineage (origin, qid) AS (
+			SELECT id, id FROM question WHERE id = ANY($4)
+			UNION
+			SELECT l.origin, m.old_question_id FROM lineage l JOIN question_map m ON m.new_question_id = l.qid
+		)
+		SELECT a.run_id, coalesce(r.started_at, r.queued_at), coalesce(l.origin, 0),
+			count(*) FILTER (WHERE a.status <> 'failed'),
+			count(*) FILTER (WHERE a.status <> 'failed' AND a.mentioned),
+			count(*) FILTER (WHERE a.status <> 'failed' AND a.cited)`+
+		answersFrom+`LEFT JOIN lineage l ON l.qid = a.question_id`+scopedWhere+`AND a.run_id < $5
+		GROUP BY 1, 2, 3, a.surface_model_id, a.endpoint, a.fidelity ORDER BY 1`, since, string(sc.Surface), sc.Model, ids, latest)
+	if err != nil {
+		return nil, nil, err
+	}
+	var runs []RunRef
+	history := map[panel.QuestionID]map[int64]*Dot{}
+	var r RunRef
+	var q panel.QuestionID
+	var tally panel.Tally
+	_, err = pgx.ForEachRow(rows, []any{&r.ID, &r.StartedAt, &q, &tally.Answered, &tally.Named, &tally.Cited}, func() error {
+		if len(runs) == 0 || runs[len(runs)-1].ID != r.ID {
+			runs = append(runs, r)
+		}
+		if q == 0 {
+			return nil
+		}
+		if history[q] == nil {
+			history[q] = map[int64]*Dot{}
+		}
+		if history[q][r.ID] == nil {
+			history[q][r.ID] = &Dot{RunID: r.ID}
+		}
+		history[q][r.ID].add(tally)
+		return nil
+	})
+	return runs, history, err
+}
 
 // namedInstead is the competitors named by the answers that did not name
 // you, most often first, then by name.
@@ -204,44 +212,4 @@ func namedInstead(answers []scoredAnswer, brands []panel.Brand) []string {
 		out[i] = byID[id].Name
 	}
 	return out
-}
-
-// runSets is the question set each run of answers asked.
-func (s *Service) runSets(ctx context.Context, answers []scoredAnswer) (map[int64]int64, error) {
-	var ids []int64
-	for _, a := range answers {
-		if !slices.Contains(ids, a.runID) {
-			ids = append(ids, a.runID)
-		}
-	}
-	rows, err := s.db.Query(ctx, `SELECT id, question_set_id FROM run WHERE id = ANY($1)`, ids)
-	if err != nil {
-		return nil, err
-	}
-	out := map[int64]int64{}
-	for rows.Next() {
-		var run, set int64
-		if err := rows.Scan(&run, &set); err != nil {
-			return nil, err
-		}
-		out[run] = set
-	}
-	return out, rows.Err()
-}
-
-func (s *Service) questionOrder(ctx context.Context, set int64) (map[panel.QuestionID]int, error) {
-	rows, err := s.db.Query(ctx, `SELECT id, ord FROM question WHERE set_id = $1`, set)
-	if err != nil {
-		return nil, err
-	}
-	out := map[panel.QuestionID]int{}
-	for rows.Next() {
-		var id panel.QuestionID
-		var ord int
-		if err := rows.Scan(&id, &ord); err != nil {
-			return nil, err
-		}
-		out[id] = ord
-	}
-	return out, rows.Err()
 }

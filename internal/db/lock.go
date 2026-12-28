@@ -62,8 +62,12 @@ func hold(ctx context.Context, conn *pgxpool.Conn, take, key string) (func(), bo
 		return nil, false, err
 	}
 	return func() {
-		if _, err := conn.Exec(context.WithoutCancel(ctx), `SELECT pg_advisory_unlock(`+key+`)`); err != nil {
-			_ = conn.Conn().Close(context.WithoutCancel(ctx))
+		// A canceled job still needs to unlock. A broken connection must
+		// neither block shutdown nor return to the pool holding the lock.
+		release, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+		defer cancel()
+		if _, err := conn.Exec(release, `SELECT pg_advisory_unlock(`+key+`)`); err != nil {
+			_ = conn.Conn().Close(release)
 		}
 		conn.Release()
 	}, true, nil

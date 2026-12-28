@@ -6,22 +6,21 @@ package httpapi
 
 import (
 	"context"
-	"crypto/rand"
 	_ "embed"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
-	"net"
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/unkeyed/byname/internal/app"
 	"github.com/unkeyed/byname/internal/auth"
 	"github.com/unkeyed/byname/internal/core"
+	"github.com/unkeyed/byname/internal/db"
 	"github.com/unkeyed/byname/internal/entities"
 )
 
@@ -55,6 +54,7 @@ type route struct {
 // when openapi.yaml and this table disagree.
 var routes = []route{
 	{"GET /healthz", public, (*server).healthz},
+	{"GET /readyz", public, (*server).readyz},
 	{"GET /v1/openapi.yaml", public, (*server).openapi},
 
 	{"GET /v1/status", needs(core.ResultsRead), (*server).status},
@@ -368,6 +368,18 @@ func (s *server) entity(r *http.Request) entities.Live {
 func InEntity(reg *entities.Registry, authn *auth.Authenticator, log *slog.Logger, next http.Handler) http.Handler {
 	s := &server{reg: reg, authn: authn, keys: authn.Keys, users: authn.Users, oauth: authn.OAuth, log: log}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r = r.WithContext(core.StartRequest(r.Context()))
+		req := core.RequestFrom(r.Context())
+		w.Header().Set("X-Request-ID", req.ID)
+		defer func() {
+			// Log the route template, never credentials in paths or queries.
+			elapsed := time.Since(req.Started)
+			if r.Context().Err() == context.Canceled {
+				log.Info("request canceled", "request_id", req.ID, "method", r.Method, "path", routePath(r), "duration_ms", elapsed.Milliseconds())
+			} else if elapsed >= 2*time.Second {
+				log.Warn("slow request", "request_id", req.ID, "method", r.Method, "path", routePath(r), "duration_ms", elapsed.Milliseconds())
+			}
+		}()
 		rest, ok := strings.CutPrefix(r.URL.Path, "/e/")
 		if !ok {
 			next.ServeHTTP(w, r)
@@ -386,7 +398,8 @@ func InEntity(reg *entities.Registry, authn *auth.Authenticator, log *slog.Logge
 		e, ok := reg.Live(slug)
 		switch {
 		case !ok && instancePath(path):
-			next.ServeHTTP(w, strip(r.Context()))
+			r = strip(r.Context())
+			next.ServeHTTP(w, r)
 			return
 		case !ok && pageLoad(r, path):
 			// The app, at the path as typed, says nothing is tracked there.
@@ -404,8 +417,13 @@ func InEntity(reg *entities.Registry, authn *auth.Authenticator, log *slog.Logge
 				return
 			}
 		}
-		next.ServeHTTP(w, strip(entities.NewContext(r.Context(), e)))
+		r = strip(entities.NewContext(r.Context(), e))
+		next.ServeHTTP(w, r)
 	})
+}
+
+func routePath(r *http.Request) string {
+	return strings.TrimPrefix(r.Pattern, r.Method+" ")
 }
 
 // instancePath is whether path belongs to the instance rather than an
@@ -417,7 +435,7 @@ func instancePath(path string) bool {
 			return true
 		}
 	}
-	return path == "/healthz" || path == "/v1/openapi.yaml"
+	return path == "/healthz" || path == "/readyz" || path == "/v1/openapi.yaml"
 }
 
 // pageLoad is whether r is a browser loading one of the app's pages.
@@ -490,9 +508,14 @@ func keyStoreErr(err error) error {
 
 // writeError is the single error-to-status mapping for REST.
 // Body: {"error": "<message>"}, plus "code": "reauth_required" when the
-// person must sign in again, and "request_id" on a 5xx, whose cause is
+// person must sign in again, and "request_id" on 500 or 503, whose cause is
 // logged under the same id.
 func (s *server) writeError(w http.ResponseWriter, r *http.Request, err error) {
+	// InEntity records a caller that already left. There is no client
+	// left to receive an error and no server fault to count as a 500.
+	if r.Context().Err() == context.Canceled && errors.Is(err, context.Canceled) {
+		return
+	}
 	code := statusOf(err)
 	var throttled *auth.ThrottledError
 	if errors.As(err, &throttled) {
@@ -506,18 +529,29 @@ func (s *server) writeError(w http.ResponseWriter, r *http.Request, err error) {
 		writeJSON(w, code, map[string]string{"error": err.Error()})
 		return
 	}
-	id := requestID()
-	s.log.Error("request failed", "request_id", id, "status", code, "method", r.Method, "path", r.URL.Path, "err", err)
+	req := core.RequestFrom(r.Context())
+	if req.ID == "" { // NewMux served directly, outside InEntity.
+		req = core.NewRequest()
+		w.Header().Set("X-Request-ID", req.ID)
+	}
+	s.log.Error("request failed", "request_id", req.ID, "status", code, "method", r.Method, "path", routePath(r), "duration_ms", time.Since(req.Started).Milliseconds(), "err", err)
 	msg := "internal error"
 	if code == http.StatusServiceUnavailable {
-		msg = "the database or key store is unavailable; retry shortly"
+		w.Header().Set("Retry-After", "1")
+		msg = "The database or key store is unavailable. Try again shortly."
+		if errors.Is(err, db.ErrReportBusy) {
+			msg = "Too many reports are running. Try again shortly."
+		}
+		if strings.HasPrefix(r.URL.Path, "/oauth/") {
+			writeJSON(w, code, map[string]string{"error": "temporarily_unavailable", "error_description": msg, "request_id": req.ID})
+			return
+		}
 	}
-	writeJSON(w, code, map[string]string{"error": msg, "request_id": id})
+	writeJSON(w, code, map[string]string{"error": msg, "request_id": req.ID})
 }
 
 func statusOf(err error) int {
 	var throttled *auth.ThrottledError
-	var netErr net.Error
 	switch {
 	case errors.Is(err, core.ErrInvalid):
 		return http.StatusBadRequest
@@ -533,16 +567,10 @@ func statusOf(err error) int {
 		return http.StatusBadGateway
 	case errors.As(err, &throttled):
 		return http.StatusTooManyRequests
-	case errors.Is(err, errUnavailable), errors.As(err, &netErr):
+	case errors.Is(err, errUnavailable), db.Unavailable(err):
 		return http.StatusServiceUnavailable
 	}
 	return http.StatusInternalServerError
-}
-
-func requestID() string {
-	b := make([]byte, 8)
-	_, _ = rand.Read(b)
-	return hex.EncodeToString(b)
 }
 
 // respond writes v with code, or returns err for writeError.

@@ -1,14 +1,75 @@
 package auth
 
 import (
+	"context"
 	"errors"
+	"io"
+	"net/http"
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/unkeyed/byname/internal/authtest"
 	"github.com/unkeyed/byname/internal/core"
 )
+
+type discoveryTransport func(*http.Request) (*http.Response, error)
+
+func (f discoveryTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestIssuerOutageDoesNotSerializeSignIns(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		old := httpClient
+		defer func() { httpClient = old }()
+		const issuer = "https://issuer.test"
+		calls := 0
+		offline := true
+		httpClient = &http.Client{Transport: discoveryTransport(func(r *http.Request) (*http.Response, error) {
+			calls++
+			if offline {
+				time.Sleep(15 * time.Second)
+				return nil, errors.New("issuer unavailable")
+			}
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"issuer":"https://issuer.test","authorization_endpoint":"https://issuer.test/auth"}`))}, nil
+		})}
+		p := &oidcProvider{issuer: issuer}
+		start := time.Now()
+		short, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		done := make(chan error, 8)
+		for range cap(done) {
+			go func() {
+				_, _, err := p.discover(t.Context())
+				done <- err
+			}()
+		}
+		synctest.Wait()
+		_, _, err := p.discover(short)
+		if !errors.Is(err, context.DeadlineExceeded) || time.Since(start) != time.Second {
+			t.Errorf("caller could not leave during discovery: %v after %v", err, time.Since(start))
+		}
+		for range cap(done) {
+			if err := <-done; err == nil {
+				t.Fatal("failed discovery succeeded")
+			}
+		}
+		if calls != 1 || time.Since(start) != 15*time.Second {
+			t.Errorf("a burst made %d requests over %v", calls, time.Since(start))
+		}
+		offline = false
+		for range 2 {
+			d, conf, err := p.discover(t.Context())
+			if err != nil || d == nil || conf.Endpoint.AuthURL != issuer+"/auth" {
+				t.Fatalf("failed to recover: %v", err)
+			}
+		}
+		if calls != 2 {
+			t.Errorf("want one recovery request, got %d calls in total", calls)
+		}
+	})
+}
 
 func TestDecideSocial(t *testing.T) {
 	verified := func(email string) ExternalIdentity {

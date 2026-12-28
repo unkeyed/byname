@@ -2,10 +2,15 @@ package db
 
 import (
 	"context"
+	"errors"
+	"log/slog"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/unkeyed/byname/internal/core"
 )
 
 // Pool is what the services query through. A *pgxpool.Pool is one, and so
@@ -32,6 +37,49 @@ type Pool interface {
 // no number of jobs can wedge the pools, however small they are.
 type Lanes struct {
 	Web, Jobs, Locks *pgxpool.Pool
+	reports          chan struct{}
+}
+
+// WebWait bounds the time a request waits for a database connection.
+const WebWait = 3 * time.Second
+
+// Reports can wait longer for their turn because no connection is held.
+// Leave most of their 20-second budget for the report itself.
+const reportWait = 6 * time.Second
+
+// ErrReportBusy means only the report slots are full. Other reads can proceed.
+var ErrReportBusy = errors.New("too many reports are running")
+
+// WithReportLimit shares a single allowance across all entities. Expensive
+// history scans can use up to half the request pool, leaving capacity for
+// sign-in, token refresh and interactive reads without opening more sockets.
+func (l Lanes) WithReportLimit() Lanes {
+	l.reports = make(chan struct{}, max(1, l.Web.Config().MaxConns/2))
+	return l
+}
+
+// StartReport takes a slot before the first query, never while holding a
+// connection. Call the returned function when the report is complete.
+func StartReport(ctx context.Context, pool Pool) (func(), error) {
+	if b, ok := pool.(bound); ok {
+		pool = b.p
+	}
+	l, ok := pool.(Lanes)
+	if !ok || l.reports == nil || l.pick(ctx) != l.Web {
+		return func() {}, nil
+	}
+	wait, cancel := context.WithTimeout(ctx, reportWait)
+	defer cancel()
+	select {
+	case l.reports <- struct{}{}:
+		return func() { <-l.reports }, nil
+	case <-wait.Done():
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		slog.WarnContext(ctx, "report queue full", "request_id", core.RequestFrom(ctx).ID, "limit", cap(l.reports))
+		return nil, ErrReportBusy
+	}
 }
 
 type backgroundKey struct{}
@@ -42,8 +90,14 @@ func Background(ctx context.Context) context.Context {
 	return context.WithValue(ctx, backgroundKey{}, true)
 }
 
+// IsBackground identifies work that must stay independent of web requests.
+func IsBackground(ctx context.Context) bool {
+	bg, _ := ctx.Value(backgroundKey{}).(bool)
+	return bg
+}
+
 func (l Lanes) pick(ctx context.Context) *pgxpool.Pool {
-	if bg, _ := ctx.Value(backgroundKey{}).(bool); bg {
+	if IsBackground(ctx) {
 		return l.Jobs
 	}
 	return l.Web

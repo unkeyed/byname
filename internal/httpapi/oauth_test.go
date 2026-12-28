@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	mcpauth "github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
@@ -21,6 +22,7 @@ import (
 
 	"github.com/unkeyed/byname/internal/auth"
 	"github.com/unkeyed/byname/internal/core"
+	"github.com/unkeyed/byname/internal/testdb"
 )
 
 const loopbackRedirect = "http://127.0.0.1:33418/callback"
@@ -28,6 +30,11 @@ const loopbackRedirect = "http://127.0.0.1:33418/callback"
 // newLocalServer serves Byname at http://localhost:<port> with that as its
 // PUBLIC_URL, so the URLs an MCP client discovers are the ones it can reach.
 func newLocalServer(t *testing.T) (anon, person client) {
+	t.Helper()
+	return localServerOn(t, testdb.New(t))
+}
+
+func localServerOn(t *testing.T, pool *pgxpool.Pool) (anon, person client) {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -37,7 +44,7 @@ func newLocalServer(t *testing.T) (anon, person client) {
 	srv.Listener.Close()
 	srv.Listener = ln
 	origin := fmt.Sprintf("http://localhost:%d", ln.Addr().(*net.TCPAddr).Port)
-	anon = serve(t, srv, origin)
+	anon = serve(t, srv, origin, pool)
 	anon.base = origin
 	return anon, anon.signup(map[string]string{"setup_token": anon.setupToken, "email": adminEmail})
 }

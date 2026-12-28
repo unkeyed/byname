@@ -51,6 +51,7 @@ import (
 // alone decides expiry. CSRF: httpapi wraps cookie routes in
 // http.CrossOriginProtection.
 type Users struct {
+	attempts  attempts
 	db        db.Pool
 	cfg       Config
 	webauthn  *webauthn.WebAuthn
@@ -195,7 +196,7 @@ func (u *Users) PasswordLogin(ctx context.Context, email, password string, c Cli
 	email = normalizeEmail(email)
 	key := "email:" + email
 	var id int64
-	err := guarded(ctx, u.db, []string{key, c.ipKey()}, []string{key}, func(err error) bool { return errors.Is(err, errBadLogin) }, func(tx pgx.Tx) error {
+	err := u.attempts.guarded(ctx, u.db, []string{key, c.ipKey()}, []string{key}, func(err error) bool { return errors.Is(err, errBadLogin) }, func(tx pgx.Tx) error {
 		var stored *string
 		err := tx.QueryRow(ctx, `SELECT id, password_hash FROM users WHERE email = $1`, email).Scan(&id, &stored)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {

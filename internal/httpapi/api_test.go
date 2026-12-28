@@ -156,14 +156,13 @@ func noNullLists(t *testing.T, what string, body []byte) {
 func newServer(t *testing.T, mod ...func(*auth.Config)) client {
 	t.Helper()
 	srv := httptest.NewUnstartedServer(nil)
-	return serve(t, srv, testOrigin, mod...)
+	return serve(t, srv, testOrigin, testdb.New(t), mod...)
 }
 
 // serve starts srv as Byname with PUBLIC_URL publicURL, mounting /mcp the
 // way main does, and a stand-in for the built app at /.
-func serve(t *testing.T, srv *httptest.Server, publicURL string, mod ...func(*auth.Config)) client {
+func serve(t *testing.T, srv *httptest.Server, publicURL string, pool *pgxpool.Pool, mod ...func(*auth.Config)) client {
 	t.Helper()
-	pool := testdb.New(t)
 	u, _ := url.Parse(publicURL)
 	cfg := auth.Config{PublicURL: u, Secrets: secretbox.ForTest()}
 	for _, m := range mod {

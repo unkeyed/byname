@@ -195,8 +195,11 @@ export const isOpen = (r: Run) => r.status === "queued" || r.status === "running
 export const useRuns = () =>
   useQuery({
     queryKey: keys.runs,
-    queryFn: () => api.runs.list(100),
-    refetchInterval: (q) => (q.state.data?.some(isOpen) ? 2000 : false),
+    queryFn: ({ signal }) => api.runs.list(100, signal),
+    refetchInterval: (q) => {
+      if (!q.state.data?.some(isOpen)) return false;
+      return q.state.status === "error" ? 10_000 : 2000;
+    },
   });
 
 /** Runs that recorded answers, newest first: the ones results can show. */
@@ -208,6 +211,6 @@ export const useAnsweredRuns = () => {
 export const useMentionHistory = (since?: string, enabled = true) =>
   useQuery({
     queryKey: keys.share(since),
-    queryFn: () => api.metrics.share(since!),
+    queryFn: ({ signal }) => api.metrics.share(since!, signal),
     enabled: !!since && enabled,
   });

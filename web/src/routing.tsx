@@ -1,7 +1,7 @@
 import { createContext, useContext } from "react";
 import { keepPreviousData, MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
 import { createBrowserRouter, Navigate, useLocation, type RouteObject } from "react-router";
-import { ApiError, syncEntity } from "./api";
+import { ApiError, retryRead, syncEntity } from "./api";
 import { keys, useEntities } from "./queries";
 import { Button, ErrorNote, Spinner } from "./ui";
 import { Login } from "./pages/Login";
@@ -52,7 +52,7 @@ function newClient() {
     defaultOptions: {
       queries: {
         staleTime: 10_000,
-        retry: (count, err) => !(err instanceof ApiError && err.status < 500) && !(err instanceof DOMException && err.name === "AbortError") && count < 2,
+        retry: retryRead,
       },
     },
   });

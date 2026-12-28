@@ -62,6 +62,12 @@ func (s *Service) Competitors(ctx context.Context, since *time.Time, sc Scope, b
 	if err := errors.Join(sc.check(), by.check()); err != nil {
 		return Competitors{}, err
 	}
+	return s.competitors.history(ctx, s.db, rangeKey{sinceKey(since), sc, by}, func(ctx context.Context) (Competitors, error) {
+		return s.readCompetitors(ctx, since, sc, by)
+	})
+}
+
+func (s *Service) readCompetitors(ctx context.Context, since *time.Time, sc Scope, by Grouping) (Competitors, error) {
 	args := scopeArgs(since, sc, by)
 	rows, err := s.db.Query(ctx, `SELECT `+lineKey+`, min(m.id), `+lineModels+`, count(*) FILTER (WHERE a.status <> 'failed'),
 			array_agg(DISTINCT a.run_id)`+scopedFrom+scopedWhere+counted+`GROUP BY 1, 2, 3, 4, 5`, args...)

@@ -385,9 +385,10 @@ const Holding = createContext<Hold | null>(null);
  * shows its own Pending in place. A boundary inside another holds the outer
  * one until it reveals. Content stays laid out while hidden, so charts and
  * scrollers measure their real width. An element marked data-load-visible
- * (the page's title bar) shows throughout.
+ * (the page's title bar) shows throughout. A dashboard can set revealAfter
+ * to show completed cards while a slow chart keeps its own spinner.
  */
-export function LoadBoundary({ children, className }: { children: ReactNode; className?: string }) {
+export function LoadBoundary({ children, className, revealAfter }: { children: ReactNode; className?: string; revealAfter?: number }) {
   const count = useRef(0);
   const [, recount] = useState(0);
   const [shown, setShown] = useState(false);
@@ -403,6 +404,14 @@ export function LoadBoundary({ children, className }: { children: ReactNode; cla
     },
   }));
   useLoading(!shown);
+  useEffect(() => {
+    if (shown || revealAfter === undefined) return;
+    const timer = window.setTimeout(() => {
+      shownRef.current = true;
+      setShown(true);
+    }, revealAfter);
+    return () => window.clearTimeout(timer);
+  }, [shown, revealAfter]);
   useLayoutEffect(() => {
     if (!shownRef.current && count.current === 0) {
       shownRef.current = true;
@@ -442,17 +451,21 @@ export function Pending() {
 }
 
 export function errorMessage(err: unknown): string {
-  if (err instanceof ApiError) return err.message;
+  if (err instanceof ApiError && err.requestID) return `${err.message} (Request ID ${err.requestID})`;
+  if (err instanceof DOMException && err.name === "TimeoutError") return "The request took too long. Try again.";
   if (err instanceof Error) return err.message;
   return "Something went wrong.";
 }
 
-export function ErrorNote({ error }: { error: unknown }) {
+export function ErrorNote({ error, retry }: { error: unknown; retry?: () => void }) {
   if (!error) return null;
   return (
     <p role="alert" className="flex items-start gap-1.5 rounded-control bg-danger-soft px-2.5 py-1.5 text-xs text-danger">
       <Icon name="alert" className="mt-px size-3.5" />
       <span className="min-w-0 [overflow-wrap:anywhere]">{errorMessage(error)}</span>
+      {retry && !(error instanceof ApiError && error.status < 500) && (
+        <button type="button" className="ml-auto shrink-0 font-medium underline" onClick={() => retry()}>Retry</button>
+      )}
     </p>
   );
 }

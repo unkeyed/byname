@@ -48,6 +48,12 @@ func (s *Service) Rates(ctx context.Context, since *time.Time, sc Scope, by Grou
 	if err := errors.Join(sc.check(), by.check()); err != nil {
 		return nil, err
 	}
+	return s.rates.history(ctx, s.db, rangeKey{sinceKey(since), sc, by}, func(ctx context.Context) ([]RateSeries, error) {
+		return s.readRates(ctx, since, sc, by)
+	})
+}
+
+func (s *Service) readRates(ctx context.Context, since *time.Time, sc Scope, by Grouping) ([]RateSeries, error) {
 	rows, err := s.db.Query(ctx, `SELECT `+lineKey+`, a.run_id, coalesce(r.started_at, r.queued_at), min(m.id), `+lineModels+`,
 			count(*), count(*) FILTER (WHERE a.status <> 'failed'), count(*) FILTER (WHERE a.mentioned), count(*) FILTER (WHERE a.cited)`+
 		scopedFrom+scopedWhere+counted+`GROUP BY 1, 2, 3, 4, 5, 6, 7 ORDER BY 6`, scopeArgs(since, sc, by)...)
@@ -123,7 +129,18 @@ type ShareSeries struct {
 // Share is each brand's share of mentions against your competitors, per
 // run for each pair's series in scope. Technologies are left out.
 func (s *Service) Share(ctx context.Context, since *time.Time, sc Scope) ([]ShareSeries, error) {
-	rates, err := s.Rates(ctx, since, sc, ByPair)
+	if err := sc.check(); err != nil {
+		return nil, err
+	}
+	return s.share.history(ctx, s.db, rangeKey{since: sinceKey(since), scope: sc}, func(ctx context.Context) ([]ShareSeries, error) {
+		return s.readShare(ctx, since, sc)
+	})
+}
+
+func (s *Service) readShare(ctx context.Context, since *time.Time, sc Scope) ([]ShareSeries, error) {
+	// Share already owns a report slot. Re-entering Rates here could
+	// wait on our own slot on a small instance.
+	rates, err := s.readRates(ctx, since, sc, ByPair)
 	if err != nil {
 		return nil, err
 	}
@@ -191,12 +208,28 @@ func (s *Service) Summary(ctx context.Context, since *time.Time, sc Scope) ([]Ru
 	if err := sc.check(); err != nil {
 		return nil, err
 	}
-	rows, err := s.db.Query(ctx, `SELECT a.run_id, coalesce(r.started_at, r.queued_at),
-			count(*) FILTER (WHERE a.status <> 'failed'), count(*) FILTER (WHERE a.mentioned), count(*) FILTER (WHERE a.cited),
-			coalesce(sum(n.brands), 0)::int, coalesce(sum(n.self), 0)::int`+scopedFrom+`
-			CROSS JOIN LATERAL (SELECT count(*) AS brands, count(*) FILTER (WHERE b.kind = 'self') AS self
-				FROM brand_mention bm JOIN brand b ON b.id = bm.brand_id AND b.kind <> 'technology' WHERE bm.answer_id = a.id) n`+
-		scopedWhere+counted+`GROUP BY 1, 2 ORDER BY 1`, scopeArgs(since, sc, "")[:3]...)
+	return s.summary.history(ctx, s.db, rangeKey{since: sinceKey(since), scope: sc}, func(ctx context.Context) ([]RunSummary, error) {
+		return s.readSummary(ctx, since, sc)
+	})
+}
+
+func (s *Service) readSummary(ctx context.Context, since *time.Time, sc Scope) ([]RunSummary, error) {
+	// Count answers and mentions separately. An answer with several brands
+	// counts once, without running a separate aggregate for every answer.
+	rows, err := s.db.Query(ctx, `WITH selected AS (
+			SELECT a.id, a.run_id, coalesce(r.started_at, r.queued_at) AS started, a.status, a.mentioned, a.cited`+
+		scopedFrom+scopedWhere+counted+`
+		), totals AS (
+			SELECT run_id, started, count(*) FILTER (WHERE status <> 'failed') AS answered,
+				count(*) FILTER (WHERE mentioned) AS mentioned, count(*) FILTER (WHERE cited) AS cited
+			FROM selected GROUP BY run_id, started
+		), mentions AS (
+			SELECT s.run_id, count(*) AS brands, count(*) FILTER (WHERE b.kind = 'self') AS self
+			FROM selected s JOIN brand_mention bm ON bm.answer_id = s.id
+			JOIN brand b ON b.id = bm.brand_id AND b.kind <> 'technology' GROUP BY s.run_id
+		)
+		SELECT t.run_id, t.started, t.answered, t.mentioned, t.cited, coalesce(m.brands, 0), coalesce(m.self, 0)
+		FROM totals t LEFT JOIN mentions m USING (run_id) ORDER BY t.run_id`, scopeArgs(since, sc, "")[:3]...)
 	if err != nil {
 		return nil, err
 	}
@@ -268,6 +301,12 @@ type Gaps struct {
 // when runID is 0. A question that names your brand is no gap, unless it
 // is counted in scores anyway.
 func (s *Service) Gaps(ctx context.Context, runID int64, sc Scope) (Gaps, error) {
+	return s.gaps.do(ctx, runKey{runID, sc}, func(ctx context.Context) (Gaps, error) {
+		return s.readGaps(ctx, runID, sc)
+	})
+}
+
+func (s *Service) readGaps(ctx context.Context, runID int64, sc Scope) (Gaps, error) {
 	if err := sc.check(); err != nil {
 		return Gaps{}, err
 	}
@@ -277,18 +316,17 @@ func (s *Service) Gaps(ctx context.Context, runID int64, sc Scope) (Gaps, error)
 		if err != nil || runID == 0 {
 			return Gaps{Gaps: []Gap{}}, err
 		}
-	} else if _, err := s.Run(ctx, runID); err != nil {
+	} else if _, _, err := s.runSet(ctx, runID); err != nil {
 		return Gaps{}, err
 	}
 	brands, err := s.brands(ctx)
 	if err != nil {
 		return Gaps{}, err
 	}
-	answers, err := s.scoredAnswers(ctx, `a.run_id = $1`, runID)
+	answers, err := s.scoredAnswers(ctx, `a.run_id = $1 AND `+pairFilter+counted, runID, string(sc.Surface), sc.Model)
 	if err != nil {
 		return Gaps{}, err
 	}
-	answers = slices.DeleteFunc(answers, func(a scoredAnswer) bool { return !a.counted || !sc.holds(a.series.Pair) })
 	byQuestion := map[panel.QuestionID][]scoredAnswer{}
 	var order []panel.QuestionID
 	answered := 0
@@ -378,8 +416,8 @@ func (s *Service) answerLinks(ctx context.Context, answers []scoredAnswer) (map[
 	return out, err
 }
 
-func (s *Service) questionRefs(ctx context.Context, ids []panel.QuestionID) (map[panel.QuestionID]QuestionRef, error) {
-	rows, err := s.db.Query(ctx, `SELECT id, group_name, text, counts_in_scores FROM question WHERE id = ANY($1)`, ids)
+func (s *Service) orderedQuestions(ctx context.Context, ids []panel.QuestionID) ([]QuestionRef, error) {
+	rows, err := s.db.Query(ctx, `SELECT id, group_name, text, counts_in_scores FROM question WHERE id = ANY($1) ORDER BY ord`, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -387,12 +425,17 @@ func (s *Service) questionRefs(ctx context.Context, ids []panel.QuestionID) (map
 		var q QuestionRef
 		return q, r.Scan(&q.ID, &q.Group, &q.Text, &q.CountsInScores)
 	})
+	if err == nil && len(refs) != len(ids) {
+		err = fmt.Errorf("%w: a question of the run is missing", core.ErrNotFound)
+	}
+	return refs, err
+}
+
+func (s *Service) questionRefs(ctx context.Context, ids []panel.QuestionID) (map[panel.QuestionID]QuestionRef, error) {
+	refs, err := s.orderedQuestions(ctx, ids)
 	out := map[panel.QuestionID]QuestionRef{}
 	for _, q := range refs {
 		out[panel.QuestionID(q.ID)] = q
-	}
-	if err == nil && len(out) != len(ids) {
-		err = fmt.Errorf("%w: a question of the run is missing", core.ErrNotFound)
 	}
 	return out, err
 }

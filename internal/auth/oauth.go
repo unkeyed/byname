@@ -80,21 +80,50 @@ type oidcProvider struct {
 	id, issuer string
 	conf       oauth2.Config
 	mu         sync.Mutex
-	discovered *oidc.Provider
+	discovery  *discovery
+}
+
+type discovery struct {
+	done     chan struct{}
+	provider *oidc.Provider
+	err      error
 }
 
 func (p *oidcProvider) discover(ctx context.Context) (*oidc.Provider, oauth2.Config, error) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.discovered == nil {
-		d, err := oidc.NewProvider(withClient(context.WithoutCancel(ctx)), p.issuer)
-		if err != nil {
-			return nil, p.conf, fmt.Errorf("discover OIDC issuer %s: %w", p.issuer, err)
-		}
-		p.discovered = d
-		p.conf.Endpoint = d.Endpoint()
+	if err := ctx.Err(); err != nil {
+		return nil, p.conf, err
 	}
-	return p.discovered, p.conf, nil
+	p.mu.Lock()
+	d := p.discovery
+	if d == nil {
+		d = &discovery{done: make(chan struct{})}
+		p.discovery = d
+		// Share only public issuer metadata. The HTTP client bounds
+		// this lookup even if every waiting sign-in disconnects.
+		go func() {
+			d.provider, d.err = oidc.NewProvider(withClient(context.Background()), p.issuer)
+			p.mu.Lock()
+			defer p.mu.Unlock()
+			if d.err != nil {
+				d.err = fmt.Errorf("discover OIDC issuer %s: %w", p.issuer, d.err)
+				p.discovery = nil // Only cache successful discovery.
+			}
+			close(d.done)
+		}()
+	}
+	p.mu.Unlock()
+
+	select {
+	case <-ctx.Done():
+		return nil, p.conf, ctx.Err()
+	case <-d.done:
+		if d.err != nil {
+			return nil, p.conf, d.err
+		}
+		conf := p.conf
+		conf.Endpoint = d.provider.Endpoint()
+		return d.provider, conf, nil
+	}
 }
 
 func (p *oidcProvider) authCodeURL(ctx context.Context, state, nonce, verifier string, reauth bool) (string, error) {

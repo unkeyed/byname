@@ -50,6 +50,11 @@ func TestHealthz(t *testing.T) {
 	res.expect(t, http.StatusOK)
 }
 
+func TestReadyz(t *testing.T) {
+	res := do(t, request{method: "GET", path: "/readyz"})
+	res.expect(t, http.StatusOK)
+}
+
 func TestOpenAPIIsPublic(t *testing.T) {
 	res := do(t, request{method: "GET", path: "/v1/openapi.yaml"})
 	res.expect(t, http.StatusOK)

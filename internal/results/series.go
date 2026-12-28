@@ -26,19 +26,16 @@ type scoredAnswer struct {
 	id, runID int64
 	started   time.Time
 	question  panel.QuestionID
-	// counted is false for an answer to a question that names your brand,
-	// unless someone counted it anyway: it is shown but scores skip it.
-	counted  bool
-	series   Series
-	reported string
-	fanOut   []string
-	scored   panel.Scored
+	series    Series
+	reported  string
+	fanOut    []string
+	scored    panel.Scored
 }
 
 // scoredAnswers loads answers as panel.Scored, in run order and, within a
 // run, in sample order.
 func (s *Service) scoredAnswers(ctx context.Context, where string, args ...any) ([]scoredAnswer, error) {
-	rows, err := s.db.Query(ctx, `SELECT a.id, a.run_id, coalesce(r.started_at, r.queued_at), a.question_id, q.counts_in_scores,
+	rows, err := s.db.Query(ctx, `SELECT a.id, a.run_id, coalesce(r.started_at, r.queued_at), a.question_id,
 			m.id, m.surface_key, coalesce(m.model, ''), a.endpoint, a.fidelity, a.reported_model, a.fan_out,
 			a.status, a.mentioned, a.cited, coalesce(a.position, 0),
 			coalesce(array_agg(bm.brand_id ORDER BY bm.position NULLS LAST, bm.brand_id) FILTER (WHERE bm.brand_id IS NOT NULL), '{}'),
@@ -55,7 +52,7 @@ func (s *Service) scoredAnswers(ctx context.Context, where string, args ...any) 
 		var a scoredAnswer
 		var brands []int64
 		var positions []int
-		err := r.Scan(&a.id, &a.runID, &a.started, &a.question, &a.counted, &a.series.Pair.ID, &a.series.Pair.Surface, &a.series.Pair.Model,
+		err := r.Scan(&a.id, &a.runID, &a.started, &a.question, &a.series.Pair.ID, &a.series.Pair.Surface, &a.series.Pair.Model,
 			&a.series.Endpoint, &a.series.Fidelity, &a.reported, &a.fanOut, &a.scored.Status, &a.scored.Mentioned, &a.scored.Cited,
 			&a.scored.Position, &brands, &positions)
 		for i, b := range brands {
@@ -126,40 +123,46 @@ type Comparison struct {
 // pair whose endpoint or fidelity changed between the runs is a new series
 // and counts as not comparable.
 func (s *Service) Compare(ctx context.Context, before, after int64) (Comparison, error) {
-	b, err := s.Run(ctx, before)
+	answers, err := s.samples(ctx, before, after, Scope{})
 	if err != nil {
 		return Comparison{}, err
 	}
-	a, err := s.Run(ctx, after)
+	return s.compare(ctx, before, after, answers)
+}
+
+func (s *Service) compare(ctx context.Context, before, after int64, answers []sample) (Comparison, error) {
+	oldSet, oldVersion, err := s.runSet(ctx, before)
 	if err != nil {
 		return Comparison{}, err
 	}
-	if b.QuestionSetVersion > a.QuestionSetVersion {
+	newSet, newVersion, err := s.runSet(ctx, after)
+	if err != nil {
+		return Comparison{}, err
+	}
+	if oldVersion > newVersion {
 		return Comparison{}, fmt.Errorf("%w: run %d asked question set version %d, newer than run %d's version %d; put the older run first",
-			core.ErrInvalid, before, b.QuestionSetVersion, after, a.QuestionSetVersion)
+			core.ErrInvalid, before, oldVersion, after, newVersion)
 	}
 	var m panel.QuestionMap
-	if b.QuestionSetID != a.QuestionSetID {
-		if m, err = s.questionMap(ctx, b.QuestionSetID, a.QuestionSetID); err != nil {
+	if oldSet != newSet {
+		if m, err = s.questionMap(ctx, oldSet, newSet); err != nil {
 			return Comparison{}, err
 		}
 	}
 	runs := map[int64]panel.Run{before: {}, after: {}}
 	answerIDs := map[int64]map[panel.Key][]int64{before: {}, after: {}}
 	series := map[int64]map[panel.Key]Series{before: {}, after: {}}
-	answers, err := s.scoredAnswers(ctx, `a.run_id = ANY($1)`, []int64{before, after})
-	if err != nil {
-		return Comparison{}, err
-	}
+	questions := map[panel.QuestionID]QuestionRef{}
 	pairs := map[int64]PairRef{}
 	for _, x := range answers {
-		pairs[x.series.Pair.ID] = x.series.Pair
-		k := panel.Key{Question: x.question, SurfaceModel: panel.SurfaceModelID(x.series.Pair.ID)}
+		pairs[x.Pair.ID] = x.Pair
+		k := panel.Key{Question: panel.QuestionID(x.Question.ID), SurfaceModel: panel.SurfaceModelID(x.Pair.ID)}
+		questions[k.Question] = x.Question
 		if _, ok := series[x.runID][k]; !ok {
-			series[x.runID][k] = x.series
+			series[x.runID][k] = x.Series
 		}
 		runs[x.runID][k] = append(runs[x.runID][k], x.scored)
-		answerIDs[x.runID][k] = append(answerIDs[x.runID][k], x.id)
+		answerIDs[x.runID][k] = append(answerIDs[x.runID][k], x.ID)
 	}
 	for k, sr := range series[before] {
 		mapped := k
@@ -179,15 +182,21 @@ func (s *Service) Compare(ctx context.Context, before, after int64) (Comparison,
 	for old, now := range m {
 		reverse[now] = old
 	}
-	var ids []panel.QuestionID
+	// A mapped question can have no samples yet in the newer run.
+	var missing []panel.QuestionID
 	for _, p := range c.Pairs {
-		if !slices.Contains(ids, p.Key.Question) {
-			ids = append(ids, p.Key.Question)
+		if _, ok := questions[p.Key.Question]; !ok && !slices.Contains(missing, p.Key.Question) {
+			missing = append(missing, p.Key.Question)
 		}
 	}
-	questions, err := s.questionRefs(ctx, ids)
-	if err != nil {
-		return Comparison{}, err
+	if len(missing) > 0 {
+		refs, err := s.questionRefs(ctx, missing)
+		if err != nil {
+			return Comparison{}, err
+		}
+		for id, q := range refs {
+			questions[id] = q
+		}
 	}
 	var cells []panel.Cell
 	for _, p := range c.Pairs {

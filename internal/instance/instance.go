@@ -5,10 +5,10 @@ package instance
 
 import (
 	"context"
-	"github.com/unkeyed/byname/internal/db"
 	"time"
 
 	"github.com/unkeyed/byname/internal/config"
+	"github.com/unkeyed/byname/internal/db"
 	"github.com/unkeyed/byname/internal/discovery"
 	"github.com/unkeyed/byname/internal/social"
 )
@@ -52,6 +52,14 @@ type Service struct {
 
 func New(version string, db db.Pool, cfg Config, soc Social, brands OtherBrands) *Service {
 	return &Service{version: version, db: db, config: cfg, social: soc, brands: brands}
+}
+
+// Ready checks the same connection pool requests use, including its queue.
+func (s *Service) Ready(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	_, err := s.db.Exec(ctx, `SELECT 1`)
+	return err
 }
 
 func (s *Service) Status(ctx context.Context) (Status, error) {

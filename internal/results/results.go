@@ -11,19 +11,31 @@ package results
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"github.com/unkeyed/byname/internal/db"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/unkeyed/byname/internal/core"
+	"github.com/unkeyed/byname/internal/db"
 	"github.com/unkeyed/byname/internal/engines"
 	"github.com/unkeyed/byname/internal/panel"
 )
 
 type Service struct {
 	db db.Pool
+
+	sources     reads[rangeKey, Sources]
+	prompts     reads[rangeKey, Prompts]
+	engines     reads[engineKey, Engine]
+	rates       reads[rangeKey, []RateSeries]
+	share       reads[rangeKey, []ShareSeries]
+	summary     reads[rangeKey, []RunSummary]
+	competitors reads[rangeKey, Competitors]
+	runs        reads[RunsQuery, []Run]
+	gaps        reads[runKey, Gaps]
+	questions   reads[runKey, QuestionTable]
 }
 
 func New(db db.Pool) *Service { return &Service{db: db} }
@@ -91,13 +103,23 @@ func scanRun(row pgx.CollectableRow) (Run, error) {
 
 // Runs lists runs newest first.
 func (s *Service) Runs(ctx context.Context, q RunsQuery) ([]Run, error) {
+	return s.runs.do(ctx, q, func(ctx context.Context) ([]Run, error) {
+		return s.readRuns(ctx, q)
+	})
+}
+
+func (s *Service) readRuns(ctx context.Context, q RunsQuery) ([]Run, error) {
 	if q.Limit == 0 {
 		q.Limit = 50
 	}
 	if q.Limit < 1 || q.Limit > 200 {
 		return nil, fmt.Errorf("%w: limit must be 1 to 200", core.ErrInvalid)
 	}
-	rows, err := s.db.Query(ctx, runSelect+` WHERE ($1 = 0 OR r.id < $1) GROUP BY r.id, qs.version ORDER BY r.id DESC LIMIT $2`, q.Before, q.Limit)
+	// Page the runs before aggregating their answers. The dashboard polls
+	// this list while a check is in progress.
+	rows, err := s.db.Query(ctx, runSelect+` WHERE r.id IN (
+		SELECT id FROM run WHERE $1::bigint = 0 OR id < $1 ORDER BY id DESC LIMIT $2
+	) GROUP BY r.id, qs.version ORDER BY r.id DESC`, q.Before, q.Limit)
 	if err != nil {
 		return nil, err
 	}
@@ -124,7 +146,19 @@ func (s *Service) Run(ctx context.Context, id int64) (Run, error) {
 	return runs[0], s.addEndpoints(ctx, runs)
 }
 
+// runSet validates a run without aggregating costs and endpoint statistics.
+func (s *Service) runSet(ctx context.Context, id int64) (set int64, version int, err error) {
+	err = s.db.QueryRow(ctx, `SELECT q.id, q.version FROM run r JOIN question_set q ON q.id = r.question_set_id WHERE r.id = $1`, id).Scan(&set, &version)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = fmt.Errorf("%w: no run %d", core.ErrNotFound, id)
+	}
+	return set, version, err
+}
+
 func (s *Service) addEndpoints(ctx context.Context, runs []Run) error {
+	if len(runs) == 0 {
+		return nil
+	}
 	ids := make([]int64, len(runs))
 	byID := map[int64]*Run{}
 	for i := range runs {
@@ -242,9 +276,6 @@ func scanAnswer(row pgx.CollectableRow) (AnswerSummary, error) {
 
 // RunAnswers lists a run's answers in question order, then pair, then sample.
 func (s *Service) RunAnswers(ctx context.Context, runID int64) ([]AnswerSummary, error) {
-	if _, err := s.Run(ctx, runID); err != nil {
-		return nil, err
-	}
 	rows, err := s.db.Query(ctx, answerSelect+` WHERE a.run_id = $1 ORDER BY q.ord, m.id, a.sample`, runID)
 	if err != nil {
 		return nil, err
@@ -252,6 +283,10 @@ func (s *Service) RunAnswers(ctx context.Context, runID int64) ([]AnswerSummary,
 	answers, err := pgx.CollectRows(rows, scanAnswer)
 	if err != nil {
 		return nil, err
+	}
+	if len(answers) == 0 {
+		_, _, err := s.runSet(ctx, runID)
+		return answers, err
 	}
 	return answers, s.addMentions(ctx, answers)
 }
@@ -320,10 +355,11 @@ func (s *Service) Answer(ctx context.Context, id int64) (Answer, error) {
 	if raw != nil {
 		a.Raw = raw
 	}
-	kinds, err := s.brandKinds(ctx)
+	brands, err := s.brands(ctx)
 	if err != nil {
 		return Answer{}, err
 	}
+	kinds := brandKinds(brands)
 	rows, err = s.db.Query(ctx, `SELECT c.url, c.domain, c.is_self, p.status, p.fetched_at, p.self_present, coalesce(p.brands_present, '{}'), coalesce(p.error, ''), p.read_by
 		FROM citation c LEFT JOIN source_page p ON p.url = c.url WHERE c.answer_id = $1 ORDER BY c.ord`, id)
 	if err != nil {

@@ -31,7 +31,7 @@ export function Missed() {
 
   let body;
   if (runs.isPending || !ready) body = <Pending />;
-  else if (runs.isError) body = <ErrorNote error={runs.error} />;
+  else if (runs.isError) body = <ErrorNote error={runs.error} retry={runs.refetch} />;
   else if (!runs.data?.length)
     body = (
       <EmptyState icon="alert" title="No checks yet">
@@ -164,10 +164,10 @@ function WhatToDo({ gap, pitch }: { gap: Gap; pitch: Map<string, SourcePage[]> }
 
 function MissedQuestions({ filter }: { filter: ResultsFilter }) {
   const view = useView();
-  const gaps = useQuery({ queryKey: keys.gaps(0, filter), queryFn: () => api.gaps(undefined, filter) });
-  const sources = useQuery({ queryKey: keys.sources(filter), queryFn: () => api.sources(filter) });
-  if (gaps.isPending || sources.isPending) return <Pending />;
-  if (gaps.isError) return <ErrorNote error={gaps.error} />;
+  const gaps = useQuery({ queryKey: keys.gaps(0, filter), queryFn: ({ signal }) => api.gaps(undefined, filter, signal) });
+  const sources = useQuery({ queryKey: keys.sources(filter), queryFn: ({ signal }) => api.sources(filter, signal) });
+  if (gaps.isPending) return <Pending />;
+  if (gaps.isError) return <ErrorNote error={gaps.error} retry={gaps.refetch} />;
   const all = gaps.data.gaps;
   const pitch = pitchByCompetitor(sources.data?.pages ?? []);
   const hasDemand = all.some((g) => g.demand != null);
@@ -175,6 +175,12 @@ function MissedQuestions({ filter }: { filter: ResultsFilter }) {
 
   return (
     <div className={cx("space-y-3", gaps.isPlaceholderData && "opacity-60")}>
+      {sources.isError && all.length > 0 && (
+        <div role="status" className="flex items-center gap-2 text-sm text-muted">
+          Cited pages couldn’t load.
+          <Button size="sm" onClick={() => void sources.refetch()}>Retry</Button>
+        </div>
+      )}
       <p className="text-xs text-muted">
         Sorted by how many AI apps left you out{hasDemand ? ", then by how often people search for it on Google" : ""}. When two tie, the one whose answers named more competitors comes first.
       </p>
@@ -228,7 +234,7 @@ function MissedQuestions({ filter }: { filter: ResultsFilter }) {
                     <details className="space-y-2 text-xs">
                       <summary className="cursor-pointer py-1 font-medium text-accent">Evidence and next steps</summary>
                       <WhoNamedYou gap={g} />
-                      <WhatToDo gap={g} pitch={pitch} />
+                      {sources.isPending ? <p role="status">Checking cited pages…</p> : <WhatToDo gap={g} pitch={pitch} />}
                       <Searches pairs={g.pairs} />
                     </details>
                   </div>
@@ -291,9 +297,9 @@ function LinkedPages({ filter }: { filter: ResultsFilter }) {
   const view = useView();
   const [all, setAll] = useState(false);
   const wide = useWide();
-  const sources = useQuery({ queryKey: keys.sources(filter), queryFn: () => api.sources(filter) });
+  const sources = useQuery({ queryKey: keys.sources(filter), queryFn: ({ signal }) => api.sources(filter, signal) });
   if (sources.isPending) return <Pending />;
-  if (sources.isError) return <ErrorNote error={sources.error} />;
+  if (sources.isError) return <ErrorNote error={sources.error} retry={sources.refetch} />;
   const s = sources.data;
   if (s.citations === 0) return <Card className="px-4 py-10 text-center text-sm text-muted">No answer in this range linked to a page.</Card>;
   const sites = s.domains.slice(0, 15);

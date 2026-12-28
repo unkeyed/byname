@@ -172,6 +172,41 @@ func TestEngineNeverMixesFidelities(t *testing.T) {
 	is(t, err, core.ErrInvalid)
 }
 
+func TestSourcesTotalsIncludePagesOutsideTheRanking(t *testing.T) {
+	e := setup(t)
+	e.check(t)
+	// One answer repeats each of 100 links and also cites 56 singletons.
+	// The outreach page is on the top domain, outside the top 100 pages.
+	if _, err := e.db.Exec(ctx, `
+		DELETE FROM citation;
+		INSERT INTO citation(answer_id, ord, url, domain, is_self)
+		SELECT (SELECT min(id) FROM answer), i, 'https://news.test/' || (i % 100), 'news.test', false
+		FROM generate_series(1,200) i
+		UNION ALL
+		SELECT (SELECT min(id) FROM answer), i, 'https://site' || i || '.test', 'site' || i || '.test', false
+		FROM generate_series(201,255) i
+		UNION ALL SELECT (SELECT min(id) FROM answer), 256, 'https://news.test/outreach', 'news.test', false;
+		INSERT INTO source_page(url, domain, status, fetched_at, self_present, brands_present)
+		VALUES ('https://news.test/outreach', 'news.test', 'ok', now(), false, '{Contoso}')`); err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.results.Sources(ctx, nil, results.Scope{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Citing != 1 || got.Citations != 256 || got.PageCount != 156 || got.DomainCount != 56 || len(got.Pages) != 100 || len(got.Domains) != 50 {
+		t.Fatalf("got %d citing, %d citations, %d/%d pages, %d/%d domains", got.Citing, got.Citations, len(got.Pages), got.PageCount, len(got.Domains), got.DomainCount)
+	}
+	for _, p := range got.Pages {
+		if p.Citations != 2 || p.Answers != 1 || p.Outreach {
+			t.Errorf("page = %+v, want two citations from one answer", p)
+		}
+	}
+	if d := got.Domains[0]; d.Domain != "news.test" || d.Pages != 101 || d.Citations != 201 || d.Answers != 1 || d.Outreach != 1 {
+		t.Fatalf("top domain = %+v", d)
+	}
+}
+
 func TestCitedSources(t *testing.T) {
 	e := setup(t)
 	run := e.check(t)

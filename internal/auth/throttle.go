@@ -2,11 +2,15 @@ package auth
 
 import (
 	"context"
-	"github.com/unkeyed/byname/internal/db"
+	"log/slog"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/unkeyed/byname/internal/core"
+	"github.com/unkeyed/byname/internal/db"
 )
 
 // Throttling counts failed attempts per key in login_failures, so every
@@ -38,21 +42,75 @@ func freeFor(key string) int {
 	return freeAttempts[kind]
 }
 
-// guarded runs check as one attempt on keys. Advisory locks per key make
-// concurrent attempts on a key take turns, so a burst of guesses cannot all
-// read the count from before any of them failed. check runs in the same
-// transaction, so an attempt holds one connection however many queue. A
-// check error that failed reports true counts against every key; success
-// clears onSuccess.
-func guarded(ctx context.Context, db db.Pool, keys, onSuccess []string, failed func(error) bool, check func(tx pgx.Tx) error) error {
-	tx, err := db.Begin(ctx)
+// A burst of requests sharing one address or account must not borrow a
+// connection per waiter just to queue for the same Postgres advisory lock.
+// Admit one per key locally. The database still serializes all replicas.
+type attempts struct {
+	mu   sync.Mutex
+	busy map[string]chan struct{}
+}
+
+func (a *attempts) enter(ctx context.Context, keys []string) (func(), error) {
+	for {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		a.mu.Lock()
+		var wait chan struct{}
+		for _, key := range keys {
+			if wait = a.busy[key]; wait != nil {
+				break
+			}
+		}
+		if wait != nil {
+			a.mu.Unlock()
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-wait:
+				continue
+			}
+		}
+		// Take all keys together. A waiter never ties up a second key.
+		if a.busy == nil {
+			a.busy = make(map[string]chan struct{})
+		}
+		done := make(chan struct{})
+		for _, key := range keys {
+			a.busy[key] = done
+		}
+		a.mu.Unlock()
+		return func() {
+			a.mu.Lock()
+			for _, key := range keys {
+				delete(a.busy, key)
+			}
+			close(done)
+			a.mu.Unlock()
+		}, nil
+	}
+}
+
+// guarded runs check as one attempt. Each caller checks its own credentials
+// in a separate transaction. A check error that failed reports true counts
+// against every key. Success clears onSuccess.
+func (a *attempts) guarded(ctx context.Context, db db.Pool, keys, onSuccess []string, failed func(error) bool, check func(tx pgx.Tx) error) error {
+	start := time.Now()
+	wait, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	leave, err := a.enter(wait, keys)
+	if err != nil {
+		return err
+	}
+	defer leave()
+	tx, err := beginAttempt(wait, db, keys)
+	if elapsed := time.Since(start); elapsed >= time.Second {
+		slog.WarnContext(ctx, "slow sign-in lock", "request_id", core.RequestFrom(ctx).ID, "duration_ms", elapsed.Milliseconds())
+	}
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(ctx)
-	if err := lockKeys(ctx, tx, keys); err != nil {
-		return err
-	}
 	if err := throttled(ctx, tx, keys); err != nil {
 		return err
 	}
@@ -74,14 +132,41 @@ func guarded(ctx context.Context, db db.Pool, keys, onSuccess []string, failed f
 	return checkErr
 }
 
-func lockKeys(ctx context.Context, tx pgx.Tx, keys []string) error {
-	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('byname.throttle:' || k)) FROM (SELECT unnest($1::text[]) AS k ORDER BY 1) s`, keys)
-	return err
+// Another replica may be checking the same keys. Release the connection
+// and any partial locks before waiting. Only lock acquisition is retried,
+// never the credential check, token rotation or commit.
+func beginAttempt(ctx context.Context, pool db.Pool, keys []string) (pgx.Tx, error) {
+	for delay := 25 * time.Millisecond; ; delay = min(delay*2, 250*time.Millisecond) {
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			return nil, err
+		}
+		var locked bool
+		err = tx.QueryRow(ctx, `SELECT bool_and(pg_try_advisory_xact_lock(hashtext('byname.throttle:' || k)))
+			FROM (SELECT unnest($1::text[]) AS k ORDER BY 1) s`, keys).Scan(&locked)
+		if err != nil {
+			_ = tx.Rollback(ctx)
+			return nil, err
+		}
+		if locked {
+			return tx, nil
+		}
+		if err := tx.Rollback(ctx); err != nil {
+			return nil, err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(delay):
+		}
+	}
 }
 
 func throttled(ctx context.Context, db dbtx, keys []string) error {
+	// Now() is frozen at transaction start. Measure from the actual
+	// failure to the statement that checks the backoff.
 	rows, err := db.Query(ctx, `
-		SELECT key, failures, extract(epoch FROM now() - last_failed_at)::float8
+		SELECT key, failures, extract(epoch FROM statement_timestamp() - last_failed_at)::float8
 		FROM login_failures WHERE key = ANY($1)`, keys)
 	if err != nil {
 		return err
@@ -108,11 +193,11 @@ func throttled(ctx context.Context, db dbtx, keys []string) error {
 
 func fail(ctx context.Context, db dbtx, keys []string) error {
 	if _, err := db.Exec(ctx, `
-		INSERT INTO login_failures (key, failures, last_failed_at) SELECT k, 1, now() FROM unnest($1::text[]) k
+		INSERT INTO login_failures (key, failures, last_failed_at) SELECT k, 1, statement_timestamp() FROM unnest($1::text[]) k
 		ON CONFLICT (key) DO UPDATE SET
-			failures = CASE WHEN login_failures.last_failed_at < now() - make_interval(secs => $2)
+			failures = CASE WHEN login_failures.last_failed_at < excluded.last_failed_at - make_interval(secs => $2)
 			           THEN 1 ELSE login_failures.failures + 1 END,
-			last_failed_at = now()`, keys, loginFailureWindow.Seconds()); err != nil {
+			last_failed_at = excluded.last_failed_at`, keys, loginFailureWindow.Seconds()); err != nil {
 		return err
 	}
 	_, err := db.Exec(ctx, `DELETE FROM login_failures WHERE last_failed_at < now() - interval '1 day'`)

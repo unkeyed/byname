@@ -286,6 +286,30 @@ func TestRecoveryCodeWorksOnce(t *testing.T) {
 	}
 }
 
+func TestThrottleStartsAtFailedCheck(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	keys := []string{"email:ada@example.com"}
+	for range 2 { // Exercise insert and update.
+		var checked, recorded time.Time
+		err := f.users.attempts.guarded(f.ctx, f.pool, keys, nil, func(err error) bool {
+			return errors.Is(err, ErrUnauthorized)
+		}, func(tx pgx.Tx) error {
+			// Use the database clock for both timestamps. The check finishes
+			// after the transaction starts, even without a slow password hash.
+			f.must(tx.QueryRow(f.ctx, "SELECT clock_timestamp()").Scan(&checked))
+			return ErrUnauthorized
+		})
+		if !errors.Is(err, ErrUnauthorized) {
+			t.Fatal(err)
+		}
+		f.must(f.pool.QueryRow(f.ctx, "SELECT last_failed_at FROM login_failures WHERE key = $1", keys[0]).Scan(&recorded))
+		if recorded.Before(checked) {
+			t.Fatalf("backoff started at %s before the check finished at %s", recorded, checked)
+		}
+	}
+}
+
 func TestThrottlePerEmailAcrossReplicas(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)

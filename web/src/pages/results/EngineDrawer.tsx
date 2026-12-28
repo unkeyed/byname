@@ -65,13 +65,13 @@ function Body({ line, onClose }: { line: Line; onClose: () => void }) {
   const surfaces = useSurfaces();
   const labels = useLabels(surfaces.data);
   const color = palette(surfaces.data);
-  const engine = useQuery({ queryKey: keys.engine(line, filter.since), queryFn: () => api.engine(line, filter.since) });
+  const engine = useQuery({ queryKey: keys.engine(line, filter.since), queryFn: ({ signal }) => api.engine(line, filter.since, signal) });
   const openQuestion = (p: EnginePrompt) => view.set({ q: p.question.id, qa: p.answer_id, qv: null }, { push: true });
   const title = engine.data ? labels.line(engine.data.pair, engine.data.models) : labels.line({ id: line.pair, surface: line.surface, model: "" });
 
   let body;
   if (engine.isPending) body = <Pending />;
-  else if (engine.isError) body = <ErrorNote error={engine.error} />;
+  else if (engine.isError) body = <ErrorNote error={engine.error} retry={engine.refetch} />;
   else if (engine.data.runs === 0) body = <p className="text-sm text-muted">This AI app has no answers in this range. Widen the date range in the page header.</p>;
   else {
     const e = engine.data;

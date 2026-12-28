@@ -2110,14 +2110,26 @@ export interface Delivery {
 export class ApiError extends Error {
   readonly status: number;
   readonly code?: "reauth_required";
-  constructor(status: number, message: string, code?: "reauth_required") {
+  readonly requestID?: string;
+  constructor(status: number, message: string, code?: "reauth_required", requestID?: string) {
     super(message);
     this.status = status;
     this.code = code;
+    this.requestID = requestID;
   }
 }
 
 export const needsReauth = (err: unknown) => err instanceof ApiError && err.code === "reauth_required";
+
+/** A timed-out read already spent its budget. Limit retries during overload. */
+export function retryRead(count: number, err: unknown) {
+  if (err instanceof DOMException && (err.name === "AbortError" || err.name === "TimeoutError")) return false;
+  if (err instanceof ApiError) {
+    if (err.status < 500) return false;
+    if (err.status === 503) return count < 1;
+  }
+  return count < 2;
+}
 
 const shared = ["me", "account", "keys", "apps", "users", "invites", "credentials", "entities", "oauth"];
 
@@ -2161,7 +2173,13 @@ export function inEntity(path: string): string {
 async function request<T>(method: string, path: string, opts: { body?: unknown; signal?: AbortSignal } = {}): Promise<T> {
   const { slug, left } = syncEntity();
   const inOne = slug !== "" && scoped(path);
-  const signal = inOne ? (opts.signal ? AbortSignal.any([left.signal, opts.signal]) : left.signal) : opts.signal;
+  const signals: AbortSignal[] = [];
+  if (inOne) signals.push(left.signal);
+  if (opts.signal) signals.push(opts.signal);
+  // Bound stalled reads through proxies as well as the server. Writes and
+  // long-running actions keep their own cancellation semantics.
+  if (method === "GET") signals.push(AbortSignal.timeout(25_000));
+  const signal = signals.length > 1 ? AbortSignal.any(signals) : signals[0];
   const res = await fetch(inOne ? `/e/${slug}${path}` : path, {
     method,
     credentials: "same-origin",
@@ -2172,15 +2190,17 @@ async function request<T>(method: string, path: string, opts: { body?: unknown; 
   if (!res.ok) {
     let message = res.statusText || `HTTP ${res.status}`;
     let code: "reauth_required" | undefined;
+    let requestID = res.headers.get("X-Request-ID") ?? undefined;
     try {
       const body: unknown = await res.json();
       if (body && typeof body === "object" && "error" in body && typeof body.error === "string") message = body.error;
       if (body && typeof body === "object" && "code" in body && body.code === "reauth_required") code = body.code;
+      if (body && typeof body === "object" && "request_id" in body && typeof body.request_id === "string") requestID = body.request_id;
     } catch {
       // Not JSON (a proxy error page, say); keep the status text.
     }
     signal?.throwIfAborted();
-    throw new ApiError(res.status, message, code);
+    throw new ApiError(res.status, message, code, res.status >= 500 ? requestID : undefined);
   }
   const text = res.status === 204 ? "" : await res.text();
   signal?.throwIfAborted();
@@ -2338,35 +2358,35 @@ export const api = {
 
   runs: {
     /** Newest first. */
-    list: (limit = 50) => request<Run[]>("GET", `/v1/runs${qs({ limit })}`),
-    get: (id: number) => request<Run>("GET", `/v1/runs/${id}`),
+    list: (limit = 50, signal?: AbortSignal) => request<Run[]>("GET", `/v1/runs${qs({ limit })}`, { signal }),
+    get: (id: number, signal?: AbortSignal) => request<Run>("GET", `/v1/runs/${id}`, { signal }),
     /** 201 with a new run, or 200 with the run already queued or running. Poll get() for progress. */
     runNow: () => request<Run>("POST", "/v1/runs"),
-    questions: (id: number, f: ResultsFilter) => request<QuestionTable>("GET", `/v1/runs/${id}/questions${qs({ surface: f.surface, model: f.model })}`),
+    questions: (id: number, f: ResultsFilter, signal?: AbortSignal) => request<QuestionTable>("GET", `/v1/runs/${id}/questions${qs({ surface: f.surface, model: f.model })}`, { signal }),
     answers: (id: number) => request<AnswerSummary[]>("GET", `/v1/runs/${id}/answers`),
   },
   jobs: (limit = 20) => request<Job[]>("GET", `/v1/jobs${qs({ limit })}`),
   answer: (id: number) => request<Answer>("GET", `/v1/answers/${id}`),
-  compare: (before: number, after: number) => request<Comparison>("GET", `/v1/compare${qs({ before, after })}`),
+  compare: (before: number, after: number, signal?: AbortSignal) => request<Comparison>("GET", `/v1/compare${qs({ before, after })}`, { signal }),
   history: (question: number, since?: Timestamp) => request<History>("GET", `/v1/questions/${question}/history${qs({ since })}`),
   brief: (question: number, run?: number, f: ResultsFilter = {}) => request<Brief>("GET", `/v1/questions/${question}/brief${qs({ run, surface: f.surface, model: f.model })}`),
-  gaps: (run?: number, f: ResultsFilter = {}) => request<{ run_id: number; answered: number; gaps: Gap[] }>("GET", `/v1/gaps${qs({ run, surface: f.surface, model: f.model })}`),
+  gaps: (run?: number, f: ResultsFilter = {}, signal?: AbortSignal) => request<{ run_id: number; answered: number; gaps: Gap[] }>("GET", `/v1/gaps${qs({ run, surface: f.surface, model: f.model })}`, { signal }),
   handled: {
     list: () => request<{ pages: HandledPage[] }>("GET", "/v1/handled"),
     /** Marking the same page again keeps the first mark. */
     mark: (question: number, url: string) => request<{ id: number; question_id: number; url: string; added_at: Timestamp }>("POST", `/v1/questions/${question}/pages`, { body: { url } }),
     unmark: (id: number) => request<void>("DELETE", `/v1/question-pages/${id}`),
   },
-  prompts: (f: ResultsFilter) => request<Prompts>("GET", `/v1/prompts${qs({ ...f })}`),
-  sources: (f: ResultsFilter) => request<Sources>("GET", `/v1/sources${qs({ ...f })}`),
-  engine: (l: Line, since?: Timestamp) =>
-    request<Engine>("GET", `/v1/metrics/engine${qs({ since, surface: l.surface, pair: l.pair || undefined, endpoint: l.endpoint, fidelity: l.fidelity })}`),
+  prompts: (f: ResultsFilter, signal?: AbortSignal) => request<Prompts>("GET", `/v1/prompts${qs({ ...f })}`, { signal }),
+  sources: (f: ResultsFilter, signal?: AbortSignal) => request<Sources>("GET", `/v1/sources${qs({ ...f })}`, { signal }),
+  engine: (l: Line, since?: Timestamp, signal?: AbortSignal) =>
+    request<Engine>("GET", `/v1/metrics/engine${qs({ since, surface: l.surface, pair: l.pair || undefined, endpoint: l.endpoint, fidelity: l.fidelity })}`, { signal }),
 
   metrics: {
-    rates: (f: ResultsFilter, by: Grouping) => request<RateSeries[]>("GET", `/v1/metrics/rates${qs({ ...f, by })}`),
-    summary: (f: ResultsFilter) => request<RunSummary[]>("GET", `/v1/metrics/summary${qs({ ...f })}`),
-    share: (since: Timestamp) => request<ShareSeries[]>("GET", `/v1/metrics/share${qs({ since })}`),
-    competitors: (f: ResultsFilter, by: Grouping) => request<Competitors>("GET", `/v1/metrics/competitors${qs({ ...f, by })}`),
+    rates: (f: ResultsFilter, by: Grouping, signal?: AbortSignal) => request<RateSeries[]>("GET", `/v1/metrics/rates${qs({ ...f, by })}`, { signal }),
+    summary: (f: ResultsFilter, signal?: AbortSignal) => request<RunSummary[]>("GET", `/v1/metrics/summary${qs({ ...f })}`, { signal }),
+    share: (since: Timestamp, signal?: AbortSignal) => request<ShareSeries[]>("GET", `/v1/metrics/share${qs({ since })}`, { signal }),
+    competitors: (f: ResultsFilter, by: Grouping, signal?: AbortSignal) => request<Competitors>("GET", `/v1/metrics/competitors${qs({ ...f, by })}`, { signal }),
   },
 
   /** One search engine per call, named by provider, such as google or bing. Engines are never added together. */

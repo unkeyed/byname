@@ -1,7 +1,7 @@
 // Package e2e checks Byname against a running instance, over HTTP only, the
 // way a person and their agents reach it:
 //
-//   - GET /healthz answers 200, and GET /v1/openapi.yaml serves the spec
+//   - GET /healthz and /readyz answer 200, and GET /v1/openapi.yaml serves the spec
 //     without credentials.
 //   - The setup link creates the first account, an admin with every scope.
 //   - An API key reaches GET /v1/status only with results:read, never an

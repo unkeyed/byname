@@ -167,6 +167,29 @@ func TestRunsAnswersAndCompare(t *testing.T) {
 	}
 }
 
+func TestPromptsKeepRunsWhereAllQuestionsWereRetired(t *testing.T) {
+	e, first, second := twoRuns(t)
+	set, err := e.config.CurrentQuestions(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = e.config.PutQuestions(ctx, config.QuestionsInput{
+		Retired:   []int64{set.Questions[0].ID, set.Questions[1].ID},
+		Questions: []config.QuestionInput{{Group: "Hosting", Text: "Which services have managed databases?"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	third := e.check(t)
+	p, err := e.results.Prompts(ctx, nil, results.Scope{})
+	if err != nil || len(p.Rows) != 1 || len(p.Runs) != 3 || p.Runs[0].ID != first || p.Runs[1].ID != second || p.Runs[2].ID != third {
+		t.Fatalf("prompts after retiring every old question = %+v, %v", p, err)
+	}
+	if dots := p.Rows[0].Dots; len(dots) != 3 || dots[0] != nil || dots[1] != nil || dots[2] == nil || dots[2].RunID != third {
+		t.Fatalf("want two blank dots and the current run, got %+v", dots)
+	}
+}
+
 func TestSeriesFollowQuestionVersionsAndSplitOnFidelity(t *testing.T) {
 	e := setup(t)
 	first := e.check(t)
@@ -188,6 +211,14 @@ func TestSeriesFollowQuestionVersionsAndSplitOnFidelity(t *testing.T) {
 		t.Fatal(err)
 	}
 	third := e.check(t)
+
+	prompts, err := e.results.Prompts(ctx, nil, results.Scope{Surface: engines.ClaudeCode})
+	if err != nil || len(prompts.Rows) != 2 || len(prompts.Runs) != 3 || prompts.Rows[0].Question.ID != v2.Questions[0].ID {
+		t.Fatalf("prompts after edit = %+v, %v", prompts, err)
+	}
+	if dots := prompts.Rows[0].Dots; dots[0] == nil || dots[0].State != results.DotNamed || dots[1] == nil || dots[1].State != results.DotNotNamed {
+		t.Fatalf("old question's results did not follow the edit: %+v", dots)
+	}
 
 	h, err := e.results.QuestionHistory(ctx, v2.Questions[0].ID, nil)
 	if err != nil {

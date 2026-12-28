@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { api, syncEntity } from "./api.ts";
+import { ApiError, api, retryRead, syncEntity } from "./api.ts";
 
 type Sent = { url: string; method: string; answer: () => void };
 
@@ -67,4 +67,45 @@ test("Back to an entity left before opens it afresh", async () => {
   assert.equal(sent.at(-1)!.url, "/e/a/v1/settings");
   sent.at(-1)!.answer();
   assert.equal(await settled(again), "resolved");
+});
+
+test("abandoning a report cancels its request without leaving the entity", async () => {
+  const { sent } = fakeBrowser("/e/a/ai/sources");
+  const controller = new AbortController();
+  const abandoned = api.sources({}, controller.signal);
+  const current = api.sources({ model: "new" });
+  controller.abort();
+  await assert.rejects(abandoned, { name: "AbortError" });
+  sent[1].answer();
+  assert.equal(await settled(current), "resolved");
+});
+
+test("stalled reads end without retrying, and a write keeps its own deadline", async (t) => {
+  const { sent } = fakeBrowser("/e/a/settings");
+  const timeout = new AbortController();
+  const timer = t.mock.method(AbortSignal, "timeout", () => timeout.signal);
+  const read = api.me.get();
+  const write = api.settings.put({} as never);
+  timeout.abort(new DOMException("Timed out", "TimeoutError"));
+  const error = await settled(read);
+  assert.ok(error instanceof DOMException && error.name === "TimeoutError");
+  assert.equal(retryRead(0, error), false);
+  assert.equal(timer.mock.callCount(), 1);
+  sent[1].answer();
+  assert.equal(await settled(write), "resolved");
+});
+
+test("a busy service gets one retry and an abandoned read gets none", () => {
+  assert.equal(retryRead(0, new ApiError(503, "busy")), true);
+  assert.equal(retryRead(1, new ApiError(503, "busy")), false);
+  assert.equal(retryRead(0, new ApiError(401, "sign in")), false);
+  assert.equal(retryRead(0, new DOMException("Canceled", "AbortError")), false);
+});
+
+test("a server failure carries its request ID through to the UI", async () => {
+  fakeBrowser("/e/a/");
+  globalThis.fetch = async () => Response.json({ error: "Busy", request_id: "1234567890abcdef" }, { status: 503 });
+  await assert.rejects(api.settings.get(), { status: 503, message: "Busy", requestID: "1234567890abcdef" });
+  globalThis.fetch = async () => new Response("", { status: 502, headers: { "X-Request-ID": "abcdef1234567890" } });
+  await assert.rejects(api.settings.get(), { status: 502, requestID: "abcdef1234567890" });
 });

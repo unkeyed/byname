@@ -80,7 +80,11 @@ export function Layout() {
           <MenuSheet open={menuOpen} onClose={() => setMenuOpen(false)} label={me.data.name} theme={theme} />
         )}
         <main className="flex min-w-0 flex-1 flex-col overflow-hidden bg-bg">
-          <LoadBoundary key={missing ? "missing" : notSetUp ? "not-set-up" : pageKey(location.pathname)} className="flex min-h-0 flex-1 flex-col">
+          <LoadBoundary
+            key={missing ? "missing" : notSetUp ? "not-set-up" : pageKey(location.pathname)}
+            className="flex min-h-0 flex-1 flex-col"
+            revealAfter={location.pathname === "/" ? 1200 : undefined}
+          >
             {missing ? (
               <>
                 <PageHeader title="Not found" />

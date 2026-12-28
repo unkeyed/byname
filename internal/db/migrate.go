@@ -28,6 +28,9 @@ const migrateLock = `SELECT pg_advisory_xact_lock(hashtext('byname.migrate'))`
 // find nothing to do. Files are never edited after release; a change is a
 // new file.
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
+	// Startup DDL and waits for another replica's migration use the
+	// caller's startup context, independent of runtime query limits.
+	ctx = context.WithValue(ctx, migrationKey{}, true)
 	if err := MigrateThrough(ctx, pool, ""); err != nil {
 		return err
 	}

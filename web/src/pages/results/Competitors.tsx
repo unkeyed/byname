@@ -18,15 +18,15 @@ export function Competitors() {
   const settings = useSettings();
   const runs = useAnsweredRuns();
   const { filter, by, ready } = useFilter();
-  const comp = useQuery({ queryKey: keys.competitors(filter, by), queryFn: () => api.metrics.competitors(filter, by), enabled: ready });
+  const comp = useQuery({ queryKey: keys.competitors(filter, by), queryFn: ({ signal }) => api.metrics.competitors(filter, by, signal), enabled: ready });
   const brand = settings.data?.brand.name || "you";
   const comparison = Number(view.get("competitor"));
   useLoading(settings.isPending);
 
   let body;
   if (!ready || comp.isPending || runs.isPending) body = <Pending />;
-  else if (runs.isError) body = <ErrorNote error={runs.error} />;
-  else if (comp.isError) body = <ErrorNote error={comp.error} />;
+  else if (runs.isError) body = <ErrorNote error={runs.error} retry={runs.refetch} />;
+  else if (comp.isError) body = <ErrorNote error={comp.error} retry={comp.refetch} />;
   else if (!runs.data?.length)
     body = (
       <EmptyState icon="users" title="No checks yet">
@@ -249,9 +249,9 @@ function WhereYouLose({ run, date, surface, model }: { run: number; date: string
   const view = useView();
   const labels = useLabels(useSurfaces().data);
   const scope = { surface, model };
-  const gaps = useQuery({ queryKey: keys.gaps(run, scope), queryFn: () => api.gaps(run, scope) });
+  const gaps = useQuery({ queryKey: keys.gaps(run, scope), queryFn: ({ signal }) => api.gaps(run, scope, signal) });
   if (gaps.isPending) return <Pending />;
-  if (gaps.isError) return <ErrorNote error={gaps.error} />;
+  if (gaps.isError) return <ErrorNote error={gaps.error} retry={gaps.refetch} />;
   const losses = gaps.data.gaps.filter((g) => g.named_on_miss.length > 0);
   const scopeLabel = [surface ? labels.surfaceTitle(surface) : "All AI apps", model].filter(Boolean).join(" · ");
   return (

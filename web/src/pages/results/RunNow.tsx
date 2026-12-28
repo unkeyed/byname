@@ -51,9 +51,12 @@ export function RunNowButton({ variant = "primary", label = "Check now" }: { var
   });
   const run = useQuery({
     queryKey: keys.run(following ?? 0),
-    queryFn: () => api.runs.get(following!),
+    queryFn: ({ signal }) => api.runs.get(following!, signal),
     enabled: following != null,
-    refetchInterval: (q) => (q.state.data && !isOpen(q.state.data) ? false : 1500),
+    refetchInterval: (q) => {
+      if (q.state.data && !isOpen(q.state.data)) return false;
+      return q.state.status === "error" ? 10_000 : 1500;
+    },
   });
   const done = run.data && !isOpen(run.data) ? run.data : null;
   const doneKey = done ? `${done.id}:${done.status}` : "";

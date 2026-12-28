@@ -28,7 +28,7 @@ export function Questions() {
   const selectedRun = runs.data?.find((r) => r.id === Number(view.get("run"))) ?? runs.data?.[0];
   let body;
   if (runs.isPending || (tab === "questions" && !ready)) body = <Pending />;
-  else if (runs.isError) body = <ErrorNote error={runs.error} />;
+  else if (runs.isError) body = <ErrorNote error={runs.error} retry={runs.refetch} />;
   else if (!runs.data?.length || !selectedRun)
     body = (
       <EmptyState icon="message" title="No checks yet">
@@ -114,17 +114,17 @@ export function Instead({ names, max = 3 }: { names: string[]; max?: number }) {
 function QuestionList({ filter }: { filter: ResultsFilter }) {
   const view = useView();
   const wide = useWide();
-  const prompts = useQuery({ queryKey: keys.prompts(filter), queryFn: () => api.prompts(filter) });
+  const prompts = useQuery({ queryKey: keys.prompts(filter), queryFn: ({ signal }) => api.prompts(filter, signal) });
   const result = view.get("result");
   const latestID = prompts.data?.latest_run_id ?? 0;
   const needsDetail = result === "linked" || result === "changed" || result === "gained" || result === "lost";
   const detail = useQuery({
     queryKey: keys.questions(latestID, filter),
-    queryFn: () => api.runs.questions(latestID, filter),
+    queryFn: ({ signal }) => api.runs.questions(latestID, filter, signal),
     enabled: needsDetail && latestID > 0 && !prompts.isPlaceholderData,
   });
   if (prompts.isPending) return <Pending />;
-  if (prompts.isError) return <ErrorNote error={prompts.error} />;
+  if (prompts.isError) return <ErrorNote error={prompts.error} retry={prompts.refetch} />;
   const { rows, runs, latest_run_id } = prompts.data;
   if (rows.length === 0) return <Card className="px-4 py-10 text-center text-sm text-muted">No answers in this range. Widen the date range to see the questions.</Card>;
 
@@ -191,7 +191,7 @@ function QuestionList({ filter }: { filter: ResultsFilter }) {
           <DotKey runs={runs} />
         </details>
       )}
-      {needsDetail && detail.isPending ? <Pending /> : needsDetail && detail.isError ? <div className="px-4 py-3"><ErrorNote error={detail.error} /></div> : wide ? (
+      {needsDetail && detail.isPending ? <Pending /> : needsDetail && detail.isError ? <div className="px-4 py-3"><ErrorNote error={detail.error} retry={detail.refetch} /></div> : wide ? (
         <ScrollX label="questions table">
           <table className="w-full min-w-[38rem] table-fixed text-sm">
             <thead className="border-b border-line text-xs text-muted">
@@ -283,7 +283,7 @@ function AnswerList({ run, runs, filter }: { run: Run; runs: Run[]; filter: Resu
   const labels = useLabels(surfaces.data);
   const answers = useQuery({ queryKey: keys.answers(run.id), queryFn: () => api.runs.answers(run.id) });
   if (answers.isPending) return <Pending />;
-  if (answers.isError) return <ErrorNote error={answers.error} />;
+  if (answers.isError) return <ErrorNote error={answers.error} retry={answers.refetch} />;
   const search = view.get("search").toLowerCase();
   const shown = answers.data.filter(
     (a) => (!filter.surface || a.pair.surface === filter.surface) && (!filter.model || a.pair.model === filter.model) && (!search || a.question.text.toLowerCase().includes(search)),

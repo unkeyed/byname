@@ -50,7 +50,7 @@ export function ThisWeek() {
   );
   let body;
   if (runs.isPending) body = <Pending />;
-  else if (runs.isError) body = <ErrorNote error={runs.error} />;
+  else if (runs.isError && !runs.data) body = <ErrorNote error={runs.error} retry={runs.refetch} />;
   else if (!answered.length)
     body = (
       <div className="space-y-4">
@@ -78,13 +78,16 @@ export function ThisWeek() {
         action={canRun && answered.length > 0 ? <RunNowButton /> : undefined}
       />
       <div className={reportBody}>
-        <div className="report-width">{body}</div>
+        <div className="report-width">
+          {runs.isRefetchError && <ErrorNote error={runs.error} retry={runs.refetch} />}
+          {body}
+        </div>
       </div>
     </>
   );
 }
 
-/** Everything This week reads, loaded together so the page appears in one piece. */
+/** The headline, recommendations and setup checks on This week. */
 type WeekData = {
   settings: SettingsView;
   summary: RunSummary[];
@@ -100,7 +103,7 @@ type WeekData = {
   questions: QuestionSet | null | undefined;
   costs: Costs | undefined;
   /** The search engines whose numbers are in, each with its own card. */
-  searchEngines: SearchStatus[];
+  searchEngines: SearchStatus[] | undefined;
   admin: boolean;
   canEdit: boolean;
 };
@@ -114,9 +117,9 @@ function Week({ runs }: { runs: Run[] }) {
   const priorRun = runs[1];
   const latestStart = runTime(runs[0]);
   const weekAgo = new Date(Date.now() - 7 * 86_400_000).toISOString();
-  const summary = useQuery({ queryKey: keys.summary({}), queryFn: () => api.metrics.summary({}) });
-  const gaps = useQuery({ queryKey: keys.gaps(latestRun), queryFn: () => api.gaps(latestRun) });
-  const sources = useQuery({ queryKey: keys.sources(filter), queryFn: () => api.sources(filter) });
+  const summary = useQuery({ queryKey: keys.summary({}), queryFn: ({ signal }) => api.metrics.summary({}, signal) });
+  const gaps = useQuery({ queryKey: keys.gaps(latestRun), queryFn: ({ signal }) => api.gaps(latestRun, {}, signal) });
+  const sources = useQuery({ queryKey: keys.sources(filter), queryFn: ({ signal }) => api.sources(filter, signal) });
   const mentionHistory = useMentionHistory(priorRun && runTime(priorRun));
   const others = useOtherBrands({ since: latestStart });
   const changes = useChanges();
@@ -127,10 +130,14 @@ function Week({ runs }: { runs: Run[] }) {
   const costs = useCosts();
   const engines = useSearchProviders();
   const actionQueries = [gaps, sources, others, changes, social, ...(priorRun ? [mentionHistory] : []), ...(social.data?.enabled ? [socialNew] : [])];
-  const pending = [...actionQueries, summary, leftOut, questions, costs, engines].some((q) => q.isPending);
-  useLoading(pending);
-  if (pending || !settings.data) return null;
-  if (summary.isError) return <ErrorNote error={summary.error} />;
+  // Only wait for the headline. Setup and recommendation data can fill in
+  // independently, and each chart and table has its own loading state.
+  if (settings.isPending || summary.isPending) return <Pending />;
+  if (!settings.data || !summary.data) {
+    const failed = !settings.data ? settings : summary;
+    return <ErrorNote error={failed.error} retry={failed.refetch} />;
+  }
+  const loadingActions = actionQueries.some((q) => q.isPending);
   const failedActions = actionQueries.filter((q) => q.isError);
 
   const d: WeekData = {
@@ -146,7 +153,7 @@ function Week({ runs }: { runs: Run[] }) {
     leftOut: leftOut.data,
     questions: questions.data,
     costs: costs.data,
-    searchEngines: readyEngines(engines.data ?? []),
+    searchEngines: engines.data && readyEngines(engines.data),
     admin: me.data?.role === "admin",
     canEdit: me.data?.scopes.includes("config:write") ?? false,
   };
@@ -179,7 +186,7 @@ function Week({ runs }: { runs: Run[] }) {
       <Headline d={d} latestRun={latestRun} />
       <div className="grid gap-4 min-[1180px]:grid-cols-[minmax(0,1.7fr)_minmax(21rem,1fr)]">
         <RatesCard filter={filter} by={by} through={latestRun} compact />
-        <NextActions key={storageKey} storageKey={storageKey} items={todos} latestRun={latestRun} schedule={<CheckSchedule d={d} />}
+        <NextActions key={storageKey} storageKey={storageKey} items={todos} latestRun={latestRun} loading={loadingActions} schedule={<CheckSchedule d={d} />}
           empty={failedActions.length ? "Available results produced no recommendations." : gaps.data?.answered ? "You’re caught up. No opportunities from this check." : "This check has no scored answers to recommend changes from."}
           note={failedActions.length > 0 && (
             <div role="status" className="flex flex-wrap items-center gap-2 border-t border-line px-4 py-2 text-sm text-muted">
@@ -194,9 +201,9 @@ function Week({ runs }: { runs: Run[] }) {
           <ItemList title="Setup checklist" items={setup} />
         </details>
       )}
-      <div className={cx("grid grid-cols-1 gap-4", d.searchEngines.length > 0 && "lg:grid-cols-2")}>
+      <div className={cx("grid grid-cols-1 gap-4", !!d.searchEngines?.length && "lg:grid-cols-2")}>
         <ShareCard filter={filter} />
-        {d.searchEngines.map((s) => (
+        {d.searchEngines?.map((s) => (
           <SearchClicksCard key={s.provider} s={s} />
         ))}
       </div>
@@ -413,10 +420,11 @@ function readSeenActions(storageKey?: string): Record<string, string> {
   }
 }
 
-function NextActions({ items, latestRun, storageKey, empty, note, schedule }: {
+function NextActions({ items, latestRun, storageKey, loading, empty, note, schedule }: {
   items: NextAction[];
   latestRun: number;
   storageKey?: string;
+  loading: boolean;
   empty: string;
   note?: ReactNode;
   schedule: ReactNode;
@@ -454,7 +462,7 @@ function NextActions({ items, latestRun, storageKey, empty, note, schedule }: {
         title="Next actions"
         count={unseen.length}
         items={showAll ? unseen : unseen.slice(0, 3)}
-        empty={items.length > 0 ? "You’re caught up. You’ve seen all available actions." : empty}
+        empty={loading ? "Checking for recommendations…" : items.length > 0 ? "You’re caught up. You’ve seen all available actions." : empty}
         note={note}
         onSeen={storageKey ? (item) => markSeen([item]) : undefined}
         action={canMarkAll && (
@@ -477,7 +485,7 @@ function NextActions({ items, latestRun, storageKey, empty, note, schedule }: {
 /** Setup that makes the numbers better, shown until each is done. */
 const setupRules: ((d: WeekData) => Item[])[] = [
   (d) =>
-    d.searchEngines.length === 0 && d.admin
+    d.searchEngines?.length === 0 && d.admin
       ? [
           {
             key: "search",
@@ -642,7 +650,7 @@ function SearchClicksCard({ s }: { s: SearchStatus }) {
   const clicks = figureInfo(s.title).clicks.hint;
   let body;
   if (daily.isPending) body = <Pending />;
-  else if (daily.isError) body = <div className="px-4 pb-4"><ErrorNote error={daily.error} /></div>;
+  else if (daily.isError) body = <div className="px-4 pb-4"><ErrorNote error={daily.error} retry={daily.refetch} /></div>;
   else
     body = (
       <div className={cx(daily.isPlaceholderData && "opacity-60")}>
@@ -672,13 +680,13 @@ function RatesCard({ filter, by, compact = false, through }: { filter: ResultsFi
   const color = palette(surfaces.data);
   const [highlighted, setHighlighted] = useState<string>();
   const metric = view.get("metric") === "citation" ? "citation" : "mention";
-  const rates = useQuery({ queryKey: keys.rates(filter, by), queryFn: () => api.metrics.rates(filter, by) });
+  const rates = useQuery({ queryKey: keys.rates(filter, by), queryFn: ({ signal }) => api.metrics.rates(filter, by, signal) });
   const rangeLabel = filter.since ? `Since ${shortDay(filter.since)}` : "All time";
   const scope = [rangeLabel, filter.surface ? labels.surfaceTitle(filter.surface) : "All AI apps", filter.model || (by === "pair" ? "By model" : "By AI app")].join(" · ");
 
   let body;
   if (rates.isPending) body = <Pending />;
-  else if (rates.isError) body = <ErrorNote error={rates.error} />;
+  else if (rates.isError) body = <ErrorNote error={rates.error} retry={rates.refetch} />;
   else {
     const runIDs = [...new Set(rates.data.flatMap((s) => s.points.map((p) => p.run_id)))].filter((id) => through == null || id <= through).sort((a, b) => a - b);
     const at = new Map(rates.data.flatMap((s) => s.points.map((p) => [p.run_id, p.run_started_at] as const)));
@@ -798,9 +806,9 @@ export function Visibility() {
 
 function ShareCard({ filter }: { filter: ResultsFilter }) {
   const view = useView();
-  const comp = useQuery({ queryKey: keys.competitors(filter, "surface"), queryFn: () => api.metrics.competitors(filter, "surface") });
+  const comp = useQuery({ queryKey: keys.competitors(filter, "surface"), queryFn: ({ signal }) => api.metrics.competitors(filter, "surface", signal) });
   if (comp.isPending) return <Pending />;
-  if (comp.isError) return <ErrorNote error={comp.error} />;
+  if (comp.isError) return <ErrorNote error={comp.error} retry={comp.refetch} />;
   const self = comp.data.brands.find((b) => b.kind === "self");
   const top = comp.data.brands.filter((b) => b.mentions > 0).slice(0, 6);
   if (self && !top.includes(self)) top.push(self);

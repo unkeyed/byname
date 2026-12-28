@@ -78,12 +78,12 @@ export function Compare() {
   const after = list.find((r, i) => i < list.length - 1 && r.id === Number(view.get("after")))?.id ?? list[0]?.id ?? 0;
   const previous = list.filter((r) => r.id < after);
   const before = previous.find((r) => r.id === Number(view.get("before")))?.id ?? previous[0]?.id ?? 0;
-  const cmp = useQuery({ queryKey: keys.compare(before, after), queryFn: () => api.compare(before, after), enabled: before > 0 && after > 0 && before < after });
+  const cmp = useQuery({ queryKey: keys.compare(before, after), queryFn: ({ signal }) => api.compare(before, after, signal), enabled: before > 0 && after > 0 && before < after });
   const show = view.get("show") || "changed";
 
   let body;
   if (runs.isPending) body = <Pending />;
-  else if (runs.isError) body = <ErrorNote error={runs.error} />;
+  else if (runs.isError) body = <ErrorNote error={runs.error} retry={runs.refetch} />;
   else if (list.length < 2)
     body = (
       <EmptyState
@@ -142,7 +142,7 @@ export function Compare() {
           </label>
           <span className="text-xs text-muted">All AI apps and models</span>
         </div>
-        {cmp.isError && <ErrorNote error={cmp.error} />}
+        {cmp.isError && <ErrorNote error={cmp.error} retry={cmp.refetch} />}
         {cmp.isPending && <Pending />}
         {cmp.data && (
           <>

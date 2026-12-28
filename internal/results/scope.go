@@ -50,11 +50,11 @@ func (g Grouping) check() error {
 // answers that count in scores: not those to a question that names your
 // brand, unless someone counted it anyway.
 const (
-	scopedFrom = ` FROM answer a JOIN run r ON r.id = a.run_id JOIN surface_model m ON m.id = a.surface_model_id
-	JOIN question q ON q.id = a.question_id `
-	scopedWhere = ` WHERE ($1::timestamptz IS NULL OR coalesce(r.started_at, r.queued_at) >= $1)
-	AND ($2::text = '' OR m.surface_key = $2) AND ($3::text = '' OR m.model = $3) `
-	counted = ` AND q.counts_in_scores `
+	answersFrom = ` FROM answer a JOIN run r ON r.id = a.run_id JOIN surface_model m ON m.id = a.surface_model_id `
+	scopedFrom  = answersFrom + `JOIN question q ON q.id = a.question_id `
+	pairFilter  = `($2::text = '' OR m.surface_key = $2) AND ($3::text = '' OR m.model = $3) `
+	scopedWhere = ` WHERE ($1::timestamptz IS NULL OR coalesce(r.started_at, r.queued_at) >= $1) AND ` + pairFilter
+	counted     = ` AND q.counts_in_scores `
 )
 
 // lineKey selects the five columns of the Series a row belongs to under

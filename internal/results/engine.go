@@ -7,6 +7,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/unkeyed/byname/internal/core"
 	"github.com/unkeyed/byname/internal/engines"
 	"github.com/unkeyed/byname/internal/panel"
@@ -70,40 +72,38 @@ type Engine struct {
 // Engine reads one line over the runs started since (nil for all time).
 // Answers that count in no score are left out of all of it.
 func (s *Service) Engine(ctx context.Context, since *time.Time, l Line) (Engine, error) {
+	if err := l.check(); err != nil {
+		return Engine{}, err
+	}
+	return s.engines.history(ctx, s.db, engineKey{sinceKey(since), l}, func(ctx context.Context) (Engine, error) {
+		return s.readEngine(ctx, since, l)
+	})
+}
+
+func (s *Service) readEngine(ctx context.Context, since *time.Time, l Line) (Engine, error) {
 	out := Engine{Series: Series{Pair: PairRef{ID: l.PairID, Surface: l.Surface}, Endpoint: l.Endpoint, Fidelity: l.Fidelity},
 		Models: []string{}, Points: []RatePoint{}, Ranking: []BrandStanding{}, NotMentioned: []EnginePrompt{}, Visible: []EnginePrompt{}}
-	if err := l.check(); err != nil {
-		return out, err
-	}
-	answers, err := s.scoredAnswers(ctx, `m.surface_key = $1 AND ($2 = 0 OR m.id = $2) AND a.endpoint = $3 AND a.fidelity = $4
-		AND ($5::timestamptz IS NULL OR coalesce(r.started_at, r.queued_at) >= $5)`+counted, l.Surface, l.PairID, l.Endpoint, l.Fidelity, since)
+	// Full answers, fan-out and mention lists are only needed for the
+	// latest check. Fold older runs in Postgres so working memory scales
+	// with runs and brands, even on a line with many models and samples.
+	args := []any{l.Surface, l.PairID, l.Endpoint, l.Fidelity, since}
+	latestWhere := "a.run_id = (SELECT max(a.run_id)" + scopedFrom + " WHERE " + engineRange + ") AND " + engineLine + counted
+	answers, err := s.scoredAnswers(ctx, latestWhere, args...)
 	if err != nil {
 		return out, err
 	}
-	if l.PairID != 0 && len(answers) > 0 {
-		out.Pair = answers[0].series.Pair
-	}
-	brands, err := s.brands(ctx)
-	if err != nil {
-		return out, err
-	}
-	byID := map[panel.BrandID]panel.Brand{}
-	standings := map[panel.BrandID]*BrandStanding{}
-	for _, b := range brands {
-		byID[b.ID] = b
-		if b.Kind == panel.KindSelf {
-			standings[b.ID] = &BrandStanding{BrandID: int64(b.ID), Name: b.Name, Kind: b.Kind}
+	if len(answers) > 0 {
+		out.LatestRunID = answers[0].runID
+		if l.PairID != 0 {
+			out.Pair = answers[0].series.Pair
 		}
 	}
-	mentions := 0
+	brands, counts, err := s.engineHistory(ctx, &out, append(args, out.LatestRunID))
+	if err != nil {
+		return out, err
+	}
 	for _, a := range answers {
-		if m := a.series.Pair.Model; m != "" && !slices.Contains(out.Models, m) {
-			out.Models = append(out.Models, m)
-		}
-		if n := len(out.Points); n == 0 || out.Points[n-1].RunID != a.runID {
-			out.Points = append(out.Points, RatePoint{RunID: a.runID, RunStartedAt: a.started})
-		}
-		p := &out.Points[len(out.Points)-1]
+		p := out.point(a.runID, a.started, a.series.Pair.Model)
 		p.Calls++
 		if a.scored.Status == engines.StatusFailed {
 			continue
@@ -116,15 +116,7 @@ func (s *Service) Engine(ctx context.Context, since *time.Time, l Line) (Engine,
 			p.Cited++
 		}
 		for _, m := range a.scored.Mentions {
-			b := byID[m.Brand]
-			if b.Kind == panel.KindTechnology {
-				continue
-			}
-			if standings[b.ID] == nil {
-				standings[b.ID] = &BrandStanding{BrandID: int64(b.ID), Name: b.Name, Kind: b.Kind}
-			}
-			standings[b.ID].Mentions++
-			mentions++
+			counts[m.Brand]++
 		}
 	}
 	slices.Sort(out.Models)
@@ -136,11 +128,18 @@ func (s *Service) Engine(ctx context.Context, since *time.Time, l Line) (Engine,
 		}
 		p.MentionBand, p.CitationBand = panel.Wilson(p.Mentioned, p.Answered), panel.Wilson(p.Cited, p.Answered)
 	}
-	for _, b := range standings {
-		if mentions > 0 {
-			b.Share = float64(b.Mentions) / float64(mentions)
+	mentions := 0
+	for _, b := range brands {
+		n := counts[b.ID]
+		if n > 0 || b.Kind == panel.KindSelf {
+			out.Ranking = append(out.Ranking, BrandStanding{BrandID: int64(b.ID), Name: b.Name, Kind: b.Kind, Mentions: n})
+			mentions += n
 		}
-		out.Ranking = append(out.Ranking, *b)
+	}
+	if mentions > 0 {
+		for i := range out.Ranking {
+			out.Ranking[i].Share = float64(out.Ranking[i].Mentions) / float64(mentions)
+		}
 	}
 	rankBrands(out.Ranking)
 	out.Runs = len(out.Points)
@@ -149,12 +148,12 @@ func (s *Service) Engine(ctx context.Context, since *time.Time, l Line) (Engine,
 	}
 
 	latest := out.Points[len(out.Points)-1]
-	out.LatestRunID, out.Answered, out.Named, out.Visibility = latest.RunID, latest.Answered, latest.Mentioned, latest.MentionRate
+	out.Answered, out.Named, out.Visibility = latest.Answered, latest.Mentioned, latest.MentionRate
 	byQuestion := map[panel.QuestionID][]scoredAnswer{}
 	var order []panel.QuestionID
 	positions, sum := 0, 0
 	for _, a := range answers {
-		if a.runID != latest.RunID || a.scored.Status == engines.StatusFailed {
+		if a.scored.Status == engines.StatusFailed {
 			continue
 		}
 		if _, ok := byQuestion[a.question]; !ok {
@@ -199,6 +198,66 @@ func (s *Service) Engine(ctx context.Context, since *time.Time, l Line) (Engine,
 	slices.SortStableFunc(out.Visible, func(a, b EnginePrompt) int { return cmp.Compare(*a.Position, *b.Position) })
 	slices.SortStableFunc(out.NotMentioned, func(a, b EnginePrompt) int { return cmp.Compare(len(b.Instead), len(a.Instead)) })
 	return out, nil
+}
+
+const (
+	engineLine    = `m.surface_key = $1 AND ($2::bigint = 0 OR m.id = $2) AND a.endpoint = $3 AND a.fidelity = $4`
+	engineRange   = engineLine + ` AND ($5::timestamptz IS NULL OR coalesce(r.started_at, r.queued_at) >= $5)` + counted
+	earlierOnLine = ` WHERE ` + engineRange + ` AND a.run_id < $6 `
+)
+
+// point combines the models of a surface line. Rows arrive in run order.
+func (e *Engine) point(id int64, started time.Time, model string) *RatePoint {
+	if model != "" && !slices.Contains(e.Models, model) {
+		e.Models = append(e.Models, model)
+	}
+	if n := len(e.Points); n == 0 || e.Points[n-1].RunID != id {
+		e.Points = append(e.Points, RatePoint{RunID: id, RunStartedAt: started})
+	}
+	return &e.Points[len(e.Points)-1]
+}
+
+// engineHistory excludes the latest run so a check writing new answers
+// can't make its headline disagree with the questions shown underneath.
+func (s *Service) engineHistory(ctx context.Context, out *Engine, args []any) ([]panel.Brand, map[panel.BrandID]int, error) {
+	rows, err := s.db.Query(ctx, `SELECT a.run_id, coalesce(r.started_at, r.queued_at), coalesce(m.model, ''),
+			count(*), count(*) FILTER (WHERE a.status <> 'failed'),
+			count(*) FILTER (WHERE a.status <> 'failed' AND a.mentioned),
+			count(*) FILTER (WHERE a.status <> 'failed' AND a.cited)`+
+		scopedFrom+earlierOnLine+`GROUP BY 1, 2, 3 ORDER BY 1`, args...)
+	if err != nil {
+		return nil, nil, err
+	}
+	var model string
+	var v RatePoint
+	_, err = pgx.ForEachRow(rows, []any{&v.RunID, &v.RunStartedAt, &model, &v.Calls, &v.Answered, &v.Mentioned, &v.Cited}, func() error {
+		p := out.point(v.RunID, v.RunStartedAt, model)
+		p.Calls += v.Calls
+		p.Answered += v.Answered
+		p.Mentioned += v.Mentioned
+		p.Cited += v.Cited
+		return nil
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	rows, err = s.db.Query(ctx, `SELECT b.id, b.name, b.kind, coalesce(n.mentions, 0)
+		FROM tracked_brand b LEFT JOIN (
+			SELECT bm.brand_id, count(*) AS mentions`+scopedFrom+`JOIN brand_mention bm ON bm.answer_id = a.id`+
+		earlierOnLine+`AND a.status <> 'failed' GROUP BY bm.brand_id
+		) n ON n.brand_id = b.id WHERE b.kind <> 'technology'`, args...)
+	if err != nil {
+		return nil, nil, err
+	}
+	counts := map[panel.BrandID]int{}
+	brands, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (panel.Brand, error) {
+		var b panel.Brand
+		var n int
+		err := row.Scan(&b.ID, &b.Name, &b.Kind, &n)
+		counts[b.ID] = n
+		return b, err
+	})
+	return brands, counts, err
 }
 
 // rankBrands sorts brands most mentioned first and ranks them: 1 for the

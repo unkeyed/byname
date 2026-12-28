@@ -94,11 +94,25 @@ Use the prebuilt image `ghcr.io/unkeyed/byname` on any host that runs containers
 The container contract is short:
 
 - Byname listens on `$PORT`, which defaults to `8080`.
-- One process serves the web UI, the REST API under `/v1`, the MCP server at `/mcp` and `/healthz`, and runs the scheduler.
+- One process serves the web UI, the REST API under `/v1`, the MCP server at `/mcp` and the health checks, and runs the scheduler.
 - On `SIGTERM`, Byname stops taking new requests and waits up to 20 seconds for open requests to finish. A check in progress stops queueing calls and resumes on the next start.
 - Byname keeps no state on disk. You can run several replicas against one database. Migrations, the setup link, scheduled checks, the search engine sync and the site changes jobs each take a Postgres advisory lock, so a second replica never starts the same check, sync or poll twice.
 - One check runs at a time across every replica. The replica running it renews a lease on it every 30 seconds. If that replica crashes, hangs or is replaced by a new deployment, another one takes the check over within 90 seconds and carries on from the last stored answer. A lost database connection pauses a check instead of failing it, and the next pass resumes it.
 - Byname writes JSON logs to stdout.
+
+## Detect a stalled instance
+
+Use `GET /healthz` for liveness. Monitor `GET /readyz` separately for availability. It runs `SELECT 1` through the same connection pool as sign-in, the API and MCP. It returns 200 on success or 503 if the query fails or takes more than a second, including time spent waiting for a connection. Repeated readiness failures while liveness stays green mean the process can answer HTTP but its database path needs attention. A database outage can affect every replica, so keep automatic restarts tied to liveness.
+
+Each response carries an `X-Request-ID`. Search the JSON logs for the matching `request_id` and check the operation and `duration_ms`.
+
+- An `acquire` log shows time spent getting a connection. Compare `in_use` with `max` and check `connecting`. If the pool stays full, look for long queries and lock waits in Postgres. If connections cannot open, check the database's connection limit and which replicas are still running.
+- A `query` or `batch` log covers execution and reading the results. Check for blocked statements or unusually expensive reports.
+- A `slow sign-in lock` log means sign-in or OAuth waited for another attempt or for the database. If many token exchanges queue together, check that `CLIENT_IP_HEADER` identifies clients correctly behind your trusted proxy. The lock covers each attempt separately. Byname only retries lock acquisition and never replays token rotation.
+- A `report queue full` log means heavy reports reached their concurrency limit. Retrying a read after the delay in `Retry-After` is safe. Check the outcome of writes before repeating them, especially an OAuth refresh that rotates a token.
+- A `request canceled` log means the caller or a proxy disconnected. Check earlier events for the same request before attributing the failure to that route.
+
+The request pool waits up to three seconds for a connection and allows 15 seconds per database operation. Background jobs have their own pools and longer limits. Historical metrics, cited sources, prompt history and engine reports share up to half the request pool across entities. Excess reports wait for up to six seconds without holding a connection. Identical dashboard reads for the same entity and filters share work until the read finishes. These reads have a 20-second budget including queue time. The web app stops waiting for a read after 25 seconds.
 
 ## How the schedule works
 

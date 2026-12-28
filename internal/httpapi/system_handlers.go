@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"net/http"
 	"time"
 
@@ -12,6 +13,15 @@ import (
 
 func (s *server) healthz(w http.ResponseWriter, r *http.Request, _ core.Actor) error {
 	w.WriteHeader(http.StatusOK) // process only; Unkey advises not to check the DB here
+	return nil
+}
+
+func (s *server) readyz(w http.ResponseWriter, r *http.Request, _ core.Actor) error {
+	w.Header().Set("Cache-Control", "no-store")
+	if err := s.svc.Instance.Ready(r.Context()); err != nil {
+		return fmt.Errorf("%w: %w", errUnavailable, err)
+	}
+	w.WriteHeader(http.StatusOK)
 	return nil
 }
 

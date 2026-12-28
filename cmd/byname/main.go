@@ -150,6 +150,8 @@ func budget(configured, allowed int32) int32 {
 // fitBudget lowers cfg's connection budget to fit what the database allows
 // this role. When the database cannot say, the budget is left alone.
 func fitBudget(ctx context.Context, log *slog.Logger, cfg *pgxpool.Config) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
 	conn, err := pgx.ConnectConfig(ctx, cfg.ConnConfig)
 	if err != nil {
 		return
@@ -182,9 +184,19 @@ func openLanes(ctx context.Context, cfg *pgxpool.Config) (db.Lanes, error) {
 	web.MaxConns, jobs.MaxConns, locks.MaxConns = split(cfg.MaxConns)
 	var l db.Lanes
 	for _, p := range []struct {
-		to  **pgxpool.Pool
-		cfg *pgxpool.Config
-	}{{&l.Web, web}, {&l.Jobs, jobs}, {&l.Locks, locks}} {
+		to     **pgxpool.Pool
+		cfg    *pgxpool.Config
+		limits db.Limits
+	}{
+		{&l.Web, web, db.Limits{Lane: "web", Acquire: db.WebWait, Query: 15 * time.Second}},
+		{&l.Jobs, jobs, db.Limits{Lane: "jobs", Acquire: 10 * time.Second, Query: time.Minute}},
+		{&l.Locks, locks, db.Limits{Lane: "locks", Acquire: 10 * time.Second, Query: time.Minute}},
+	} {
+		// pgx can finish dialing in the background after a waiter leaves.
+		if p.cfg.ConnConfig.ConnectTimeout == 0 {
+			p.cfg.ConnConfig.ConnectTimeout = 5 * time.Second
+		}
+		p.cfg.ConnConfig.Tracer = p.limits
 		db.RouteSchemas(p.cfg)
 		pool, err := pgxpool.NewWithConfig(ctx, p.cfg)
 		if err != nil {
@@ -193,7 +205,7 @@ func openLanes(ctx context.Context, cfg *pgxpool.Config) (db.Lanes, error) {
 		}
 		*p.to = pool
 	}
-	return l, nil
+	return l.WithReportLimit(), nil
 }
 
 // split divides a connection budget between the three pools.
@@ -451,6 +463,23 @@ func main() {
 // the 30s most platforms wait before SIGKILL.
 const shutdownGrace = 20 * time.Second
 
+// pgxpool.Close waits for every borrowed connection, even after HTTP
+// draining times out. Keep the process inside the platform's stop deadline.
+func closePools(log *slog.Logger, pool db.Lanes, grace time.Duration) {
+	done := make(chan struct{})
+	go func() {
+		pool.Close()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(grace):
+		log.Warn("database pools still draining at shutdown",
+			"web_in_use", pool.Web.Stat().AcquiredConns(), "jobs_in_use", pool.Jobs.Stat().AcquiredConns(),
+			"locks_in_use", pool.Locks.Stat().AcquiredConns())
+	}
+}
+
 // run serves until SIGTERM or Ctrl-C. Then it stops accepting connections,
 // lets in-flight requests finish, and only then closes the database pool.
 func run(log *slog.Logger) error {
@@ -468,7 +497,7 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	defer pool.Close()
+	defer closePools(log, pool, 3*time.Second)
 	if err := migrate(ctx, pool.Web, cfg.MigrateDB); err != nil {
 		return err
 	}
@@ -548,6 +577,7 @@ func run(log *slog.Logger) error {
 	drain, cancel := context.WithTimeout(context.Background(), shutdownGrace)
 	defer cancel()
 	if err := srv.Shutdown(drain); err != nil {
+		_ = srv.Close() // Cancel the contexts of remaining handlers.
 		return fmt.Errorf("drain HTTP: %w", err)
 	}
 	log.Info("HTTP drained")

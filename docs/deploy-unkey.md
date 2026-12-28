@@ -147,9 +147,10 @@ If the deployment does not start, open its logs. Byname logs the name of any mis
 
 ## 9. Check it and create the first account
 
-Check three URLs:
+Check these URLs after deployment.
 
 - `PUBLIC_URL/healthz` answers 200.
+- `PUBLIC_URL/readyz` answers 200 through the request database pool. [Monitor readiness separately](self-hosting.md#detect-a-stalled-instance) and keep the restart check on `/healthz`.
 - `PUBLIC_URL/auth/setup/SETUP_TOKEN` answers 200, which means the setup link is still unused.
 - `PUBLIC_URL/.env` answers 403, which means the firewall is on.
 

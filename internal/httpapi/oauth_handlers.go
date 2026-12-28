@@ -71,6 +71,7 @@ func (s *server) entityResourceMetadata(w http.ResponseWriter, r *http.Request) 
 func anyOrigin(method string, h http.HandlerFunc) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Expose-Headers", "Retry-After, X-Request-ID")
 		switch r.Method {
 		case method:
 			h(w, r)

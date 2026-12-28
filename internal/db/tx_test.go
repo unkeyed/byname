@@ -6,19 +6,43 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 )
 
-// TestTransactionsNeverAcquireAnotherConnection fails when code inside a
-// transaction (pgx.BeginFunc or pool.Begin) queries the pool or calls another
-// service that takes ctx without tx. Holding one connection while waiting for
-// another deadlocks a small pool (see PR #12).
+// A transaction and unconsumed query rows both hold a connection. Waiting
+// on another one from inside either scope can deadlock a full pool.
 func TestTransactionsNeverAcquireAnotherConnection(t *testing.T) {
 	for _, f := range checkTransactionsInRoot(t, filepath.Join("..", "..")) {
 		t.Error(f)
+	}
+}
+
+func TestOpenRowsGuard(t *testing.T) {
+	root := t.TempDir()
+	const src = `package fixture
+type Service struct { db db.Pool }
+func (s *Service) brands(ctx context.Context) { s.db.QueryRow(ctx, "") }
+func (s *Service) report(ctx context.Context) {
+	rows, err := s.db.Query(ctx, "")
+	if err != nil { return }
+	defer rows.Close()
+	s.brands(ctx)
+	for rows.Next() { s.db.Exec(ctx, "") }
+	s.brands(ctx)
+	rows, err = s.db.Query(ctx, "")
+	if err != nil { return }
+	pgx.CollectRows(rows, func(row pgx.CollectableRow) { s.brands(ctx) })
+	s.brands(ctx)
+}`
+	if err := os.WriteFile(filepath.Join(root, "report.go"), []byte(src), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got := checkTransactionsInDir(t, root, root); len(got) != 3 {
+		t.Fatalf("want findings before and during iteration and inside the collector, got %v", got)
 	}
 }
 
@@ -161,29 +185,74 @@ func checkTransactionsInDir(t *testing.T, root, dir string) []string {
 				return true
 			})
 
-			// 2. tx, err := poolExpr.Begin(ctx)
-			findings = append(findings, scanDirectBegin(fset, rel, caller, recvVar, recvTyp, callerPools, fd.Body, poolFields, funcs)...)
+			// 2. tx, err := pool.Begin(ctx) or rows, err := pool.Query(ctx, ...)
+			findings = append(findings, scanHeldConnections(fset, rel, caller, recvVar, recvTyp, callerPools, fd.Body, poolFields, funcs)...)
 		}
 	}
 	return findings
 }
 
-func scanDirectBegin(fset *token.FileSet, rel, caller, recvVar, recvTyp string, callerPools map[string]bool, body *ast.BlockStmt, poolFields map[string]map[string]bool, funcs map[string]*pkgFunc) []string {
+// throughRows includes the consumer itself, since loop bodies and pgx
+// callbacks also run with the connection checked out. A deferred Close
+// cleans up at return, so it does not end the scope here.
+func throughRows(stmts []ast.Stmt, rows string) []ast.Stmt {
+	for i, stmt := range stmts {
+		var e ast.Expr
+		if cond, ok := stmt.(*ast.IfStmt); ok {
+			stmt = cond.Init // if _, err := pgx.ForEachRow(...); err != nil
+		}
+		switch s := stmt.(type) {
+		case *ast.ForStmt:
+			if call, ok := s.Cond.(*ast.CallExpr); ok && isSelector(call.Fun, rows, "Next") {
+				broken := false
+				ast.Inspect(s.Body, func(n ast.Node) bool {
+					if branch, ok := n.(*ast.BranchStmt); ok && branch.Tok == token.BREAK {
+						broken = true
+					}
+					return !broken
+				})
+				if !broken {
+					return stmts[:i+1]
+				}
+			}
+		case *ast.AssignStmt:
+			if len(s.Rhs) == 1 {
+				e = s.Rhs[0]
+			}
+		case *ast.ExprStmt:
+			e = s.X
+		}
+		if call, ok := e.(*ast.CallExpr); ok {
+			if isSelector(call.Fun, rows, "Close") {
+				return stmts[:i+1]
+			}
+			if len(call.Args) > 0 && exprString(call.Args[0]) == rows &&
+				(isSelector(call.Fun, "pgx", "CollectRows") || isSelector(call.Fun, "pgx", "CollectOneRow") ||
+					isSelector(call.Fun, "pgx", "CollectExactlyOneRow") || isSelector(call.Fun, "pgx", "ForEachRow")) {
+				return stmts[:i+1]
+			}
+		}
+	}
+	return stmts
+}
+
+func scanHeldConnections(fset *token.FileSet, rel, caller, recvVar, recvTyp string, callerPools map[string]bool, body *ast.BlockStmt, poolFields map[string]map[string]bool, funcs map[string]*pkgFunc) []string {
 	var findings []string
 	var walkBlock func(b *ast.BlockStmt)
 	walkBlock = func(b *ast.BlockStmt) {
 		for i, stmt := range b.List {
 			if as, ok := stmt.(*ast.AssignStmt); ok && len(as.Rhs) == 1 && len(as.Lhs) >= 1 {
 				if call, ok := as.Rhs[0].(*ast.CallExpr); ok {
-					if sel, ok := call.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "Begin" {
+					if sel, ok := call.Fun.(*ast.SelectorExpr); ok && (sel.Sel.Name == "Begin" || sel.Sel.Name == "Query" && len(call.Args) >= 2) {
 						txVar := exprString(as.Lhs[0])
 						poolExpr := exprString(sel.X)
-						// Skip wrappers that merely forward Begin (e.g. bound.Begin, Lanes.Begin).
-						if i+1 < len(b.List) {
-							rest := &ast.BlockStmt{List: b.List[i+1:]}
-							pos := fset.Position(call.Pos())
-							findings = append(findings, scanTxScope(fset, rel, pos.Line, caller, recvVar, recvTyp, poolExpr, callerPools, txVar, rest, poolFields, funcs)...)
+						rest := &ast.BlockStmt{List: b.List[i+1:]}
+						if sel.Sel.Name == "Query" {
+							rest.List = throughRows(rest.List, txVar)
+							txVar = ""
 						}
+						pos := fset.Position(call.Pos())
+						findings = append(findings, scanTxScope(fset, rel, pos.Line, caller, recvVar, recvTyp, poolExpr, callerPools, txVar, rest, poolFields, funcs)...)
 					}
 				}
 			}
@@ -266,7 +335,7 @@ func scanTxScope(
 			// Calling a method on a selector: x.Method(...)
 			if sel, ok := call.Fun.(*ast.SelectorExpr); ok {
 				if pName, ok := isPoolExpr(cur, sel.X); ok {
-					findings = append(findings, fmt.Sprintf("%s: calls %s.%s inside a transaction (%s:%d); pass tx as a querier or read before opening the transaction",
+					findings = append(findings, fmt.Sprintf("%s: calls %s.%s while holding a connection (%s:%d); consume open rows first or use the open transaction",
 						strings.Join(cur.path, " -> "), pName, sel.Sel.Name, callRel, pos.Line))
 					return true
 				}
@@ -276,7 +345,7 @@ func scanTxScope(
 				if xs, ok := sel.X.(*ast.SelectorExpr); ok && cur.recvVar != "" && exprString(xs.X) == cur.recvVar {
 					field := xs.Sel.Name
 					if hasCtxArg(call.Args) && !hasIdentArg(call.Args, cur.txVar) && field != "log" {
-						findings = append(findings, fmt.Sprintf("%s: calls %s.%s.%s(ctx, ...) inside a transaction (%s:%d) without passing tx; read before opening the transaction or pass tx",
+						findings = append(findings, fmt.Sprintf("%s: calls %s.%s.%s(ctx, ...) while holding a connection (%s:%d); consume open rows first or pass tx",
 							strings.Join(cur.path, " -> "), cur.recvVar, field, sel.Sel.Name, callRel, pos.Line))
 						return true
 					}
@@ -285,7 +354,7 @@ func scanTxScope(
 				// Passing a pool as an argument to another call (e.g. db.NameFirstEntity(ctx, s.db, ...)).
 				for _, arg := range call.Args {
 					if pName, ok := isPoolExpr(cur, arg); ok {
-						findings = append(findings, fmt.Sprintf("%s: passes %s to %s inside a transaction (%s:%d); pass tx instead or read before opening the transaction",
+						findings = append(findings, fmt.Sprintf("%s: passes %s to %s while holding a connection (%s:%d); consume open rows first or pass tx",
 							strings.Join(cur.path, " -> "), pName, exprString(call.Fun), callRel, pos.Line))
 					}
 				}
@@ -312,7 +381,7 @@ func scanTxScope(
 			if id, ok := call.Fun.(*ast.Ident); ok {
 				for _, arg := range call.Args {
 					if pName, ok := isPoolExpr(cur, arg); ok {
-						findings = append(findings, fmt.Sprintf("%s: passes %s to %s inside a transaction (%s:%d); pass tx instead or read before opening the transaction",
+						findings = append(findings, fmt.Sprintf("%s: passes %s to %s while holding a connection (%s:%d); consume open rows first or pass tx",
 							strings.Join(cur.path, " -> "), pName, id.Name, callRel, pos.Line))
 					}
 				}

@@ -71,7 +71,9 @@ func TestOnlySharedWorkTakesAGlobalLock(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if d.IsDir() && (d.Name() == "node_modules" || d.Name() == ".git") {
+		// Like go list ./..., leave out hidden directories, including
+		// separate checkouts nested under a tool's working directory.
+		if path != root && d.IsDir() && (d.Name() == "node_modules" || strings.HasPrefix(d.Name(), ".")) {
 			return filepath.SkipDir
 		}
 		if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {

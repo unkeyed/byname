@@ -7,13 +7,10 @@ package mcpserver
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
-	"net"
 	"net/http"
 	"reflect"
 	"strings"
@@ -28,6 +25,7 @@ import (
 	"github.com/unkeyed/byname/internal/app"
 	"github.com/unkeyed/byname/internal/auth"
 	"github.com/unkeyed/byname/internal/core"
+	"github.com/unkeyed/byname/internal/db"
 	"github.com/unkeyed/byname/internal/entities"
 	"github.com/unkeyed/byname/internal/instance"
 )
@@ -98,7 +96,7 @@ func anyOrigin(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("Access-Control-Allow-Origin", "*")
-		h.Set("Access-Control-Expose-Headers", "WWW-Authenticate")
+		h.Set("Access-Control-Expose-Headers", "WWW-Authenticate, Retry-After, X-Request-ID")
 		if r.Method == http.MethodOptions {
 			h.Set("Access-Control-Allow-Methods", "GET, POST, DELETE")
 			h.Set("Access-Control-Allow-Headers", "Authorization, Content-Type, MCP-Protocol-Version")
@@ -140,8 +138,12 @@ func requireToken(tokens AccessTokens, next http.Handler) http.Handler {
 			return
 		}
 		if err != nil {
-			slog.ErrorContext(r.Context(), "verify MCP access token", "err", err)
-			http.Error(w, "the database is unavailable; retry shortly", http.StatusServiceUnavailable)
+			if r.Context().Err() == context.Canceled {
+				return
+			}
+			slog.ErrorContext(r.Context(), "verify MCP access token", "request_id", core.RequestFrom(r.Context()).ID, "err", err)
+			w.Header().Set("Retry-After", "1")
+			http.Error(w, "The database is unavailable. Try again shortly.", http.StatusServiceUnavailable)
 			return
 		}
 		info := &mcpauth.TokenInfo{UserID: a.ID, Expiration: expires, Extra: map[string]any{actorKey: a}}
@@ -185,11 +187,11 @@ func addTool[In, Out any](srv *mcp.Server, scope core.Scope, t *mcp.Tool, run fu
 		}
 		out, err := run(ctx, actor, in)
 		if err != nil {
-			return nil, out, toolError(t.Name, err)
+			return nil, out, toolError(ctx, t.Name, err)
 		}
 		j, err := json.Marshal(out)
 		if err != nil {
-			return nil, out, toolError(t.Name, err)
+			return nil, out, toolError(ctx, t.Name, err)
 		}
 		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: string(j)}}}, out, nil
 	})
@@ -199,23 +201,25 @@ func addTool[In, Out any](srv *mcp.Server, scope core.Scope, t *mcp.Tool, run fu
 // caller's mistakes keep the service's message. Anything else is logged
 // under a request id and reported by that id only, as REST does, so SQL and
 // network details never reach the agent.
-func toolError(tool string, err error) error {
+func toolError(ctx context.Context, tool string, err error) error {
 	if errors.Is(err, core.ErrInvalid) || errors.Is(err, core.ErrNotFound) || errors.Is(err, core.ErrConflict) || errors.Is(err, core.ErrForbidden) || errors.Is(err, core.ErrUpstream) {
 		return err
 	}
-	id := requestID()
-	slog.Error("mcp tool failed", "request_id", id, "tool", tool, "err", err)
-	var netErr net.Error
-	if errors.As(err, &netErr) {
-		return fmt.Errorf("Byname's database is unavailable; retry shortly (request_id %s)", id)
+	if ctx.Err() == context.Canceled && errors.Is(err, context.Canceled) {
+		return context.Canceled
+	}
+	id := core.RequestFrom(ctx).ID
+	if id == "" {
+		id = core.NewRequest().ID
+	}
+	slog.ErrorContext(ctx, "mcp tool failed", "request_id", id, "tool", tool, "err", err)
+	if errors.Is(err, db.ErrReportBusy) {
+		return fmt.Errorf("too many reports are running, try again shortly (request_id %s)", id)
+	}
+	if db.Unavailable(err) {
+		return fmt.Errorf("Byname's database is unavailable, try again shortly (request_id %s)", id)
 	}
 	return fmt.Errorf("internal error (request_id %s); retrying will not help, the Byname admin can find the cause in the server log", id)
-}
-
-func requestID() string {
-	b := make([]byte, 8)
-	_, _ = rand.Read(b)
-	return hex.EncodeToString(b)
 }
 
 type noInput struct{}

@@ -2,6 +2,7 @@ package db_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -10,6 +11,54 @@ import (
 	"github.com/unkeyed/byname/internal/db"
 	"github.com/unkeyed/byname/internal/testdb"
 )
+
+func TestReportLimitIsSharedAcrossEntities(t *testing.T) {
+	base := testdb.New(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	cfg := base.Config()
+	cfg.MaxConns = 2
+	web, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer web.Close()
+	lanes := db.Lanes{Web: web, Jobs: base, Locks: base}.WithReportLimit()
+	home := db.In(lanes, db.Home)
+	entity, err := db.CreateEntity(ctx, base, "Other", "other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := db.In(lanes, entity.Schema)
+	done, err := db.StartReport(ctx, home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	held, err := home.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Rollback(ctx)
+	short, stop := context.WithTimeout(ctx, 50*time.Millisecond)
+	defer stop()
+	if _, err := db.StartReport(short, other); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("a second report got through the shared limit: %v", err)
+	}
+	if _, err := other.Exec(ctx, "SELECT 1"); err != nil {
+		t.Fatalf("the other entity lost its interactive slot: %v", err)
+	}
+	if job, err := db.StartReport(db.Background(ctx), other); err != nil {
+		t.Fatalf("the web limit blocked a job: %v", err)
+	} else {
+		job()
+	}
+	done()
+	next, err := db.StartReport(ctx, other)
+	if err != nil {
+		t.Fatalf("report slot not reusable: %v", err)
+	}
+	next()
+}
 
 func TestBackgroundWorkCannotTakeRequestConnections(t *testing.T) {
 	ctx := context.Background()

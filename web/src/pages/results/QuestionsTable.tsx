@@ -217,9 +217,9 @@ export function QuestionsTable({ run, filter }: { run: Run; filter: ResultsFilte
   const wide = useWide();
   const surfaces = useSurfaces();
   const labels = useLabels(surfaces.data);
-  const table = useQuery({ queryKey: keys.questions(run.id, filter), queryFn: () => api.runs.questions(run.id, filter) });
+  const table = useQuery({ queryKey: keys.questions(run.id, filter), queryFn: ({ signal }) => api.runs.questions(run.id, filter, signal) });
   if (table.isPending) return <Pending />;
-  if (table.isError) return <ErrorNote error={table.error} />;
+  if (table.isError) return <ErrorNote error={table.error} retry={table.refetch} />;
   const { columns, rows, previous_run_id } = table.data;
 
   const search = view.get("search").toLowerCase();

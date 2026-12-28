@@ -39,6 +39,7 @@ import (
 // consent page shows the redirect target for that reason, and a person can
 // revoke a connection from Settings at any time.
 type OAuthServer struct {
+	attempts attempts
 	db       db.Pool
 	issuer   string
 	resource string
@@ -415,7 +416,7 @@ type TokenResponse struct {
 func (o *OAuthServer) Exchange(ctx context.Context, c Client, q TokenRequest) (TokenResponse, error) {
 	var out TokenResponse
 	isRefusal := func(err error) bool { _, ok := errors.AsType[*OAuthError](err); return ok }
-	err := guarded(ctx, o.db, []string{"token:" + c.IP}, nil, isRefusal, func(tx pgx.Tx) error {
+	err := o.attempts.guarded(ctx, o.db, []string{"token:" + c.IP}, nil, isRefusal, func(tx pgx.Tx) error {
 		if err := o.checkResource(ctx, tx, q.Resource); err != nil {
 			return err
 		}
