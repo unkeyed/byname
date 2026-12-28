@@ -120,6 +120,9 @@ func (s *Service) UpsertBrand(ctx context.Context, in BrandInput) (Brand, error)
 // score.
 func (s *Service) brandChange(ctx context.Context, f func(pgx.Tx) error) error {
 	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		if err := lockQuestions(ctx, tx); err != nil {
+			return err
+		}
 		if err := f(tx); err != nil {
 			return err
 		}

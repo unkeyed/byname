@@ -33,7 +33,7 @@ func (s *Service) MarkBrandQuestions(ctx context.Context) error {
 }
 
 func markBrandQuestions(ctx context.Context, q querier) error {
-	if _, err := q.Exec(ctx, `SELECT pg_advisory_xact_lock(`+questionsLock+`)`); err != nil {
+	if err := lockQuestions(ctx, q); err != nil {
 		return err
 	}
 	brands, mode, err := matchRules(ctx, q)
@@ -139,6 +139,9 @@ type QuestionScoringInput struct {
 func (s *Service) SetQuestionScoring(ctx context.Context, id int64, in QuestionScoringInput) (Question, error) {
 	var out Question
 	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		if err := lockQuestions(ctx, tx); err != nil {
+			return err
+		}
 		var current bool
 		err := tx.QueryRow(ctx, `SELECT set_id = (SELECT id FROM question_set ORDER BY version DESC LIMIT 1) FROM question WHERE id = $1`, id).Scan(&current)
 		switch {
