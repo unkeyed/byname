@@ -15,9 +15,10 @@ COPY cmd/ cmd/
 COPY internal/ internal/
 COPY web/*.go web/
 COPY --from=web /src/web/dist ./web/dist
-ARG TARGETOS TARGETARCH
+ARG TARGETOS
+ARG TARGETARCH
 ARG VERSION=dev
-RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/byname ./cmd/byname
+RUN GOOS=$TARGETOS GOARCH=$TARGETARCH CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/byname ./cmd/byname
 
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=server /out/byname /byname
