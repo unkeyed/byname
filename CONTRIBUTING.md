@@ -52,7 +52,9 @@ cd web && npm run build   # TypeScript check and production build
 TEST_DATABASE_URL='postgres://byname:byname@localhost:55432/byname?sslmode=disable' go test -count=1 ./...
 ```
 
-`make test GO_TEST_SKIP=<regexp>` skips tests by name.
+While iterating, use `make test GO_PACKAGES='./internal/auth ./internal/httpapi'` to run just the affected packages. Run the full `make test` before submitting. `make test GO_TEST_SKIP=<regexp>` skips tests by name.
+
+If your workspace sync excludes `dist`, these Make targets restore the empty embed placeholder automatically. For direct Go commands, run `make web/dist/.gitkeep` once. No Node install or UI build is needed for Go tests.
 
 The end-to-end tests drive a running Byname over HTTP. The stack needs an `ENCRYPTION_KEY` in `.env`:
 

@@ -1,21 +1,28 @@
 DATABASE_URL ?= postgres://byname:byname@localhost:5432/byname?sslmode=disable
 BASE_URL ?= http://localhost:8080
 GO_TEST_SKIP ?=
+GO_PACKAGES ?= ./...
 E2E_SETUP_TOKEN ?=
 
 .PHONY: dev test lint build web e2e entity-baseline
 
 # make dev keeps a local ENCRYPTION_KEY in .byname-dev-key (gitignored), so
 # secrets stored while developing stay readable across restarts.
-dev:
+dev: web/dist/.gitkeep
 	docker compose up -d --wait db
 	@test -s .byname-dev-key || openssl rand -base64 32 > .byname-dev-key
 	DATABASE_URL='$(DATABASE_URL)' ENCRYPTION_KEY="$$(cat .byname-dev-key)" go run ./cmd/byname
 
-test:
-	go test -skip '$(GO_TEST_SKIP)' ./...
+# Some workspace sync tools omit dist, including its tracked placeholder.
+# Go needs one file to embed even when the UI hasn't been built.
+web/dist/.gitkeep:
+	mkdir -p web/dist
+	touch $@
 
-lint:
+test: web/dist/.gitkeep
+	go test -skip '$(GO_TEST_SKIP)' $(GO_PACKAGES)
+
+lint: web/dist/.gitkeep
 	@test -z "$$(gofmt -l .)" || { gofmt -l .; echo "run: gofmt -w ."; exit 1; }
 	go vet ./...
 	go vet -tags e2e ./e2e/
