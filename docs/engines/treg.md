@@ -29,7 +29,7 @@ A provider error that Treg passes through is different. It is stored as a failed
 
 ## Reading cited pages
 
-Byname fetches the pages answers link to itself, for free. When a site answers with an error or not at all, or sends an HTML page with under 200 characters of text, Byname asks Treg to read the page, which costs at most about $0.01 a page. It reads a page again after 7 days.
+Byname fetches the pages answers link to itself, for free. When a site answers with an error or not at all, or sends an HTML page with under 200 characters of text, Byname asks Treg to read the page, which costs at most about $0.01 a page. It reads a page again after 7 days. When it could not read a site's `robots.txt`, it tries that site's pages again after 6 hours.
 
 Byname never asks Treg for a page that `robots.txt` disallows, a page whose `robots.txt` it could not read, a private address, or a file that is not a web page or is too large. It also asks for none without a Treg token, before onboarding is finished, or once the month reaches its spend cap. The page then keeps what its own site answered. When Treg refuses a read for a reason that would hold for the next one, such as an empty balance, Byname reads no more pages through Treg until the next round.
 
