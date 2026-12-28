@@ -9,6 +9,7 @@ const api = "http://localhost:8080";
 /**
  * theme.js holds back the first paint, so it ships like the other assets:
  * under a hashed name a browser caches for good, not a request on every visit.
+ * It gets the names of the reporting app's files, to start them early.
  */
 function themeScript(): Plugin {
   return {
@@ -18,8 +19,13 @@ function themeScript(): Plugin {
     async generateBundle(_, bundle) {
       const html = bundle["index.html"];
       if (html?.type !== "asset" || !String(html.source).includes('"/theme.js"')) this.error("index.html does not load /theme.js");
+      const chunks = Object.values(bundle).filter((f) => f.type === "chunk");
+      const pages = chunks.find((c) => c.name === "EntityPages");
+      if (!pages) this.error("there is no EntityPages chunk to preload");
+      // The page loads the entry itself.
+      const files = [pages.fileName, ...pages.imports.filter((f) => !chunks.some((c) => c.isEntry && c.fileName === f))];
       const ref = this.emitFile({ type: "asset", name: "theme.js", source: await this.fs.readFile("public/theme.js") });
-      html.source = String(html.source).replace('"/theme.js"', `"/${this.getFileName(ref)}"`);
+      html.source = String(html.source).replace('"/theme.js"', `"/${this.getFileName(ref)}" data-pages="${files.map((f) => "/" + f).join(" ")}"`);
     },
   };
 }
