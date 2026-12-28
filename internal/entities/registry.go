@@ -210,34 +210,61 @@ func (r *Registry) refresh(ctx context.Context) error {
 	}
 	r.mu.RUnlock()
 	r.remove(gone...)
-	var errs []error
+	var added []db.Entity
+	r.mu.Lock()
 	for _, w := range all {
-		r.mu.Lock()
-		l, ok := r.byID[w.ID]
-		if ok {
+		if l, ok := r.byID[w.ID]; ok {
 			l.Entity = w
+		} else {
+			added = append(added, w)
 		}
-		r.mu.Unlock()
-		if ok {
-			continue
+	}
+	r.mu.Unlock()
+	if len(added) == 0 {
+		return nil
+	}
+	// Almost every entity needs neither a migration nor prepare, so both
+	// are checked for all of them together. Asking one by one would make a
+	// start take round trips times entities.
+	migrated, err := db.MigratedEntities(ctx, r.pool)
+	if err != nil {
+		return err
+	}
+	built := map[int64]*entry{}
+	for _, w := range added {
+		if migrated[w.ID] {
+			built[w.ID] = r.entry(w)
 		}
-		if err := r.catchUp(ctx, w); err != nil {
-			r.log.Warn("not serving an entity until it has every entity migration; retrying on the next refresh", "entity", w.Slug, "err", err)
-			continue
+	}
+	done := prepared(ctx, r.pool, built)
+	var errs []error
+	for _, w := range added {
+		l := built[w.ID]
+		if l == nil {
+			if err := r.catchUp(ctx, w); err != nil {
+				r.log.Warn("not serving an entity until it has every entity migration; retrying on the next refresh", "entity", w.Slug, "err", err)
+				continue
+			}
+			l = r.entry(w)
 		}
-		pool := db.In(r.pool, w.Schema)
-		svc, run := r.build(w, pool)
-		if err := prepare(ctx, w, svc, r.log); err != nil {
-			errs = append(errs, err)
-			continue
+		if !done[w.ID] {
+			if err := prepare(ctx, w, l.Services, r.log); err != nil {
+				errs = append(errs, err)
+				continue
+			}
 		}
 		r.mu.Lock()
-		l = &entry{Live: Live{Entity: w, Services: svc}, pool: pool, run: run}
 		r.byID[w.ID] = l
 		r.startLocked(l)
 		r.mu.Unlock()
 	}
 	return errors.Join(errs...)
+}
+
+func (r *Registry) entry(w db.Entity) *entry {
+	pool := db.In(r.pool, w.Schema)
+	svc, run := r.build(w, pool)
+	return &entry{Live: Live{Entity: w, Services: svc}, pool: pool, run: run}
 }
 
 // Default is the entity paths without /e/<slug> mean: the first one,

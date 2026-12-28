@@ -56,7 +56,8 @@ type AccessTokens interface {
 // replica serves any request without sticky sessions.
 func Handler(svc app.Services, all Entities, tokens AccessTokens, version string) http.Handler {
 	build := func(svc app.Services) *mcp.Server {
-		srv := mcp.NewServer(&mcp.Implementation{Name: "byname", Version: version}, &mcp.ServerOptions{Instructions: instructions})
+		srv := mcp.NewServer(&mcp.Implementation{Name: "byname", Version: version}, &mcp.ServerOptions{Instructions: instructions, SchemaCache: resolved})
+		srv.AddReceivingMiddleware(encodedSchemas)
 		addTools(srv, svc)
 		addEntityTools(srv, all)
 		return srv
@@ -147,8 +148,24 @@ func requireToken(tokens AccessTokens, next http.Handler) http.Handler {
 			return
 		}
 		info := &mcpauth.TokenInfo{UserID: a.ID, Expiration: expires, Extra: map[string]any{actorKey: a}}
-		carry.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), verifiedKey{}, info)))
+		ctx := context.WithValue(r.Context(), callerKey{}, r.Context())
+		carry.ServeHTTP(w, r.WithContext(context.WithValue(ctx, verifiedKey{}, info)))
 	})
+}
+
+type callerKey struct{}
+
+// whileCallerWaits ends the returned context when the HTTP request that
+// carried the call ends. The SDK detaches a tool's context from its request,
+// so without this a report nobody will read keeps its report slot and
+// database connection until it finishes.
+func whileCallerWaits(ctx context.Context) (context.Context, context.CancelFunc) {
+	caller, ok := ctx.Value(callerKey{}).(context.Context)
+	ctx, cancel := context.WithCancel(ctx)
+	if ok {
+		context.AfterFunc(caller, cancel)
+	}
+	return ctx, cancel
 }
 
 // actorOf reads the actor the bearer middleware stored for this request.
@@ -167,23 +184,27 @@ func readOnly() *mcp.ToolAnnotations {
 // addTool registers a tool that callers with scope may run, whose result
 // is out as structured content, and as text: the same JSON for clients
 // that ignore structured content. Errors reach the agent through
-// toolError. Every tool registers here.
+// toolError. Every tool registers here. A tool annotated read-only stops
+// when its caller leaves. Any other finishes what it started, so a new tool
+// that forgets its annotations is never cut off halfway through a write.
 func addTool[In, Out any](srv *mcp.Server, scope core.Scope, t *mcp.Tool, run func(context.Context, core.Actor, In) (Out, error)) {
-	in, err := jsonschema.For[In](schemaOptions)
-	if err != nil {
-		panic(err)
-	}
-	out, err := jsonschema.For[Out](schemaOptions)
-	if err != nil {
-		panic(err)
-	}
-	t.InputSchema, t.OutputSchema = in, out
+	t.InputSchema, t.OutputSchema = schemaOf[In](), schemaOf[Out]()
 	t.Meta = mcp.Meta{ScopeMeta: string(scope)}
+	reads := t.Annotations != nil && t.Annotations.ReadOnlyHint
 	mcp.AddTool(srv, t, func(ctx context.Context, req *mcp.CallToolRequest, in In) (*mcp.CallToolResult, Out, error) {
 		var out Out
 		actor := actorOf(req)
 		if !actor.Has(scope) {
 			return nil, out, fmt.Errorf("%s needs the %s scope, which this connection does not have; the person who approved it can disconnect it under Settings and connect again with %s", t.Name, scope, scope)
+		}
+		if reads {
+			var stop context.CancelFunc
+			ctx, stop = whileCallerWaits(ctx)
+			defer stop()
+		} else {
+			// Once the caller has left, the first call of a batch to end
+			// makes the SDK cancel the others.
+			ctx = context.WithoutCancel(ctx)
 		}
 		out, err := run(ctx, actor, in)
 		if err != nil {
@@ -229,6 +250,68 @@ type noInput struct{}
 var schemaOptions = &jsonschema.ForOptions{TypeSchemas: map[reflect.Type]*jsonschema.Schema{
 	reflect.TypeFor[json.RawMessage](): {},
 }}
+
+// Every entity has its own server with the same tools, so their schemas are
+// built once per process and shared: schemas by Go type, and in resolved the
+// form the SDK validates with, which it finds by the schema's pointer.
+// Nothing may change a schema once it is here.
+var (
+	schemas  sync.Map // reflect.Type -> *jsonschema.Schema
+	resolved = mcp.NewSchemaCache()
+)
+
+func schemaOf[T any]() *jsonschema.Schema {
+	t := reflect.TypeFor[T]()
+	if s, ok := schemas.Load(t); ok {
+		return s.(*jsonschema.Schema)
+	}
+	s, err := jsonschema.For[T](schemaOptions)
+	if err != nil {
+		panic(err)
+	}
+	// When two first calls race, both take the one stored first.
+	first, _ := schemas.LoadOrStore(t, s)
+	return first.(*jsonschema.Schema)
+}
+
+// encoded is each shared schema's JSON, made the first time it is listed.
+var encoded sync.Map // *jsonschema.Schema -> json.RawMessage
+
+// encodedSchemas has tools/list send the encoded schemas. Encoding all of
+// them again took most of every call.
+func encodedSchemas(next mcp.MethodHandler) mcp.MethodHandler {
+	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+		res, err := next(ctx, method, req)
+		list, ok := res.(*mcp.ListToolsResult)
+		if err != nil || !ok {
+			return res, err
+		}
+		for i, t := range list.Tools {
+			// The server still uses t, to check calls against its schemas.
+			c := *t
+			if c.InputSchema, err = encode(t.InputSchema); err != nil {
+				return nil, err
+			}
+			if c.OutputSchema, err = encode(t.OutputSchema); err != nil {
+				return nil, err
+			}
+			list.Tools[i] = &c
+		}
+		return list, nil
+	}
+}
+
+func encode(schema any) (any, error) {
+	if j, ok := encoded.Load(schema); ok {
+		return j, nil
+	}
+	j, err := json.Marshal(schema)
+	if err != nil {
+		return nil, err
+	}
+	encoded.Store(schema, json.RawMessage(j))
+	return json.RawMessage(j), nil
+}
 
 // mutates marks a tool that changes Byname's configuration or starts work.
 func mutates(destructive, idempotent bool) *mcp.ToolAnnotations {

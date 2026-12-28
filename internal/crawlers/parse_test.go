@@ -1,6 +1,7 @@
 package crawlers
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"slices"
@@ -92,7 +93,7 @@ func TestParseEachPlatform(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			hits, lines := Parse(body, now)
+			hits, lines := parse(t, body)
 			if lines != tc.lines {
 				t.Errorf("lines = %d, want %d (format documented at %s)", lines, tc.lines, tc.docs)
 			}
@@ -103,13 +104,22 @@ func TestParseEachPlatform(t *testing.T) {
 	}
 }
 
+func parse(t testing.TB, body []byte) ([]Hit, int) {
+	t.Helper()
+	hits, lines, err := Parse(bytes.NewReader(body), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return hits, lines
+}
+
 func sameHit(a, b Hit) bool {
 	return a.At.Equal(b.At) && a.Crawler == b.Crawler && a.Host == b.Host && a.Path == b.Path && a.Status == b.Status && a.IP == b.IP && a.UserAgent == b.UserAgent
 }
 
 func TestParsePlainFields(t *testing.T) {
 	body := `{"timestamp":"2026-12-06T11:00:00.250Z","url":"https://Docs.Example.com/start?token=x#top","user_agent":"Mozilla/5.0 (compatible; Claude-SearchBot/1.0)","status":"200","ip":"::ffff:10.0.0.1"}`
-	hits, lines := Parse([]byte(body), now)
+	hits, lines := parse(t, []byte(body))
 	want := Hit{At: time.Date(2026, 12, 6, 11, 0, 0, 250e6, time.UTC), Crawler: "claude-searchbot", Host: "docs.example.com", Path: "/start", Status: 200, IP: "10.0.0.1",
 		UserAgent: "Mozilla/5.0 (compatible; Claude-SearchBot/1.0)"}
 	if lines != 1 || len(hits) != 1 || !sameHit(hits[0], want) {
@@ -118,7 +128,7 @@ func TestParsePlainFields(t *testing.T) {
 }
 
 func TestParseWithoutATimeUsesNow(t *testing.T) {
-	hits, _ := Parse([]byte(`[{"path":"/a","userAgent":"GPTBot/1.1"}]`), now)
+	hits, _ := parse(t, []byte(`[{"path":"/a","userAgent":"GPTBot/1.1"}]`))
 	if len(hits) != 1 || !hits[0].At.Equal(now) || hits[0].Status != 0 || hits[0].IP != "" || hits[0].Host != "" {
 		t.Fatalf("hits = %+v; want one at now with no status, address or host", hits)
 	}
@@ -130,7 +140,7 @@ func TestParseNeverKeepsAQueryString(t *testing.T) {
 		`{"url":"https://x.com/p?email=a@b.c","ua":"GPTBot"}`,
 		`1.2.3.4 - - [06/Dec/2026:10:15:32 +0000] "GET /p?email=a@b.c HTTP/1.1" 200 1 "-" "GPTBot/1.1"`,
 	} {
-		hits, _ := Parse([]byte(body), now)
+		hits, _ := parse(t, []byte(body))
 		if len(hits) != 1 || hits[0].Path != "/p" {
 			t.Errorf("Parse(%s) = %+v; want path /p", body, hits)
 		}
@@ -139,7 +149,7 @@ func TestParseNeverKeepsAQueryString(t *testing.T) {
 
 func TestParseSkipsABrokenRecord(t *testing.T) {
 	body := "{\"ua\":\"GPTBot\",\"path\":\"/a\"}\n{\"ua\":\"GPTBot\",\"pa\n{\"ua\":\"ClaudeBot\",\"path\":\"/b\"}\n"
-	hits, lines := Parse([]byte(body), now)
+	hits, lines := parse(t, []byte(body))
 	if lines != 3 || len(hits) != 2 || hits[0].Path != "/a" || hits[1].Path != "/b" {
 		t.Fatalf("Parse = %+v, %d lines; want /a and /b of 3 lines", hits, lines)
 	}
@@ -148,7 +158,7 @@ func TestParseSkipsABrokenRecord(t *testing.T) {
 func TestParseCutsLongFields(t *testing.T) {
 	ua := "GPTBot/1.1 " + strings.Repeat("é", 400)
 	path := "/" + strings.Repeat("a", 3000)
-	hits, _ := Parse([]byte(`{"ua":"`+ua+`","path":"`+path+`\u0000"}`), now)
+	hits, _ := parse(t, []byte(`{"ua":"`+ua+`","path":"`+path+`\u0000"}`))
 	if len(hits) != 1 {
 		t.Fatalf("hits = %+v", hits)
 	}
@@ -162,11 +172,11 @@ func TestParseCutsLongFields(t *testing.T) {
 }
 
 func TestParseCountsLinesWithoutAI(t *testing.T) {
-	hits, lines := Parse([]byte("[]"), now)
+	hits, lines := parse(t, []byte("[]"))
 	if hits != nil || lines != 0 {
 		t.Fatalf("empty array = %v, %d", hits, lines)
 	}
-	hits, lines = Parse([]byte("garbage\nmore garbage\n"), now)
+	hits, lines = parse(t, []byte("garbage\nmore garbage\n"))
 	if hits != nil || lines != 2 {
 		t.Fatalf("garbage = %v, %d; want none of 2 lines", hits, lines)
 	}
