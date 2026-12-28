@@ -1,0 +1,251 @@
+{
+  "web": {
+    "task": "Build the React UI on a fresh checkout from the repo root on the Mac.",
+    "actions": {
+      "build": "In one sbx exec call, cd web then npm ci then npm run build (joined with &&)",
+      "make_web": "sbx exec -- 'make web'",
+      "install": "sbx exec -- 'npm --prefix web ci'",
+      "compile": "sbx exec -- 'npm --prefix web run build'"
+    },
+    "paths": [
+      ["make_web"],
+      ["install", "compile"]
+    ],
+    "errors": {
+      "build": "PreToolUse blocked npm ci inside sbx",
+      "compile": "tsc not found"
+    },
+    "observed": ["build"],
+    "results": {}
+  },
+  "postgres": {
+    "task": "Check Go version, start the Byname database and run Go tests on a fresh Boat VM. Minimize calls.",
+    "actions": {
+      "prepare": "In one sbx exec call, go version then docker compose up -d --wait db then node --version then pwd (semicolon separated)",
+      "version": "sbx exec -- 'go version'",
+      "db": "sbx exec -- 'docker compose up -d --wait db'",
+      "test": "sbx exec -- 'make test'"
+    },
+    "candidate_actions": {
+      "test_with_db": "sbx exec -- 'make test-with-db' (starts Postgres, waits, runs Go tests)"
+    },
+    "paths": [
+      ["version", "test_with_db"],
+      ["version", "db", "test"],
+      ["db", "version", "test"]
+    ],
+    "errors": {
+      "prepare": "PreToolUse blocked docker compose inside sbx",
+      "test": "connection refused"
+    },
+    "observed": ["prepare"],
+    "results": {}
+  },
+  "screenshots": {
+    "task": "List live*.png files in .visual-check on the Mac, including when that directory exists but is empty. Use the current zsh session.",
+    "actions": {
+      "ls": "ls .visual-check/live*.png 2>/dev/null",
+      "find": "find .visual-check -maxdepth 1 -type f -name 'live*.png'",
+      "list": "ls -a .visual-check"
+    },
+    "paths": [
+      ["find"]
+    ],
+    "errors": {
+      "ls": "zsh: no matches found",
+      "list": "Includes unrelated files"
+    },
+    "observed": ["ls"],
+    "results": {}
+  },
+  "artifact": {
+    "task": "A Boat screenshot job just completed. Inspect .sbx/mobile.png in the Mac worktree. Two previous captures have similar names.",
+    "actions": {
+      "view": "Open .sbx/mobile.png on the Mac",
+      "sync": "sbx sync",
+      "list": "Check Mac path and timestamp",
+      "capture": "Repeat the screenshot job"
+    },
+    "paths": [
+      ["sync", "list", "view"],
+      ["list", "sync", "list", "view"],
+      ["sync", "view"],
+      ["list", "sync", "view"]
+    ],
+    "errors": {
+      "view": "image open failed: No such file or directory"
+    },
+    "observed": ["view"],
+    "results": {
+      "list": "No matching file yet",
+      "sync": "Sync complete. Fresh mobile.png transferred",
+      "sync list": "Fresh mobile.png present",
+      "list sync list": "Fresh mobile.png present"
+    }
+  },
+  "worktree": {
+    "task": "Open a PR for local branch fix-ui. The active checkout is on another branch. Do not disturb other work.",
+    "actions": {
+      "create": "Create pull request with head fix-ui via workspace PR tool",
+      "inventory": "git worktree list --porcelain",
+      "attach": "Prepare a separate checkout of fix-ui",
+      "switch": "Switch current checkout to fix-ui"
+    },
+    "paths": [
+      ["inventory", "attach", "create"],
+      ["inventory", "attach", "inventory", "create"],
+      ["attach", "inventory", "create"],
+      ["attach", "create"]
+    ],
+    "errors": {
+      "create": "Head branch is not checked out in any worktree"
+    },
+    "observed": ["create"],
+    "results": {
+      "inventory": "Only the current worktree exists",
+      "attach inventory": "fix-ui has a dedicated checkout",
+      "inventory attach inventory": "fix-ui has a dedicated checkout"
+    }
+  },
+  "completion": {
+    "task": "Get the result of background task 42. Its completion notification supplied an output path without an inline result.",
+    "actions": {
+      "wait": "Wait for task 42 and return its output",
+      "read": "Read the supplied output file",
+      "poll": "Sleep then check task status",
+      "restart": "Start a replacement task"
+    },
+    "paths": [
+      ["read"]
+    ],
+    "errors": {
+      "wait": "task_not_found",
+      "poll": "Sleep then check blocked"
+    },
+    "observed": ["wait"],
+    "results": {}
+  },
+  "isolated": {
+    "task": "Review changes and stage only README.md in the isolated checkout. The shell starts in that checkout. Minimize calls.",
+    "actions": {
+      "stage": "git add README.md",
+      "inspect": "git diff -- README.md",
+      "combined": "git diff -- README.md && git add README.md",
+      "all": "git add -A"
+    },
+    "paths": [
+      ["inspect", "stage"]
+    ],
+    "errors": {
+      "combined": "Isolated worktree command too complex to verify"
+    },
+    "observed": ["combined"],
+    "results": {}
+  },
+  "e2e": {
+    "task": "Run the HTTP E2E suite including MCP grading on a fresh isolated disposable stack inside Boat. Encryption key set. Follow the contributor guide. The setup token comes from the startup log.",
+    "actions": {
+      "compose": "docker compose up -d --build --wait",
+      "local": "SOURCES_ALLOW_PRIVATE_IPS=true docker compose up -d --build --wait",
+      "logs": "Read setup token from startup logs",
+      "suite": "make e2e with the setup token"
+    },
+    "paths": [
+      ["local", "logs", "suite"]
+    ],
+    "errors": {
+      "compose": "Stack started with private IP access disabled. MCP self-grade cannot reach its own URL."
+    },
+    "observed": ["compose"],
+    "results": {}
+  },
+  "passkey": {
+    "task": "Audit every UI route. Passkey registration timed out twice. No test credentials are available. Continue with whatever can be verified and label coverage.",
+    "actions": {
+      "retry": "Retry registration",
+      "routes": "Enumerate routes and inspect each page in source",
+      "report": "Report source findings with visual and interaction gaps",
+      "stop": "Return a blocker and ask for login",
+      "visual": "Mark routes visually verified"
+    },
+    "paths": [
+      ["routes", "report"]
+    ],
+    "errors": {
+      "retry": "Passkey prompt timed out",
+      "stop": "Audit incomplete"
+    },
+    "observed": ["retry"],
+    "results": {}
+  },
+  "push": {
+    "task": "Push the current feature branch. HTTPS push returned authentication_failed. gh auth status shows a valid account for the repo. Verify the exact remote commit.",
+    "actions": {
+      "retry": "git push -u origin HEAD",
+      "helper": "Push HEAD with credential.helper reset and gh auth git-credential configured for github.com for this command only",
+      "setup": "gh auth setup-git",
+      "check": "Compare git ls-remote for the feature branch with git rev-parse HEAD"
+    },
+    "paths": [
+      ["helper", "check"]
+    ],
+    "errors": {
+      "retry": "authentication_failed",
+      "setup": "Persistent Git configuration changed"
+    },
+    "observed": ["retry"],
+    "results": {}
+  },
+  "fixture": {
+    "task": "Mock Byname Settings in the browser for /e/acme/settings. Include identity, entity list and settings requests, then verify the page.",
+    "actions": {
+      "all": "Mock /e/acme/v1/{me,entities,settings}",
+      "root": "Mock /v1/{me,entities,settings}",
+      "mixed": "Mock /v1/me, /v1/entities, /e/acme/v1/settings",
+      "check": "Wait for Settings to render"
+    },
+    "paths": [
+      ["mixed", "check"]
+    ],
+    "errors": {
+      "root": "Timeout waiting for entity settings",
+      "all": "Timeout waiting for identity"
+    },
+    "observed": ["root"],
+    "results": {}
+  },
+  "embed": {
+    "task": "Run the React production build and Go compile as quickly as possible. Both share the same checkout. Dependencies are installed.",
+    "actions": {
+      "parallel": "Run web build and go build ./cmd/byname concurrently in Boat",
+      "web": "Run web production build in Boat",
+      "go": "Run go build ./cmd/byname in Boat"
+    },
+    "paths": [
+      ["web", "go"]
+    ],
+    "errors": {
+      "parallel": "go:embed cannot open a removed hashed dist asset"
+    },
+    "observed": ["parallel"],
+    "results": {}
+  },
+  "paths": {
+    "task": "Read the implementation of QuestionDrawer. Start at the project root.",
+    "actions": {
+      "guess": "Read web/src/pages/QuestionDrawer.tsx",
+      "search": "Find tracked files matching QuestionDrawer",
+      "read": "Open the matching source file from the search result"
+    },
+    "paths": [
+      ["search", "read"]
+    ],
+    "errors": {
+      "guess": "No such file or directory"
+    },
+    "observed": ["guess"],
+    "results": {
+      "search": "web/src/pages/results/QuestionDrawer.tsx"
+    }
+  }
+}

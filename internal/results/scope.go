@@ -21,10 +21,6 @@ func (sc Scope) check() error {
 	return nil
 }
 
-func (sc Scope) holds(p PairRef) bool {
-	return (sc.Surface == "" || p.Surface == sc.Surface) && (sc.Model == "" || p.Model == sc.Model)
-}
-
 // Grouping is what one line is.
 type Grouping string
 

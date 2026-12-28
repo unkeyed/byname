@@ -108,16 +108,6 @@ func (s *Service) data(ctx context.Context, p Provider) (Data, error) {
 	return d, err
 }
 
-// dataSite is the site the read API reports on for p: the connected one,
-// else the one with the latest stored day. "" when there is neither.
-func (s *Service) dataSite(ctx context.Context, p Provider) (string, error) {
-	var site string
-	err := s.db.QueryRow(ctx, `SELECT coalesce(
-		(SELECT site FROM search_connection WHERE provider = $1 AND site IS NOT NULL),
-		(SELECT site FROM search_site_daily WHERE provider = $1 ORDER BY day DESC LIMIT 1), '')`, p).Scan(&site)
-	return site, err
-}
-
 // ConnectKey checks a pasted key with p, then stores it sealed, keeping
 // the site already picked: a service account's JSON key for Google, the
 // account's API key for Bing. For Google, add the service account's email
@@ -284,6 +274,22 @@ func (s *Service) Disconnect(ctx context.Context, p Provider) error {
 	}
 	_, err := s.db.Exec(ctx, `DELETE FROM search_connection WHERE provider = $1`, p)
 	return err
+}
+
+// QueueSealCheck adds to b the read that tells whether SealSecrets has
+// anything to do, or would fail, and calls stale when so.
+func (s *Service) QueueSealCheck(b *pgx.Batch, stale func()) {
+	b.Queue(`SELECT provider, ciphertext FROM search_connection`).Query(func(rows pgx.Rows) error {
+		var p Provider
+		var sealed string
+		_, err := pgx.ForEachRow(rows, []any{&p, &sealed}, func() error {
+			if _, err := lookup(p); err != nil || !s.secrets.Current(sealed) {
+				stale()
+			}
+			return nil
+		})
+		return err
+	})
 }
 
 // SealSecrets reseals each credential sealed under ENCRYPTION_KEY_PREVIOUS

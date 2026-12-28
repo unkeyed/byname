@@ -258,7 +258,10 @@ func (s *Service) Summary(ctx context.Context, days int) (Summary, error) {
 	var key string
 	var c CrawlerHits
 	var previous int
+	var hasCurrentHits bool
 	if _, err := pgx.ForEachRow(rows, []any{&key, &c.Hits, &previous, &c.Pages, &c.LastSeen}, func() error {
+		// Pages include hits even when the crawler is no longer in the registry.
+		hasCurrentHits = hasCurrentHits || c.Hits > 0
 		known, ok := Lookup(key)
 		if !ok {
 			return nil
@@ -274,10 +277,13 @@ func (s *Service) Summary(ctx context.Context, days int) (Summary, error) {
 		return v, err
 	}
 
-	byDate := map[string]*Day{}
 	for d := first; !d.After(today); d = d.AddDate(0, 0, 1) {
 		v.Daily = append(v.Daily, Day{Date: d.Format(time.DateOnly)})
 	}
+	if !hasCurrentHits {
+		return v, nil
+	}
+	byDate := map[string]*Day{}
 	for i := range v.Daily {
 		byDate[v.Daily[i].Date] = &v.Daily[i]
 	}

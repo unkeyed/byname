@@ -14,6 +14,12 @@ import (
 	"github.com/unkeyed/byname/internal/panel"
 )
 
+const (
+	matchModeQuery      = `SELECT match_mode FROM instance_settings`
+	brandsQuery         = `SELECT id, name, aliases, domains, kind FROM tracked_brand ORDER BY kind <> 'self', lower(name)`
+	brandQuestionsQuery = `SELECT id, text, names_brand FROM question`
+)
+
 // MarkBrandQuestions works out again which questions name your brand, by
 // the rules answers are scored with. Such a question is still asked and
 // its answers shown, but by default they count in no score: an answer
@@ -34,7 +40,7 @@ func markBrandQuestions(ctx context.Context, q querier) error {
 	if err != nil {
 		return err
 	}
-	rows, err := q.Query(ctx, `SELECT id, text, names_brand FROM question`)
+	rows, err := q.Query(ctx, brandQuestionsQuery)
 	if err != nil {
 		return err
 	}
@@ -59,6 +65,30 @@ func markBrandQuestions(ctx context.Context, q querier) error {
 	return err
 }
 
+// QueueBrandQuestionsCheck adds to b the reads that tell whether
+// MarkBrandQuestions has anything to change, and calls stale when it has.
+func QueueBrandQuestionsCheck(b *pgx.Batch, stale func()) {
+	var mode panel.MatchMode
+	var brands []panel.Brand
+	b.Queue(matchModeQuery).QueryRow(func(row pgx.Row) error { return row.Scan(&mode) })
+	b.Queue(brandsQuery).Query(func(rows pgx.Rows) (err error) {
+		brands, err = pgx.CollectRows(rows, scanPanelBrand)
+		return err
+	})
+	b.Queue(brandQuestionsQuery).Query(func(rows pgx.Rows) error {
+		var id int64
+		var text string
+		var stored bool
+		_, err := pgx.ForEachRow(rows, []any{&id, &text, &stored}, func() error {
+			if namesSelf(text, brands, mode) != stored {
+				stale()
+			}
+			return nil
+		})
+		return err
+	})
+}
+
 // MatchRules is the tracked brands and match mode answers are scored
 // with.
 func (s *Service) MatchRules(ctx context.Context) ([]panel.Brand, panel.MatchMode, error) {
@@ -68,18 +98,21 @@ func (s *Service) MatchRules(ctx context.Context) ([]panel.Brand, panel.MatchMod
 // matchRules is the brand table and match mode answers are scored with.
 func matchRules(ctx context.Context, q querier) ([]panel.Brand, panel.MatchMode, error) {
 	var mode panel.MatchMode
-	if err := q.QueryRow(ctx, `SELECT match_mode FROM instance_settings`).Scan(&mode); err != nil {
+	if err := q.QueryRow(ctx, matchModeQuery).Scan(&mode); err != nil {
 		return nil, mode, err
 	}
-	rows, err := q.Query(ctx, `SELECT id, name, aliases, domains, kind FROM tracked_brand ORDER BY kind <> 'self', lower(name)`)
+	rows, err := q.Query(ctx, brandsQuery)
 	if err != nil {
 		return nil, mode, err
 	}
-	brands, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (panel.Brand, error) {
-		var b panel.Brand
-		return b, r.Scan(&b.ID, &b.Name, &b.Aliases, &b.Domains, &b.Kind)
-	})
+	brands, err := pgx.CollectRows(rows, scanPanelBrand)
 	return brands, mode, err
+}
+
+func scanPanelBrand(r pgx.CollectableRow) (panel.Brand, error) {
+	var b panel.Brand
+	err := r.Scan(&b.ID, &b.Name, &b.Aliases, &b.Domains, &b.Kind)
+	return b, err
 }
 
 func namesSelf(text string, brands []panel.Brand, mode panel.MatchMode) bool {

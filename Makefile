@@ -5,7 +5,7 @@ GO_PACKAGES ?= ./...
 E2E_SETUP_TOKEN ?=
 
 .DEFAULT_GOAL := dev
-.PHONY: dev test lint build web e2e entity-baseline
+.PHONY: dev test test-with-db lint build web e2e entity-baseline
 
 # Some synced workspaces exclude dist even though its placeholder is tracked.
 # Go needs a match for all:dist before the first frontend build.
@@ -22,6 +22,10 @@ dev: web/dist/.gitkeep
 
 test: web/dist/.gitkeep
 	go test -skip '$(GO_TEST_SKIP)' $(GO_PACKAGES)
+
+test-with-db:
+	docker compose up -d --wait db
+	$(MAKE) test
 
 # Keep the disposable cluster warm between runs. Compose chooses a free port.
 .PHONY: test-fast
