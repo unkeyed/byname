@@ -57,6 +57,7 @@ type AccessTokens interface {
 func Handler(svc app.Services, all Entities, tokens AccessTokens, version string) http.Handler {
 	build := func(svc app.Services) *mcp.Server {
 		srv := mcp.NewServer(&mcp.Implementation{Name: "byname", Version: version}, &mcp.ServerOptions{Instructions: instructions, SchemaCache: resolved})
+		srv.AddReceivingMiddleware(encodedSchemas)
 		addTools(srv, svc)
 		addEntityTools(srv, all)
 		return srv
@@ -243,6 +244,45 @@ func schemaOf[T any]() *jsonschema.Schema {
 	// When two first calls race, both take the one stored first.
 	first, _ := schemas.LoadOrStore(t, s)
 	return first.(*jsonschema.Schema)
+}
+
+// encoded is each shared schema's JSON, made the first time it is listed.
+var encoded sync.Map // *jsonschema.Schema -> json.RawMessage
+
+// encodedSchemas has tools/list send the encoded schemas. Encoding all of
+// them again took most of every call.
+func encodedSchemas(next mcp.MethodHandler) mcp.MethodHandler {
+	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+		res, err := next(ctx, method, req)
+		list, ok := res.(*mcp.ListToolsResult)
+		if err != nil || !ok {
+			return res, err
+		}
+		for i, t := range list.Tools {
+			// The server still uses t, to check calls against its schemas.
+			c := *t
+			if c.InputSchema, err = encode(t.InputSchema); err != nil {
+				return nil, err
+			}
+			if c.OutputSchema, err = encode(t.OutputSchema); err != nil {
+				return nil, err
+			}
+			list.Tools[i] = &c
+		}
+		return list, nil
+	}
+}
+
+func encode(schema any) (any, error) {
+	if j, ok := encoded.Load(schema); ok {
+		return j, nil
+	}
+	j, err := json.Marshal(schema)
+	if err != nil {
+		return nil, err
+	}
+	encoded.Store(schema, json.RawMessage(j))
+	return json.RawMessage(j), nil
 }
 
 // mutates marks a tool that changes Byname's configuration or starts work.

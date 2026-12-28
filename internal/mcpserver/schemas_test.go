@@ -47,6 +47,7 @@ func rpc(h http.Handler, entity, method, params string) string {
 // at once must agree, and no call may change a schema another one reads.
 func TestEntitiesShareSchemas(t *testing.T) {
 	schemas.Clear()
+	encoded.Clear()
 	resolved = mcp.NewSchemaCache()
 	var start, done sync.WaitGroup
 	start.Add(1)
@@ -81,10 +82,34 @@ func TestEntitiesShareSchemas(t *testing.T) {
 		if got, _ := json.Marshal(v); string(got) != string(w) {
 			t.Errorf("the shared schema of %v changed:\n%s\nwant\n%s", k, got, w)
 		}
+		if j, ok := encoded.Load(v); ok && string(j.(json.RawMessage)) != string(w) {
+			t.Errorf("tools/list sends %s for %v, want %s", j, k, w)
+		}
 		return true
 	})
 	if n == 0 {
 		t.Fatal("no shared schemas")
+	}
+	tools := json.RawMessage(lists[0][strings.Index(lists[0], "{"):])
+	var sent struct {
+		Result struct {
+			Tools []struct {
+				Name         string
+				InputSchema  json.RawMessage
+				OutputSchema json.RawMessage
+			}
+		}
+	}
+	if err := json.Unmarshal(tools, &sent); err != nil {
+		t.Fatal(err)
+	}
+	if len(sent.Result.Tools) != len(listTools(t)) {
+		t.Errorf("tools/list sent %d tools, want %d", len(sent.Result.Tools), len(listTools(t)))
+	}
+	for _, tool := range sent.Result.Tools {
+		if len(tool.InputSchema) < 10 || len(tool.OutputSchema) < 10 {
+			t.Errorf("%s: input schema %s, output schema %s", tool.Name, tool.InputSchema, tool.OutputSchema)
+		}
 	}
 	if a, b := schemaOf[noInput](), schemaOf[noInput](); a != b {
 		t.Error("one type got two schemas")
