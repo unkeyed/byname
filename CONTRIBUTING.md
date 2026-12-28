@@ -54,11 +54,13 @@ TEST_DATABASE_URL='postgres://byname:byname@localhost:55432/byname?sslmode=disab
 
 `make test GO_TEST_SKIP=<regexp>` skips tests by name.
 
-The end-to-end tests drive a running Byname over HTTP. The stack needs an `ENCRYPTION_KEY` in `.env`:
+For the default local Compose database, `make test-with-db` starts Postgres, waits for it to be ready and runs `make test`.
+
+The end-to-end tests drive a running Byname over HTTP. Use a fresh, isolated test stack. The MCP grading test calls the instance’s own private address. Enable private IP access only for this disposable stack. It needs an `ENCRYPTION_KEY` in `.env`:
 
 ```sh
 grep -q ENCRYPTION_KEY .env 2>/dev/null || echo "ENCRYPTION_KEY=$(openssl rand -base64 32)" >> .env
-docker compose up -d --build --wait
+SOURCES_ALLOW_PRIVATE_IPS=true docker compose up -d --build --wait
 make e2e E2E_SETUP_TOKEN=<token from the setup link>
 ```
 

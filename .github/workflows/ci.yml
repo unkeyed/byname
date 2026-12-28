@@ -33,6 +33,7 @@ jobs:
         with:
           node-version: 24
       - run: make lint
+      - run: python3 -B evals/agents/test_eval.py
       - run: make test
 
   web:
