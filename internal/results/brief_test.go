@@ -99,6 +99,27 @@ func TestBrief(t *testing.T) {
 	}
 	unrendered(t, gemini.Prompt)
 
+	model, err := e.results.Brief(ctx, question, 0, results.Scope{Model: claude.Pair.Model})
+	if err != nil || model.RunID != run || len(model.Lines) != 1 || model.Lines[0].AnswerID != claude.AnswerID {
+		t.Fatalf("model brief = %+v %v, want only Claude", model, err)
+	}
+
+	// An app with a NULL model still matches a surface-only scope. Its
+	// failed sample must stay out of the line's answer IDs.
+	appIndex := slices.IndexFunc(b.Lines, func(l results.BriefLine) bool { return l.Pair.Surface == engines.GoogleAIOverview })
+	if appIndex < 0 {
+		t.Fatal("missing AI Overview in unscoped brief")
+	}
+	app := b.Lines[appIndex]
+	if _, err := e.db.Exec(ctx, `INSERT INTO answer (run_id, question_id, surface_model_id, sample, endpoint, fidelity, status, attempts, mentioned, cited)
+		SELECT run_id, question_id, surface_model_id, 2, endpoint, fidelity, 'failed', 1, false, false FROM answer WHERE id = $1`, app.AnswerID); err != nil {
+		t.Fatal(err)
+	}
+	overview, err := e.results.Brief(ctx, question, run, results.Scope{Surface: engines.GoogleAIOverview})
+	if err != nil || len(overview.Lines) != 1 || !slices.Equal(overview.Lines[0].AnswerIDs, []int64{app.AnswerID}) {
+		t.Fatalf("app brief = %+v %v, want only the successful AI Overview answer", overview, err)
+	}
+
 	_, err = e.results.Brief(ctx, question, 0, results.Scope{Surface: engines.ChatGPTApp})
 	is(t, err, core.ErrNotFound)
 	_, err = e.results.Brief(ctx, question, run+1, results.Scope{})
