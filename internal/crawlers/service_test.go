@@ -5,16 +5,20 @@ import (
 	"compress/gzip"
 	"context"
 	"errors"
+	"fmt"
 	"io"
+	"maps"
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 	"testing/iotest"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/unkeyed/byname/internal/auth"
@@ -326,6 +330,139 @@ func TestSummaryUnknownCrawlerStillCountsTowardPages(t *testing.T) {
 	if len(s.Crawlers) != 0 || len(s.Pages) != 1 || s.Pages[0].Path != "/docs" ||
 		s.Pages[0].Hits != 1 || !slices.Equal(s.Pages[0].Crawlers, []string{"retired"}) {
 		t.Errorf("crawlers = %+v, pages = %+v", s.Crawlers, s.Pages)
+	}
+}
+
+// Clocks change at midnight in Cairo and Beirut, so a day there can start at
+// 01:00.
+func TestSummaryCountsLocalDaysAcrossClockChanges(t *testing.T) {
+	e := newEnv(t)
+	if _, err := e.db.Exec(e.ctx, `INSERT INTO crawler_hit (at, crawler, path, user_agent)
+		SELECT at + shift, 'gptbot', '/', '' FROM generate_series('2026-01-01'::timestamptz, '2026-12-31', '30 minutes') at,
+			unnest(ARRAY['0', '-1 microsecond']::interval[]) shift`); err != nil {
+		t.Fatal(err)
+	}
+	for zone, short := range map[string]map[string]int{
+		"UTC":                 {},
+		"Europe/London":       {"2026-03-29": 23, "2026-10-25": 25},
+		"America/New_York":    {"2026-03-08": 23, "2026-11-01": 25},
+		"Asia/Kolkata":        {},
+		"Asia/Kathmandu":      {},
+		"Australia/Lord_Howe": {},
+		"Africa/Cairo":        {"2026-04-24": 23},
+		"Asia/Beirut":         {"2026-03-29": 23},
+	} {
+		if _, err := e.db.Exec(e.ctx, `UPDATE instance_settings SET time_zone = $1`, zone); err != nil {
+			t.Fatal(err)
+		}
+		rows, err := e.db.Query(e.ctx, `SELECT to_char((at AT TIME ZONE $1)::date, 'YYYY-MM-DD') AS date, count(*) AS n FROM crawler_hit GROUP BY 1`, zone)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := map[string]int{}
+		var date string
+		var n int
+		if _, err := pgx.ForEachRow(rows, []any{&date, &n}, func() error { want[date] = n; return nil }); err != nil {
+			t.Fatal(err)
+		}
+		seen := 0
+		for _, e.at = range []time.Time{time.Date(2026, 5, 10, 12, 0, 0, 0, time.UTC), time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)} {
+			s, err := e.svc.Summary(e.ctx, 90)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(s.Daily) != 90 {
+				t.Fatalf("%s: %d days; want 90", zone, len(s.Daily))
+			}
+			for _, d := range s.Daily {
+				if d.Training != want[d.Date] {
+					t.Errorf("%s %s: %d hits; want %d", zone, d.Date, d.Training, want[d.Date])
+				}
+				if hours, ok := short[d.Date]; ok {
+					seen++
+					if d.Training != hours*4 {
+						t.Errorf("%s %s: %d hits; want 4 for each of %d hours", zone, d.Date, d.Training, hours)
+					}
+				}
+			}
+		}
+		if seen != len(short) {
+			t.Errorf("%s: checked %d clock changes; want %d", zone, seen, len(short))
+		}
+	}
+}
+
+func TestSummaryOrdersTiesAndTrimsPages(t *testing.T) {
+	e := newEnv(t)
+	hits := func(crawler, host, path string, n int, ago time.Duration) {
+		t.Helper()
+		if _, err := e.db.Exec(e.ctx, `INSERT INTO crawler_hit (at, crawler, host, path, user_agent)
+			SELECT $1::timestamptz - make_interval(secs => i), $2, $3, $4, '' FROM generate_series(1, $5) i`, now.Add(-ago), crawler, host, path, n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	hits("gptbot", "a.test", "/top", 5, 0)
+	hits("claudebot", "a.test", "/top", 5, 0)
+	hits("retired-bot", "a.test", "/top", 6, 0)
+	hits("claude-user", "b.test", "/tie", 5, 0)
+	hits("gptbot", "a.test", "/tie", 5, 0)
+	for i := range 25 {
+		hits("claude-user", "a.test", fmt.Sprintf("/p-%02d", i), 1, 0)
+		hits("claudebot", "a.test", fmt.Sprintf("/P%02d", i), 1, 0)
+	}
+	hits("ccbot", "a.test", "/top", 7, 8*24*time.Hour)
+	hits("gptbot", "a.test", "/before", 3, 8*24*time.Hour)
+	hits("gptbot", "a.test", "/tomorrow", 1, -24*time.Hour)
+
+	s, err := e.svc.Summary(e.ctx, 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := e.db.Query(e.ctx, `SELECT host, path, sum(n)::int AS hits, array_agg(crawler ORDER BY n DESC, crawler) AS crawlers
+		FROM (SELECT host, path, crawler, count(*) AS n FROM crawler_hit WHERE at >= '2026-11-30' GROUP BY 1, 2, 3) t
+		GROUP BY host, path ORDER BY 3 DESC, path, host LIMIT 20`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := pgx.CollectRows(rows, pgx.RowToStructByName[crawlers.Page])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(s.Pages, want) {
+		t.Errorf("pages = %+v; want %+v", s.Pages, want)
+	}
+	if p := s.Pages[0]; p.Path != "/top" || p.Hits != 16 || p.Crawlers[0] != "retired-bot" {
+		t.Errorf("first page = %+v; want /top with 16 hits, retired-bot first", p)
+	}
+	if s.Pages[1].Host != "a.test" || s.Pages[2].Host != "b.test" || s.Pages[1].Path != "/tie" || s.Pages[2].Path != "/tie" {
+		t.Errorf("tied pages = %+v; want /tie on a.test, then b.test", s.Pages[1:3])
+	}
+
+	rows, err = e.db.Query(e.ctx, `SELECT crawler FROM crawler_hit WHERE at >= '2026-11-30' AND crawler <> 'retired-bot' GROUP BY 1 ORDER BY count(*) DESC, crawler`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	order, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	pages := map[string]int{}
+	for _, c := range s.Crawlers {
+		got = append(got, c.Key)
+		pages[c.Key] = c.Pages
+	}
+	if !slices.Equal(got, order) {
+		t.Errorf("crawlers = %v; want %v, without the unknown one or the one seen only before", got, order)
+	}
+	if want := map[string]int{"claude-user": 26, "claudebot": 26, "gptbot": 3}; !maps.Equal(pages, want) {
+		t.Errorf("pages by crawler = %v; want %v", pages, want)
+	}
+	if want := []crawlers.PurposeHits{{Purpose: crawlers.User, Hits: 30}, {Purpose: crawlers.Search}, {Purpose: crawlers.Training, Hits: 41, Previous: 10}}; !slices.Equal(s.Purposes, want) {
+		t.Errorf("purposes = %+v; want %+v", s.Purposes, want)
+	}
+	if today := s.Daily[6]; today != (crawlers.Day{Date: "2026-12-06", User: 30, Training: 40}) {
+		t.Errorf("today = %+v; want the hit stamped tomorrow left out", today)
 	}
 }
 
