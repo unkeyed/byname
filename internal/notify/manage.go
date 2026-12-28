@@ -298,6 +298,21 @@ func (s *Service) Deliveries(ctx context.Context, q DeliveryQuery) ([]Delivery, 
 	})
 }
 
+// QueueSealCheck adds to b the read that tells whether SealChannels
+// has anything to do, and calls stale when it has.
+func (s *Service) QueueSealCheck(b *pgx.Batch, stale func()) {
+	b.Queue(`SELECT ciphertext FROM notification_channel`).Query(func(rows pgx.Rows) error {
+		var sealed *string
+		_, err := pgx.ForEachRow(rows, []any{&sealed}, func() error {
+			if sealed != nil && !s.secrets.Current(*sealed) {
+				stale()
+			}
+			return nil
+		})
+		return err
+	})
+}
+
 // SealChannels reseals channel secrets sealed under ENCRYPTION_KEY_PREVIOUS
 // with ENCRYPTION_KEY, so a key rotation finishes with one restart.
 func (s *Service) SealChannels(ctx context.Context) (int, error) {

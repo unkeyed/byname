@@ -288,6 +288,21 @@ func (s *Service) SetRules(ctx context.Context, rules []Rule) (RepoStatus, error
 	return s.RepoStatus(ctx)
 }
 
+// QueueSealCheck adds to b the read that tells whether SealSecrets
+// has anything to do, and calls stale when it has.
+func (s *Service) QueueSealCheck(b *pgx.Batch, stale func()) {
+	b.Queue(`SELECT ciphertext FROM repo_connection`).Query(func(rows pgx.Rows) error {
+		var sealed *string
+		_, err := pgx.ForEachRow(rows, []any{&sealed}, func() error {
+			if sealed != nil && !s.secrets.Current(*sealed) {
+				stale()
+			}
+			return nil
+		})
+		return err
+	})
+}
+
 // SealSecrets reseals a token sealed under ENCRYPTION_KEY_PREVIOUS.
 func (s *Service) SealSecrets(ctx context.Context) (int, error) {
 	var sealed *string

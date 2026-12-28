@@ -15,7 +15,7 @@ import (
 
 var (
 	jobInsert  = regexp.MustCompile(`INSERT INTO job_run \(job\b`)
-	jobLiteral = regexp.MustCompile(`INSERT INTO job_run \(job[^)]*\)\s*VALUES \('([a-z_]+)'`)
+	jobLiteral = regexp.MustCompile(`INSERT INTO job_run \(job[^)]*\)\s*(?:VALUES\s*\(\s*|SELECT\s+)'([a-z_]+)'`)
 )
 
 // jobsWritten is every job name the Go code outside tests writes to
@@ -41,7 +41,7 @@ func jobsWritten(t *testing.T) []string {
 		inserts := len(jobInsert.FindAllIndex(src, -1))
 		literals := jobLiteral.FindAllSubmatch(src, -1)
 		if inserts != len(literals) {
-			t.Errorf("%s writes job_run without a literal job name; write it as VALUES ('<job>', ...) so this test sees it", path)
+			t.Errorf("%s writes job_run without a recognized literal job name in VALUES or SELECT", path)
 		}
 		for _, m := range literals {
 			jobs = append(jobs, string(m[1]))
@@ -59,11 +59,7 @@ func jobsWritten(t *testing.T) []string {
 // job_run CHECK, as the migrations leave it, refuses.
 func TestJobCheckCoversEveryJob(t *testing.T) {
 	jobs := jobsWritten(t)
-	for _, want := range []string{"ai_check", "model_refresh", "search_sync", "source_fetch", "site_changes", "recrawl_watch", "verdicts", "social_fetch"} {
-		if !slices.Contains(jobs, want) {
-			t.Errorf("found no INSERT for job %s; the scan of the code is broken", want)
-		}
-	}
+	checkJobsMatchOpenAPIAndWeb(t, jobs)
 	pool := testdb.New(t)
 	for _, job := range jobs {
 		if _, err := pool.Exec(context.Background(), `INSERT INTO job_run (job, provider, trigger, status)
@@ -79,12 +75,12 @@ var (
 	quotedIdent    = regexp.MustCompile(`"([a-z_]+)"`)
 )
 
-// TestJobsMatchOpenAPIAndWeb fails when the jobs written to job_run disagree
+// checkJobsMatchOpenAPIAndWeb fails when the jobs written to job_run disagree
 // with Job.job in internal/httpapi/openapi.yaml or JobKind in web/src/api.ts
 // (which CheckHistory.tsx types its label map with, so tsc refuses a missing
 // UI label).
-func TestJobsMatchOpenAPIAndWeb(t *testing.T) {
-	want := jobsWritten(t)
+func checkJobsMatchOpenAPIAndWeb(t *testing.T, want []string) {
+	t.Helper()
 
 	spec, err := os.ReadFile(filepath.Join("..", "httpapi", "openapi.yaml"))
 	if err != nil {

@@ -109,9 +109,15 @@ func (s *Service) markedPages(ctx context.Context) ([]*markedPage, error) {
 	for _, p := range pages {
 		byID[p.ID] = p
 	}
-	rows, err = s.db.Query(ctx, `SELECT DISTINCT p.id, a.answered_at, a.id, a.run_id, a.question_id, m.id, m.surface_key, coalesce(m.model, '')
-		FROM question_page p JOIN citation c ON page_key(c.url) = p.url_key
-		JOIN answer a ON a.id = c.answer_id AND a.answered_at >= p.added_at JOIN surface_model m ON m.id = a.surface_model_id
+	// Each marked address is looked up once in citation_page_key, however
+	// many questions it is marked on. Without OFFSET 0 the planner may join
+	// in key order and compute page_key for every citation in between.
+	// Reading the answers in id order reads each part of the table once.
+	rows, err = s.db.Query(ctx, `SELECT p.id, a.answered_at, a.id, a.run_id, a.question_id, m.id, m.surface_key, coalesce(m.model, '')
+		FROM (SELECT DISTINCT c.answer_id, k.url_key FROM (SELECT DISTINCT url_key FROM question_page) k
+			CROSS JOIN LATERAL (SELECT c.answer_id FROM citation c WHERE page_key(c.url) = k.url_key OFFSET 0) c ORDER BY 1) l
+		JOIN question_page p ON p.url_key = l.url_key JOIN answer a ON a.id = l.answer_id AND a.answered_at >= p.added_at
+		JOIN surface_model m ON m.id = a.surface_model_id
 		ORDER BY p.id, a.answered_at, a.id`)
 	if err != nil {
 		return nil, err
@@ -170,10 +176,18 @@ func (s *Service) Handled(ctx context.Context) (HandledPages, error) {
 	for _, p := range pages {
 		byID[p.ID] = p
 	}
-	rows, err := s.db.Query(ctx, pageFamily+`SELECT f.page_id, a.run_id, coalesce(r.started_at, r.queued_at),
-			count(*) FILTER (WHERE a.status <> 'failed'), count(*) FILTER (WHERE a.mentioned)
-		FROM family f JOIN answer a ON a.question_id = f.qid JOIN run r ON r.id = a.run_id
-		GROUP BY 1, 2, 3 ORDER BY 1, 2`)
+	// Only two checks per page are shown, so each is looked up from the
+	// newest back, and only their answers are read.
+	rows, err := s.db.Query(ctx, pageFamily+`, versions AS (SELECT page_id, array_agg(qid) AS qids FROM family GROUP BY 1)
+		SELECT v.page_id, x.id, x.at, n.answered, n.named
+		FROM versions v JOIN question_page p ON p.id = v.page_id CROSS JOIN LATERAL (
+			(SELECT r.id, coalesce(r.started_at, r.queued_at) AS at FROM run r WHERE coalesce(r.started_at, r.queued_at) < p.added_at
+				AND EXISTS (SELECT 1 FROM answer a WHERE a.run_id = r.id AND a.question_id = ANY (v.qids)) ORDER BY r.id DESC LIMIT 1)
+			UNION ALL
+			(SELECT r.id, coalesce(r.started_at, r.queued_at) FROM run r WHERE coalesce(r.started_at, r.queued_at) >= p.added_at
+				AND EXISTS (SELECT 1 FROM answer a WHERE a.run_id = r.id AND a.question_id = ANY (v.qids)) ORDER BY r.id DESC LIMIT 1)
+		) x CROSS JOIN LATERAL (SELECT count(*) FILTER (WHERE a.status <> 'failed') AS answered, count(*) FILTER (WHERE a.mentioned) AS named
+			FROM answer a WHERE a.run_id = x.id AND a.question_id = ANY (v.qids)) n`)
 	if err != nil {
 		return HandledPages{}, err
 	}
