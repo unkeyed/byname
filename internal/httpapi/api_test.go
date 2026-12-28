@@ -293,8 +293,16 @@ func TestErrorStatuses(t *testing.T) {
 		{"key without scopes", person, "POST", "/v1/keys", map[string]any{"name": "x", "scopes": []string{}}, http.StatusBadRequest},
 		{"key with an unknown scope", person, "POST", "/v1/keys", map[string]any{"name": "x", "scopes": []string{"everything"}}, http.StatusBadRequest},
 		{"bad user id", person, "PATCH", "/v1/users/abc", map[string]string{"role": "viewer"}, http.StatusNotFound},
+		{"anonymous unknown route", c, "GET", "/v1/nope", nil, http.StatusUnauthorized},
+		{"anonymous trailing slash", c, "GET", "/v1/keys/", nil, http.StatusUnauthorized},
 		{"unknown /v1 route", agent, "GET", "/v1/nope", nil, http.StatusNotFound},
-		{"wrong method", agent, "PUT", "/v1/status", map[string]string{}, http.StatusMethodNotAllowed},
+	}
+	checkError := func(name string, r reply) {
+		t.Helper()
+		var e struct{ Error string }
+		if err := json.Unmarshal(r.body, &e); err != nil || e.Error == "" {
+			t.Errorf("%s: body %s, want {\"error\": ...}", name, r.body)
+		}
 	}
 	for _, tc := range cases {
 		r := tc.as.do(tc.method, tc.path, tc.body)
@@ -302,9 +310,18 @@ func TestErrorStatuses(t *testing.T) {
 			t.Errorf("%s: %s %s = %d %s, want %d", tc.name, tc.method, tc.path, r.code, bytes.TrimSpace(r.body), tc.want)
 			continue
 		}
-		var e struct{ Error string }
-		if err := json.Unmarshal(r.body, &e); err != nil || e.Error == "" {
-			t.Errorf("%s: body %s, want {\"error\": ...}", tc.name, r.body)
+		checkError(tc.name, r)
+	}
+
+	for _, tc := range []struct{ method, path, allow string }{
+		{"POST", "/v1/status", "GET"},
+		{"PUT", "/v1/keys", "GET, POST"},
+		{"PUT", "/v1/users/1", "PATCH, DELETE"},
+	} {
+		r := agent.do(tc.method, tc.path, nil)
+		checkError(tc.method+" "+tc.path, r)
+		if r.code != http.StatusMethodNotAllowed || r.header.Get("Allow") != tc.allow {
+			t.Errorf("%s %s = %d Allow %q, want 405 Allow %q", tc.method, tc.path, r.code, r.header.Get("Allow"), tc.allow)
 		}
 	}
 }
