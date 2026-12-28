@@ -199,6 +199,9 @@ func TestQuestionSetsVersionEveryChange(t *testing.T) {
 	if err != nil || v1.Version != 1 || len(v1.Questions) != 3 {
 		t.Fatalf("v1 = %+v %v", v1, err)
 	}
+	if v1.Carried == nil || len(v1.Carried) != 0 || v1.Retired == nil || len(v1.Retired) != 0 {
+		t.Fatalf("v1 history should be empty slices, got carried %#v retired %#v", v1.Carried, v1.Retired)
+	}
 	same, err := svc.PutQuestions(ctx, config.QuestionsInput{Questions: []config.QuestionInput{
 		q("Deploying", "How do I deploy a REST API?"),
 		q("Deploying", "What is the best hosting platform?"),

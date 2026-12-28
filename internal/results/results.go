@@ -333,6 +333,15 @@ func (s *Service) addMentions(ctx context.Context, answers []AnswerSummary) erro
 
 // Answer is one answer in full.
 func (s *Service) Answer(ctx context.Context, id int64) (Answer, error) {
+	return s.answer(ctx, id, true)
+}
+
+// AnswerWithoutRaw skips reading the provider response from storage.
+func (s *Service) AnswerWithoutRaw(ctx context.Context, id int64) (Answer, error) {
+	return s.answer(ctx, id, false)
+}
+
+func (s *Service) answer(ctx context.Context, id int64, includeRaw bool) (Answer, error) {
 	rows, err := s.db.Query(ctx, answerSelect+` WHERE a.id = $1`, id)
 	if err != nil {
 		return Answer{}, err
@@ -349,7 +358,11 @@ func (s *Service) Answer(ctx context.Context, id int64) (Answer, error) {
 	}
 	a := Answer{AnswerSummary: found[0], Citations: []Citation{}}
 	var raw []byte
-	if err := s.db.QueryRow(ctx, `SELECT text, raw, fan_out, call_id FROM answer WHERE id = $1`, id).Scan(&a.Text, &raw, &a.FanOut, &a.CallID); err != nil {
+	detail := `SELECT text, raw, fan_out, call_id FROM answer WHERE id = $1`
+	if !includeRaw {
+		detail = `SELECT text, NULL, fan_out, call_id FROM answer WHERE id = $1`
+	}
+	if err := s.db.QueryRow(ctx, detail, id).Scan(&a.Text, &raw, &a.FanOut, &a.CallID); err != nil {
 		return Answer{}, err
 	}
 	if raw != nil {
