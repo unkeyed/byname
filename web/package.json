@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build && touch dist/.gitkeep",
+    "build": "tsc && vite build && node compress.mjs && touch dist/.gitkeep",
     "preview": "vite preview",
     "test": "node --test src/*.test.ts"
   },

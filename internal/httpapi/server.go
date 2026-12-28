@@ -21,6 +21,7 @@ import (
 	"github.com/unkeyed/byname/internal/auth"
 	"github.com/unkeyed/byname/internal/core"
 	"github.com/unkeyed/byname/internal/db"
+	"github.com/unkeyed/byname/internal/encoding"
 	"github.com/unkeyed/byname/internal/entities"
 )
 
@@ -321,7 +322,11 @@ var (
 )
 
 func (s *server) wrap(rt route) http.Handler {
+	compresses := rt.compresses()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if compresses {
+			w = compressible{w, encoding.Pick(r.Header, "gzip") == "gzip", r.Context().Done()}
+		}
 		var actor core.Actor
 		if rt.access != public {
 			a, err := s.authn.Caller(r)
@@ -592,6 +597,10 @@ func noContent(w http.ResponseWriter, err error) error {
 
 func writeJSON(w http.ResponseWriter, code int, v any) {
 	w.Header().Set("Content-Type", "application/json")
+	if c, ok := w.(compressible); ok {
+		c.writeJSON(code, v)
+		return
+	}
 	w.WriteHeader(code)
 	_ = json.NewEncoder(w).Encode(v)
 }
