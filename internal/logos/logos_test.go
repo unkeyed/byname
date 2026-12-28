@@ -204,6 +204,17 @@ func TestMissesAreFinalAndFailuresRetryNextDay(t *testing.T) {
 	}
 }
 
+func TestNothingIsLookedUpBeforeOnboarding(t *testing.T) {
+	e := setup(t)
+	e.limit(t, 100, true)
+	if _, err := e.db.Exec(ctx, `UPDATE instance_settings SET onboarded_at = NULL`); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.logos.Tick(ctx); err != nil || len(e.treg.Calls()) != 0 {
+		t.Fatalf("before onboarding: %d calls, %v", len(e.treg.Calls()), err)
+	}
+}
+
 func TestNothingIsLookedUpWhileOffOrOverTheMonthlyCap(t *testing.T) {
 	e := setup(t)
 	e.limit(t, 100, false)
