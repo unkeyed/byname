@@ -19,6 +19,12 @@ import (
 // and named no wait of its own.
 const retryPause = time.Second
 
+// paidAtOnce is how many pages a round reads through Treg at once, however
+// many hosts it fetches from. A call counts toward the spend cap only once it
+// is stored, so this is also how many calls can be under way when the cap is
+// reached.
+const paidAtOnce = 4
+
 // paidReader reads pages through Treg for one round.
 type paidReader struct {
 	treg engines.Treg
@@ -30,7 +36,30 @@ type paidReader struct {
 	// stopped is set once Treg refuses a call in a way the round's next call
 	// would meet too.
 	stopped atomic.Bool
+	slots   chan struct{}
 }
+
+// enter waits for one of the paidAtOnce slots, to be held until the call is
+// stored. It reports false when none frees up within wait or before ctx ends;
+// the page then stays due.
+func (r *paidReader) enter(ctx context.Context, wait time.Duration) bool {
+	select {
+	case r.slots <- struct{}{}:
+		return true
+	default:
+	}
+	t := time.NewTimer(wait)
+	defer t.Stop()
+	select {
+	case r.slots <- struct{}{}:
+		return true
+	case <-t.C:
+	case <-ctx.Done():
+	}
+	return false
+}
+
+func (r *paidReader) leave() { <-r.slots }
 
 // tregCall is one finished call, as source_call stores it.
 type tregCall struct {
@@ -58,7 +87,7 @@ func (s *Service) paidReader(ctx context.Context, st config.SettingsView, job in
 	}
 	loc := st.Schedule().Location
 	local := s.o.Now().In(loc)
-	return &paidReader{treg: treg, job: job, monthCap: st.SpendCapMonthUSD, month: time.Date(local.Year(), local.Month(), 1, 0, 0, 0, 0, loc)}
+	return &paidReader{treg: treg, job: job, slots: make(chan struct{}, paidAtOnce), monthCap: st.SpendCapMonthUSD, month: time.Date(local.Year(), local.Month(), 1, 0, 0, 0, 0, loc)}
 }
 
 // readThroughTreg reads p, a page its own site did not serve or served
@@ -66,7 +95,7 @@ func (s *Service) paidReader(ctx context.Context, st config.SettingsView, job in
 // the call to record. The call is nil when none was made or, with ctx ended,
 // none finished; the next round then repeats it with the same key.
 func (s *Service) readThroughTreg(ctx context.Context, f *fetcher, r *paidReader, p page) (page, *tregCall, error) {
-	if r == nil || r.stopped.Load() {
+	if r.stopped.Load() {
 		return p, nil, nil
 	}
 	if r.monthCap != nil {

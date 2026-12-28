@@ -307,8 +307,9 @@ export function QuestionsTable({ run, filter }: { run: Run; filter: ResultsFilte
       ) : (
         <ul className="divide-y divide-line">
           {shown.map((r) => (
-            <li key={r.question.id}>
-              <button type="button" onClick={() => open(r)} className="block w-full px-4 py-3 text-left hover:bg-subtle">
+            // Rows off screen skip layout, holding about the height their AI apps will need. It clips the focus ring, so that goes inside.
+            <li key={r.question.id} style={{ contentVisibility: "auto", containIntrinsicSize: `auto ${110 + 22 * columns.length}px` }}>
+              <button type="button" onClick={() => open(r)} className="block w-full px-4 py-3 text-left hover:bg-subtle focus-visible:-outline-offset-2">
                 <span className="block font-medium">{r.question.text}</span>
                 <span className="flex flex-wrap items-center gap-x-2 text-xs text-faint">
                   {r.question.group}

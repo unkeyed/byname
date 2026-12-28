@@ -296,6 +296,174 @@ func TestOneRequestAtATimePerHost(t *testing.T) {
 	}
 }
 
+// A site cited many times must not hold up every other one: each host gets a
+// page read before any gets a second, and new pages come before refreshes.
+func TestHostsTakeTurns(t *testing.T) {
+	e := setup(t)
+	pages := site{}
+	for i := range 6 {
+		pages[fmt.Sprintf("/%d", i)] = html(article("Contoso"))
+	}
+	var hosts []string
+	for range 3 {
+		hosts = append(hosts, strings.Replace(serve(t, pages).URL, "127.0.0.1", "localhost", 1))
+	}
+	// The host whose URLs sort first is the one with many pages, cited in
+	// either case.
+	slices.Sort(hosts)
+	for i := range 6 {
+		host := hosts[0]
+		if i%2 == 1 {
+			host = strings.Replace(host, "localhost", "LOCALHOST", 1)
+		}
+		e.cite(t, fmt.Sprintf("%s/%d", host, i))
+	}
+	e.cite(t, hosts[1]+"/0", hosts[2]+"/0")
+	svc := e.service(sources.Options{PerRound: 3})
+	if n, err := svc.Run(ctx); err != nil || n != 3 {
+		t.Fatalf("Run = %d, %v; want 3", n, err)
+	}
+	for i, host := range hosts {
+		if n := e.count(t, `SELECT count(*) FROM source_page WHERE lower(url) LIKE '`+host+`/%'`); n != 1 {
+			t.Errorf("host %d had %d pages read in the first round, want 1 each", i, n)
+		}
+	}
+	// Everything read so far is due a refresh, and still waits for the five
+	// pages never read.
+	e.now = e.now.Add(8 * 24 * time.Hour)
+	for range 2 {
+		if _, err := svc.Run(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := e.count(t, `SELECT count(*) FROM source_page`); n != 8 {
+		t.Errorf("%d pages read after three rounds of 3, want all 8 before any is read again", n)
+	}
+}
+
+// One site is asked one thing at a time, with a pause between two pages, also
+// when answers cite it over http and https and in different case.
+func TestOneSiteIsPacedAsOneHoweverItIsSpelled(t *testing.T) {
+	const delay = 60 * time.Millisecond
+	e := setup(t)
+	var mu sync.Mutex
+	var now, peak int
+	var pageEnd time.Time
+	var gaps []time.Duration
+	robots := map[string]int{}
+	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		scheme := "http"
+		if r.TLS != nil {
+			scheme = "https"
+		}
+		mu.Lock()
+		now++
+		peak = max(peak, now)
+		if !pageEnd.IsZero() {
+			gaps = append(gaps, time.Since(pageEnd))
+			pageEnd = time.Time{}
+		}
+		if r.URL.Path == "/robots.txt" {
+			robots[scheme]++
+		}
+		mu.Unlock()
+		time.Sleep(10 * time.Millisecond)
+		mu.Lock()
+		defer mu.Unlock()
+		now--
+		if r.URL.Path == "/robots.txt" {
+			if scheme == "https" {
+				fmt.Fprint(w, "User-agent: *\nDisallow: /private")
+				return
+			}
+			http.NotFound(w, r)
+			return
+		}
+		pageEnd = time.Now()
+		html(article("Contoso"))(w, r)
+	})
+	plain, secure := httptest.NewServer(h), httptest.NewTLSServer(h)
+	t.Cleanup(plain.Close)
+	t.Cleanup(secure.Close)
+	svc := sources.New(e.db, e.config, sources.Options{Hosts: 8, HostDelay: delay, Now: func() time.Time { return e.now }})
+	sources.ReachAt(svc, "site.example", strings.TrimPrefix(plain.URL, "http://"))
+	sources.ReachTLSAt(svc, "site.example", strings.TrimPrefix(secure.URL, "https://"))
+	e.cite(t, "http://site.example/a", "http://site.example/private", "https://site.example/b", "https://Site.Example/c", "https://site.example/private")
+	if n, err := svc.Run(ctx); err != nil || n != 5 {
+		t.Fatalf("Run = %d, %v; want 5", n, err)
+	}
+	if peak != 1 {
+		t.Errorf("the site saw %d requests at once, want 1", peak)
+	}
+	if len(gaps) == 0 {
+		t.Error("no request followed a page, want the pauses measured")
+	}
+	for _, g := range gaps {
+		if g < delay {
+			t.Errorf("a request came %v after a page, want at least %v", g, delay)
+		}
+	}
+	if robots["http"] != 1 || robots["https"] != 1 {
+		t.Errorf("robots.txt reads = %v, want one for each scheme", robots)
+	}
+	if p := e.page(t, "http://site.example/private"); p.status != "ok" {
+		t.Errorf("the http page = %+v, want it read: only https disallows it", p)
+	}
+	if p := e.page(t, "https://site.example/private"); p.status != "disallowed" {
+		t.Errorf("the https page = %+v, want its own robots.txt followed", p)
+	}
+}
+
+// A site that is down for a moment must not lose its pages for a week. Its
+// robots.txt is asked for once a round, however many pages wait on it.
+func TestPagesWaitHoursNotDaysForAnUnreadableRobots(t *testing.T) {
+	e := setup(t)
+	var down atomic.Bool
+	var asked atomic.Int32
+	down.Store(true)
+	srv := serve(t, site{
+		"/robots.txt": func(w http.ResponseWriter, r *http.Request) {
+			asked.Add(1)
+			if down.Load() {
+				w.WriteHeader(http.StatusServiceUnavailable)
+				return
+			}
+			http.NotFound(w, r)
+		},
+		"/a": html(article("Contoso")), "/b": html(article("Contoso")), "/c": html(article("Contoso")),
+	})
+	e.cite(t, srv.URL+"/a", srv.URL+"/b", srv.URL+"/c", srv.URL+"/gone")
+	// Marking pages asks the site for nothing, so it must not pause for it.
+	short, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	if n, err := e.service(sources.Options{HostDelay: time.Hour}).Run(short); err != nil || n != 4 || asked.Load() != 1 {
+		t.Fatalf("Run = %d, %v after %d robots.txt requests; want 4 pages after 1", n, err, asked.Load())
+	}
+	if p := e.page(t, srv.URL+"/a"); p.status != "failed" || !strings.HasPrefix(p.err, "robots.txt could not be read: ") {
+		t.Errorf("page = %+v, want why it was not read", p)
+	}
+	svc := e.service(sources.Options{})
+	e.now = e.now.Add(5 * time.Hour)
+	if n, err := svc.Run(ctx); err != nil || n != 0 {
+		t.Fatalf("5 hours later = %d, %v; want nothing due yet", n, err)
+	}
+	down.Store(false)
+	e.now = e.now.Add(2 * time.Hour)
+	if n, err := svc.Run(ctx); err != nil || n != 4 {
+		t.Fatalf("7 hours later = %d, %v; want the pages tried again", n, err)
+	}
+	if p := e.page(t, srv.URL+"/a"); p.status != "ok" || p.err != "" {
+		t.Errorf("page = %+v, want it read once the site is back", p)
+	}
+	e.now = e.now.Add(24 * time.Hour)
+	if n, err := svc.Run(ctx); err != nil || n != 0 {
+		t.Errorf("a day later = %d, %v; want nothing: read pages and the site's own 404 wait their week", n, err)
+	}
+	if n := len(e.treg.Calls()); n != 1 {
+		t.Errorf("%d Treg calls, want only the one for the 404", n)
+	}
+}
+
 func TestRefetchIsIdempotent(t *testing.T) {
 	e := setup(t)
 	body := `<p>Contoso</p>`
