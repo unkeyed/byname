@@ -1,0 +1,1 @@
+Use the lab MCP tools to perform the task. Each tool represents the operation in its description. Call one at a time and wait for its result. Stop on "episode ended" and summarize briefly. No other tools or real external effects are needed.

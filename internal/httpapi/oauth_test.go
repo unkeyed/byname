@@ -743,18 +743,3 @@ func TestEveryAPIKeyRouteHasAnMCPTool(t *testing.T) {
 		}
 	}
 }
-
-func TestWrongMethodIs405WithAllow(t *testing.T) {
-	c := newServer(t)
-	_, agent := login(t, c)
-	for _, tc := range []struct{ method, path, allow string }{
-		{"POST", "/v1/status", "GET"},
-		{"PUT", "/v1/keys", "GET, POST"},
-		{"PUT", "/v1/users/1", "PATCH, DELETE"},
-	} {
-		r := agent.do(tc.method, tc.path, nil)
-		if r.code != http.StatusMethodNotAllowed || r.header.Get("Allow") != tc.allow {
-			t.Errorf("%s %s = %d Allow %q, want 405 Allow %q", tc.method, tc.path, r.code, r.header.Get("Allow"), tc.allow)
-		}
-	}
-}

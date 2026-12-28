@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/unkeyed/byname/internal/config"
 	"github.com/unkeyed/byname/internal/core"
@@ -147,4 +148,108 @@ func TestHandledPagesTrackLaterLinks(t *testing.T) {
 		t.Errorf("after unmarking, handled = %+v", pages)
 	}
 	is(t, e.config.UnmarkPage(ctx, page.ID), core.ErrNotFound)
+}
+
+// Each page's before is the question's last check that started before the
+// page was marked and its now the latest since, under any version of the
+// question. Checks that never asked the question don't count, one still
+// running does, and a page marked on several questions, or linked twice in
+// one answer, counts each answer once.
+func TestHandledPagesPickTheChecksAroundTheMark(t *testing.T) {
+	e := setup(t)
+	pair := e.pairID(t, engines.ClaudeCode)
+	id := func(sql string, args ...any) int64 {
+		t.Helper()
+		var id int64
+		if err := e.db.QueryRow(ctx, sql+` RETURNING id`, args...).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	at := func(day int) time.Time { return time.Date(2026, 3, day, 9, 0, 0, 0, time.UTC) }
+	// Three versions of a kept question, one only the first set asks and
+	// one nothing has asked yet.
+	var sets, kept []int64
+	for v := range 3 {
+		sets = append(sets, id(`INSERT INTO question_set (version) VALUES ($1)`, 100+v))
+		kept = append(kept, id(`INSERT INTO question (set_id, ord, group_name, text) VALUES ($1, 1, 'Deploying', 'Which host keeps deploys quick?')`, sets[v]))
+		if v > 0 {
+			if _, err := e.db.Exec(ctx, `INSERT INTO question_map (old_question_id, new_question_id) VALUES ($1, $2)`, kept[v-1], kept[v]); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	dropped := id(`INSERT INTO question (set_id, ord, group_name, text) VALUES ($1, 2, 'Deploying', 'Which host was dropped later?')`, sets[0])
+	unasked := id(`INSERT INTO question (set_id, ord, group_name, text) VALUES ($1, 2, 'Deploying', 'Which host is still unasked?')`, sets[2])
+
+	run := func(set int64, day int, status string) int64 {
+		return id(`INSERT INTO run (question_set_id, trigger, status, queued_at, started_at)
+			VALUES ($1, 'scheduled', $2::text, $3::timestamptz, CASE WHEN $2::text <> 'queued' THEN $3::timestamptz END)`, set, status, at(day))
+	}
+	answer := func(run, question int64, sample, day int, status string, named bool, links ...string) {
+		t.Helper()
+		a := id(`INSERT INTO answer (run_id, question_id, surface_model_id, sample, endpoint, fidelity, status, attempts, mentioned, cited, answered_at)
+			VALUES ($1, $2, $3, $4, 'endpoint', 'model_match', $5, 1, $6, false, $7)`, run, question, pair, sample, status, named, at(day))
+		for i, url := range links {
+			if _, err := e.db.Exec(ctx, `INSERT INTO citation (answer_id, ord, url, domain, is_self) VALUES ($1, $2, $3, 'northwind.example', true)`, a, i, url); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	x, y := "https://northwind.example/x", "https://northwind.example/y"
+	r1 := run(sets[0], 1, "completed")
+	answer(r1, kept[0], 1, 1, "ok", true, x)
+	answer(r1, dropped, 1, 1, "ok", false)
+	r2 := run(sets[1], 5, "completed")
+	answer(r2, kept[1], 1, 5, "ok", true, "http://www.northwind.example/x/?utm_source=chatgpt", x+"#top")
+	answer(r2, kept[1], 2, 5, "failed", false)
+	r3 := run(sets[2], 10, "completed")
+	answer(r3, kept[2], 1, 10, "ok", false, "HTTPS://Northwind.example/X", y)
+	answer(r3, kept[2], 2, 10, "ok", true)
+	r4 := run(sets[2], 15, "running") // one of its answers is in
+	answer(r4, kept[2], 1, 15, "no_answer", false)
+	run(sets[2], 20, "queued")
+
+	mark := func(question int64, url string, added time.Time) int64 {
+		return id(`INSERT INTO question_page (question_id, url, added_at) VALUES ($1, $2, $3)`, question, url, added)
+	}
+	naming := func(run int64, day, answered, named int) *results.Naming {
+		return &results.Naming{RunID: run, RunStartedAt: at(day), Answered: answered, Named: named}
+	}
+	type want struct {
+		question      int64
+		before, now   *results.Naming
+		linked        int
+		first, latest int64
+	}
+	wants := map[int64]want{
+		mark(kept[0], x, at(3)): {kept[2], naming(r1, 1, 1, 1), naming(r4, 15, 1, 0), 2, r2, r3},
+		// Marked the moment a check started, so that check is since.
+		mark(kept[1], "https://www.northwind.example/y/", at(5)): {kept[2], naming(r1, 1, 1, 1), naming(r4, 15, 1, 0), 1, r3, r3},
+		mark(kept[2], y, at(12)):                                 {kept[2], naming(r3, 10, 2, 1), naming(r4, 15, 1, 0), 0, 0, 0},
+		mark(kept[0], "https://northwind.example/new", at(25)):   {kept[2], naming(r4, 15, 1, 0), nil, 0, 0, 0},
+		mark(kept[2], x, at(1).Add(-time.Hour)):                  {kept[2], nil, naming(r4, 15, 1, 0), 3, r1, r3},
+		mark(dropped, x, at(3)):                                  {dropped, naming(r1, 1, 1, 0), nil, 2, r2, r3},
+		mark(unasked, x, at(3)):                                  {unasked, nil, nil, 2, r2, r3},
+	}
+	same := func(a, b *results.Naming) bool {
+		return a == nil && b == nil || a != nil && b != nil && a.RunStartedAt.Equal(b.RunStartedAt) && a.RunID == b.RunID && a.Answered == b.Answered && a.Named == b.Named
+	}
+	pages := handled(t, e)
+	if len(pages) != len(wants) {
+		t.Fatalf("%d pages, want %d", len(pages), len(wants))
+	}
+	for _, p := range pages {
+		w := wants[p.ID]
+		if p.Question.ID != w.question || !same(p.Before, w.before) || !same(p.Now, w.now) {
+			t.Errorf("%s marked %s on question %d: before %+v, now %+v; want question %d, %+v, %+v", p.URL, p.AddedAt, p.Question.ID, p.Before, p.Now, w.question, w.before, w.now)
+		}
+		var first, latest int64
+		if p.Linked.FirstRunID != nil {
+			first, latest = *p.Linked.FirstRunID, *p.Linked.LatestRunID
+		}
+		if p.Linked.Answers != w.linked || first != w.first || latest != w.latest {
+			t.Errorf("%s marked %s: linked in %d answers, first in check %d, latest %d; want %d, %d, %d", p.URL, p.AddedAt, p.Linked.Answers, first, latest, w.linked, w.first, w.latest)
+		}
+	}
 }

@@ -33,6 +33,7 @@ type Service struct {
 	share       reads[rangeKey, []ShareSeries]
 	summary     reads[rangeKey, []RunSummary]
 	competitors reads[rangeKey, Competitors]
+	others      reads[rangeKey, OtherBrands]
 	runs        reads[RunsQuery, []Run]
 	gaps        reads[runKey, Gaps]
 	questions   reads[runKey, QuestionTable]

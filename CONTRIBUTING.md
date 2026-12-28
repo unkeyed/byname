@@ -62,11 +62,13 @@ For repeated uncached database tests, `make test-fast` starts a separate Postgre
 
 Run a package with `make test-fast PKG=./internal/social` or select tests with `TEST_FLAGS='-run TestFetch -count=1'`. The container stays warm between runs. Stop it with `docker compose stop test-db` to release the memory and discard its data.
 
-The end-to-end tests drive a running Byname over HTTP. The stack needs an `ENCRYPTION_KEY` in `.env`:
+For the default local Compose database, `make test-with-db` starts Postgres, waits for it to be ready and runs `make test`.
+
+The end-to-end tests drive a running Byname over HTTP. Use a fresh, isolated test stack. The MCP grading test calls the instance’s own private address. Enable private IP access only for this disposable stack. It needs an `ENCRYPTION_KEY` in `.env`:
 
 ```sh
 grep -q ENCRYPTION_KEY .env 2>/dev/null || echo "ENCRYPTION_KEY=$(openssl rand -base64 32)" >> .env
-docker compose up -d --build --wait
+SOURCES_ALLOW_PRIVATE_IPS=true docker compose up -d --build --wait
 make e2e E2E_SETUP_TOKEN=<token from the setup link>
 ```
 
