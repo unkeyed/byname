@@ -127,20 +127,19 @@ func (s *Service) Brief(ctx context.Context, questionID, runID int64, sc Scope) 
 	if err := sc.check(); err != nil {
 		return Brief{}, err
 	}
+	const eligible = `a.question_id = $1 AND a.status <> 'failed' AND ` + pairFilter
 	err := s.db.QueryRow(ctx, `SELECT coalesce(max(a.run_id), 0) FROM answer a JOIN surface_model m ON m.id = a.surface_model_id
-		WHERE a.question_id = $1 AND a.status <> 'failed' AND ($2 = 0 OR a.run_id = $2)
-		AND ($3::text = '' OR m.surface_key = $3) AND ($4::text = '' OR m.model = $4)`, questionID, runID, sc.Surface, sc.Model).Scan(&runID)
+		WHERE `+eligible+`AND ($4::bigint = 0 OR a.run_id = $4)`, questionID, sc.Surface, sc.Model, runID).Scan(&runID)
 	if err != nil {
 		return Brief{}, err
 	}
 	if runID == 0 {
 		return Brief{}, fmt.Errorf("%w: no answers to question %d from the AI apps and models in scope; GET /v1/runs/{id}/questions lists the questions each check answered", core.ErrNotFound, questionID)
 	}
-	answers, err := s.scoredAnswers(ctx, `a.run_id = $1 AND a.question_id = $2`, runID, questionID)
+	answers, err := s.scoredAnswers(ctx, eligible+`AND a.run_id = $4`, questionID, sc.Surface, sc.Model, runID)
 	if err != nil {
 		return Brief{}, err
 	}
-	answers = slices.DeleteFunc(answers, func(a scoredAnswer) bool { return a.scored.Status == engines.StatusFailed || !sc.holds(a.series.Pair) })
 	refs, err := s.questionRefs(ctx, []panel.QuestionID{panel.QuestionID(questionID)})
 	if err != nil {
 		return Brief{}, err
