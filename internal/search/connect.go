@@ -286,6 +286,22 @@ func (s *Service) Disconnect(ctx context.Context, p Provider) error {
 	return err
 }
 
+// QueueSealCheck adds to b the read that tells whether SealSecrets has
+// anything to do, or would fail, and calls stale when so.
+func (s *Service) QueueSealCheck(b *pgx.Batch, stale func()) {
+	b.Queue(`SELECT provider, ciphertext FROM search_connection`).Query(func(rows pgx.Rows) error {
+		var p Provider
+		var sealed string
+		_, err := pgx.ForEachRow(rows, []any{&p, &sealed}, func() error {
+			if _, err := lookup(p); err != nil || !s.secrets.Current(sealed) {
+				stale()
+			}
+			return nil
+		})
+		return err
+	})
+}
+
 // SealSecrets reseals each credential sealed under ENCRYPTION_KEY_PREVIOUS
 // with ENCRYPTION_KEY, so a key rotation finishes with one restart.
 func (s *Service) SealSecrets(ctx context.Context) (int, error) {
