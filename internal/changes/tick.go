@@ -28,17 +28,26 @@ const pollEvery = time.Hour
 
 // Tick is the scheduler's call each minute: the hourly GitHub poll when a
 // repo is connected, then recrawl watch and verdicts once a Search Console
-// sync has completed since they last ran. Each part holds its own advisory
-// lock and returns at once when another process holds it.
+// sync has completed since they last ran. Each part skips its lock unless
+// work is due or a running job may need recovery. Recheck after locking
+// because another replica may have finished in the meantime.
 func (s *Service) Tick(ctx context.Context) error {
 	return errors.Join(s.pollIfDue(ctx), s.watchIfDue(ctx))
 }
 
+const pollDue = `SELECT EXISTS (SELECT 1 FROM repo_connection WHERE ciphertext IS NOT NULL
+	AND (last_poll_at IS NULL OR last_poll_at <= $1::timestamptz - $2::interval))`
+
 func (s *Service) pollIfDue(ctx context.Context) error {
-	return s.locked(ctx, pollLock, []string{"site_changes"}, func() error {
+	names := []string{"site_changes"}
+	var needed bool
+	if err := s.db.QueryRow(ctx, pollDue+`
+		OR EXISTS (SELECT 1 FROM job_run WHERE status = 'running' AND job = ANY ($3))`, s.now(), pollEvery, names).Scan(&needed); err != nil || !needed {
+		return err
+	}
+	return s.locked(ctx, pollLock, names, func() error {
 		var due bool
-		if err := s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM repo_connection WHERE ciphertext IS NOT NULL
-			AND (last_poll_at IS NULL OR last_poll_at <= $1::timestamptz - $2::interval))`, s.now(), pollEvery).Scan(&due); err != nil || !due {
+		if err := s.db.QueryRow(ctx, pollDue, s.now(), pollEvery).Scan(&due); err != nil || !due {
 			return err
 		}
 		return s.pollNow(ctx)
@@ -73,12 +82,20 @@ func (s *Service) pollNow(ctx context.Context) error {
 	})
 }
 
+const watchDue = `SELECT coalesce(
+	(SELECT max(finished_at) FROM job_run WHERE job = 'search_sync' AND provider = 'google' AND status = 'completed')
+		> coalesce((SELECT max(started_at) FROM job_run WHERE job = 'recrawl_watch'), '-infinity'), false)`
+
 func (s *Service) watchIfDue(ctx context.Context) error {
-	return s.locked(ctx, watchLock, []string{"recrawl_watch", "verdicts"}, func() error {
+	names := []string{"recrawl_watch", "verdicts"}
+	var needed bool
+	if err := s.db.QueryRow(ctx, watchDue+`
+		OR EXISTS (SELECT 1 FROM job_run WHERE status = 'running' AND job = ANY ($1))`, names).Scan(&needed); err != nil || !needed {
+		return err
+	}
+	return s.locked(ctx, watchLock, names, func() error {
 		var due bool
-		if err := s.db.QueryRow(ctx, `SELECT coalesce(
-			(SELECT max(finished_at) FROM job_run WHERE job = 'search_sync' AND provider = 'google' AND status = 'completed')
-				> coalesce((SELECT max(started_at) FROM job_run WHERE job = 'recrawl_watch'), '-infinity'), false)`).Scan(&due); err != nil || !due {
+		if err := s.db.QueryRow(ctx, watchDue).Scan(&due); err != nil || !due {
 			return err
 		}
 		return s.watch(ctx)
