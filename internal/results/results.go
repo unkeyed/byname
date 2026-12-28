@@ -37,9 +37,11 @@ type Service struct {
 	runs        reads[RunsQuery, []Run]
 	gaps        reads[runKey, Gaps]
 	questions   reads[runKey, QuestionTable]
+
+	uncounted chan struct{}
 }
 
-func New(db db.Pool) *Service { return &Service{db: db} }
+func New(db db.Pool) *Service { return &Service{db: db, uncounted: make(chan struct{}, 1)} }
 
 // Run is one check with what it cost and how each endpoint did.
 type Run struct {

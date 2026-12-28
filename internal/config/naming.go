@@ -167,6 +167,9 @@ func (s *Service) SetQuestionScoring(ctx context.Context, id int64, in QuestionS
 		out, err = pgx.CollectExactlyOneRow(rows, scanQuestion)
 		return err
 	})
+	if err == nil {
+		s.rescored()
+	}
 	return out, err
 }
 

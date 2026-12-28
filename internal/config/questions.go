@@ -188,7 +188,9 @@ func (s *Service) QuestionSets(ctx context.Context) ([]QuestionSetSummary, error
 var questionsLock = db.EntityLock("byname.questions")
 
 // lockQuestions makes changes to the question set, to the brands and to
-// what counts in scores take turns. A change to any of them takes it first.
+// what counts in scores take turns. A change that can clear many runs'
+// stored lines takes it first: two that cleared the same runs in a
+// different order would deadlock.
 func lockQuestions(ctx context.Context, q querier) error {
 	_, err := q.Exec(ctx, `SELECT pg_advisory_xact_lock(`+questionsLock+`)`)
 	return err
