@@ -773,6 +773,30 @@ func TestDefaultBrandedTermsSkipOneLetterAliases(t *testing.T) {
 	}
 }
 
+// A term matches as plain text: its own %, _ and \ are not wildcards.
+func TestBrandedTermsAreNotPatterns(t *testing.T) {
+	e := newEnv(t)
+	for i, q := range []string{"100% cotton", "100 cotton", "a_b tool", "axb tool", `c\d path`, "cd path", "ÉCLAIR shop"} {
+		e.fake.SetRows(domainProperty, searchtest.Row{Date: e.day(5 + i), Query: q, Page: prefixProperty, Clicks: 1, Impressions: 1, Position: 1})
+	}
+	e.connectServiceAccount(domainProperty)
+	e.sync()
+	must(e.cfg.SetBrandedTerms(e.ctx, []string{"100%", "a_b", `c\d`, "éclair"}))
+	var branded []string
+	for _, q := range must(e.svc.TopQueries(e.ctx, search.Google, search.Top{})).Queries {
+		if q.Branded {
+			branded = append(branded, q.Query)
+		}
+	}
+	slices.Sort(branded)
+	if want := []string{"100% cotton", "a_b tool", `c\d path`, "ÉCLAIR shop"}; !slices.Equal(branded, want) {
+		t.Fatalf("branded queries = %s, want %s", strings.Join(branded, ", "), strings.Join(want, ", "))
+	}
+	if n := len(must(e.svc.TopQueries(e.ctx, search.Google, search.Top{NonBrand: true})).Queries); n != 3 {
+		t.Fatalf("non-brand queries = %d, want 3", n)
+	}
+}
+
 func TestInspectURL(t *testing.T) {
 	e := newEnv(t)
 	if _, err := e.svc.InspectURL(e.ctx, prefixProperty+"pricing"); !errors.Is(err, core.ErrInvalid) {
