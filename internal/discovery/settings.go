@@ -41,31 +41,39 @@ type LogosSettings struct {
 }
 
 func (s *Service) Settings(ctx context.Context) (Settings, error) {
-	out := Settings{Find: FindSettings{Model: engines.BrandFinder.Model}}
-	err := s.db.QueryRow(ctx, `SELECT find_brands, other_brands_min_questions, brand_logos, brand_logo_month_limit, onboarded_at IS NOT NULL,
-			(SELECT count(*) FROM brand_logo) FROM instance_settings`).
-		Scan(&out.Find.On, &out.Find.MinQuestions, &out.Logos.On, &out.Logos.MonthLimit, &out.Onboarded, &out.Logos.Logos)
+	var first, second pgx.Batch
+	finding := s.config.QueueFinding(&first)
+	settings := s.QueueSettings(&first)
+	if err := s.db.SendBatch(ctx, &first).Close(); err != nil {
+		return Settings{}, err
+	}
+	out, err := settings(*finding, &second)
 	if err != nil {
-		return out, err
+		return Settings{}, err
 	}
-	if _, out.HasToken, err = s.config.Treg(ctx); err != nil {
-		return out, err
+	err = s.db.SendBatch(ctx, &second).Close()
+	return *out, err
+}
+
+// QueueSettings adds Settings' reads to first. Once first has run, the
+// function it returns adds the reads that need the instance's time zone to
+// second, and the settings are complete once that has run too.
+func (s *Service) QueueSettings(first *pgx.Batch) func(finding config.Finding, second *pgx.Batch) (*Settings, error) {
+	out := &Settings{Find: FindSettings{Model: engines.BrandFinder.Model}}
+	var zone config.Settings
+	first.Queue(`SELECT find_brands, other_brands_min_questions, brand_logos, brand_logo_month_limit, onboarded_at IS NOT NULL,
+			(SELECT count(*) FROM brand_logo), time_zone FROM instance_settings`).QueryRow(func(row pgx.Row) error {
+		return row.Scan(&out.Find.On, &out.Find.MinQuestions, &out.Logos.On, &out.Logos.MonthLimit, &out.Onboarded, &out.Logos.Logos, &zone.TimeZone)
+	})
+	logos.QueueCostPerBrand(first, &out.Logos.CostPerBrandUSD)
+	return func(finding config.Finding, second *pgx.Batch) (*Settings, error) {
+		out.HasToken, out.Find.CostPerAnswerUSD = finding.HasToken, finding.CostPerAnswerUSD
+		out.Logos.MonthMaxUSD = out.Logos.CostPerBrandUSD * float64(out.Logos.MonthLimit)
+		loc := zone.Schedule().Location
+		local := s.now().In(loc)
+		logos.QueueMonthLookups(second, time.Date(local.Year(), local.Month(), 1, 0, 0, 0, 0, loc), &out.Logos.ThisMonth)
+		return out, finding.TokenErr
 	}
-	if out.Find.CostPerAnswerUSD, err = config.FindCostPerAnswer(ctx, s.db); err != nil {
-		return out, err
-	}
-	if out.Logos.CostPerBrandUSD, err = logos.CostPerBrand(ctx, s.db); err != nil {
-		return out, err
-	}
-	out.Logos.MonthMaxUSD = out.Logos.CostPerBrandUSD * float64(out.Logos.MonthLimit)
-	st, err := s.config.Settings(ctx)
-	if err != nil {
-		return out, err
-	}
-	loc := st.Schedule().Location
-	local := s.now().In(loc)
-	out.Logos.ThisMonth, err = logos.MonthLookups(ctx, s.db, time.Date(local.Year(), local.Month(), 1, 0, 0, 0, 0, loc))
-	return out, err
 }
 
 // SettingsInput changes what finding other brands does. A field left out

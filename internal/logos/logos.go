@@ -115,17 +115,12 @@ func (s *Service) Image(ctx context.Context, brandID int64) (Image, error) {
 	return img, err
 }
 
-// CostPerBrand is what looking up one brand costs: the mean of past
-// lookups that reported a cost, or the tool's sample price before any did.
-func CostPerBrand(ctx context.Context, q interface {
-	QueryRow(context.Context, string, ...any) pgx.Row
-}) (float64, error) {
-	var mean *float64
-	err := q.QueryRow(ctx, `SELECT avg(cost_usd)::float8 FROM brand_call WHERE purpose = 'lookup' AND status = 'ok' AND cost_usd IS NOT NULL`).Scan(&mean)
-	if mean == nil {
-		return engines.BrandByDomain.SampleCostUSD, err
-	}
-	return *mean, err
+// QueueCostPerBrand reads into usd, once b has run, what looking up one
+// brand costs: the mean of past lookups that reported a cost, or the
+// tool's sample price before any did.
+func QueueCostPerBrand(b *pgx.Batch, usd *float64) {
+	b.Queue(`SELECT coalesce(avg(cost_usd)::float8, $1) FROM brand_call WHERE purpose = 'lookup' AND status = 'ok' AND cost_usd IS NOT NULL`,
+		engines.BrandByDomain.SampleCostUSD).QueryRow(func(row pgx.Row) error { return row.Scan(usd) })
 }
 
 // MonthLookups is how many lookups this month the monthly limit counts:
@@ -134,9 +129,16 @@ func MonthLookups(ctx context.Context, q interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
 }, start time.Time) (int, error) {
 	var n int
-	err := q.QueryRow(ctx, `SELECT count(*) FROM brand_call WHERE purpose = 'lookup' AND (status = 'ok' OR cost_usd > 0) AND called_at >= $1`, start).Scan(&n)
+	err := q.QueryRow(ctx, selectMonthLookups, start).Scan(&n)
 	return n, err
 }
+
+// QueueMonthLookups reads MonthLookups into n once b has run.
+func QueueMonthLookups(b *pgx.Batch, start time.Time, n *int) {
+	b.Queue(selectMonthLookups, start).QueryRow(func(row pgx.Row) error { return row.Scan(n) })
+}
+
+const selectMonthLookups = `SELECT count(*) FROM brand_call WHERE purpose = 'lookup' AND (status = 'ok' OR cost_usd > 0) AND called_at >= $1`
 
 // lock keeps two replicas from looking up the same brands at once.
 var lock = db.EntityLock("byname.logos")

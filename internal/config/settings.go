@@ -2,6 +2,7 @@ package config
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -92,33 +93,51 @@ type UpcomingCheck struct {
 }
 
 func (s *Service) settingsView(ctx context.Context, q querier) (SettingsView, error) {
-	var v SettingsView
-	err := q.QueryRow(ctx, `SELECT `+settingsColumns+` FROM instance_settings`).Scan(
-		&v.MatchMode, &v.Market, &v.Language, &v.TimeZone, &v.CheckEveryDays, &v.CheckTime,
-		&v.SpendCapRunUSD, &v.SpendCapMonthUSD, &v.Concurrency, &v.Retries, &v.TimeoutS,
-		&v.Samples, &v.RawRetentionDays, &v.ChecksPaused, &v.NextCheckAt, &v.LastCheckAt, &v.UpdatedAt, &v.OnboardedAt)
-	if err != nil {
-		return v, err
-	}
+	var b pgx.Batch
+	v := s.queueSettings(&b)
+	err := q.SendBatch(ctx, &b).Close()
+	return *v, err
+}
+
+// queueSettings adds the settings' reads to b. The view is complete once b
+// has run.
+func (s *Service) queueSettings(b *pgx.Batch) *SettingsView {
+	v := &SettingsView{}
+	b.Queue(`SELECT ` + settingsColumns + ` FROM instance_settings`).QueryRow(func(row pgx.Row) error {
+		err := row.Scan(
+			&v.MatchMode, &v.Market, &v.Language, &v.TimeZone, &v.CheckEveryDays, &v.CheckTime,
+			&v.SpendCapRunUSD, &v.SpendCapMonthUSD, &v.Concurrency, &v.Retries, &v.TimeoutS,
+			&v.Samples, &v.RawRetentionDays, &v.ChecksPaused, &v.NextCheckAt, &v.LastCheckAt, &v.UpdatedAt, &v.OnboardedAt)
+		if err == nil && v.NextCheckAt != nil && !v.ChecksPaused {
+			v.NextCheck = upcoming(*v.NextCheckAt, s.now(), v.Schedule())
+		}
+		return err
+	})
 	v.Brand = SelfBrand{Aliases: []string{}, Domains: []string{}}
-	err = q.QueryRow(ctx, `SELECT name, aliases, domains FROM brand WHERE kind = 'self'`).Scan(&v.Brand.Name, &v.Brand.Aliases, &v.Brand.Domains)
-	if err != nil && err != pgx.ErrNoRows {
-		return v, err
+	b.Queue(`SELECT name, aliases, domains FROM brand WHERE kind = 'self'`).QueryRow(func(row pgx.Row) error {
+		return optional(row.Scan(&v.Brand.Name, &v.Brand.Aliases, &v.Brand.Domains))
+	})
+	b.Queue(`SELECT id, trigger, status, queued_at, started_at, finished_at FROM run ORDER BY id DESC LIMIT 1`).QueryRow(func(row pgx.Row) error {
+		var last LastCheck
+		err := row.Scan(&last.RunID, &last.Trigger, &last.Status, &last.QueuedAt, &last.StartedAt, &last.FinishedAt)
+		if err == nil {
+			v.LastCheck = &last
+		}
+		return optional(err)
+	})
+	b.Queue(selectBrandedTerms).QueryRow(func(row pgx.Row) (err error) {
+		v.BrandedTerms, v.BrandedTermsDefault, err = scanBrandedTerms(row)
+		return err
+	})
+	return v
+}
+
+// optional is err unless it only says that there was no row.
+func optional(err error) error {
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
 	}
-	var last LastCheck
-	err = q.QueryRow(ctx, `SELECT id, trigger, status, queued_at, started_at, finished_at FROM run ORDER BY id DESC LIMIT 1`).
-		Scan(&last.RunID, &last.Trigger, &last.Status, &last.QueuedAt, &last.StartedAt, &last.FinishedAt)
-	switch {
-	case err == nil:
-		v.LastCheck = &last
-	case err != pgx.ErrNoRows:
-		return v, err
-	}
-	if v.NextCheckAt != nil && !v.ChecksPaused {
-		v.NextCheck = upcoming(*v.NextCheckAt, s.now(), v.Schedule())
-	}
-	v.BrandedTerms, v.BrandedTermsDefault, err = brandedTerms(ctx, q)
-	return v, err
+	return err
 }
 
 func upcoming(at, now time.Time, sch Schedule) *UpcomingCheck {

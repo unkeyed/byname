@@ -6,20 +6,24 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/unkeyed/byname/internal/core"
 )
 
 // BrandedTerms are the search terms that make a Search Console query
 // branded, lowercased: the ones set, or the brand's name and aliases.
 func (s *Service) BrandedTerms(ctx context.Context) ([]string, error) {
-	terms, _, err := brandedTerms(ctx, s.db)
+	terms, _, err := scanBrandedTerms(s.db.QueryRow(ctx, selectBrandedTerms))
 	return terms, err
 }
 
-func brandedTerms(ctx context.Context, q querier) (terms []string, isDefault bool, err error) {
+const selectBrandedTerms = `SELECT branded_terms, (SELECT array_prepend(name, aliases) FROM brand WHERE kind = 'self')
+		FROM instance_settings`
+
+func scanBrandedTerms(row pgx.Row) (terms []string, isDefault bool, err error) {
 	var set, brand []string
-	if err := q.QueryRow(ctx, `SELECT branded_terms, (SELECT array_prepend(name, aliases) FROM brand WHERE kind = 'self')
-		FROM instance_settings`).Scan(&set, &brand); err != nil {
+	if err := row.Scan(&set, &brand); err != nil {
 		return nil, false, err
 	}
 	if set != nil {

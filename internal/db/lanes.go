@@ -22,6 +22,9 @@ type Pool interface {
 	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+	// SendBatch runs every statement in b in one round trip, on one
+	// connection, which is back in the pool once the results are closed.
+	SendBatch(ctx context.Context, b *pgx.Batch) pgx.BatchResults
 	Begin(ctx context.Context) (pgx.Tx, error)
 	Acquire(ctx context.Context) (*pgxpool.Conn, error)
 }
@@ -113,6 +116,10 @@ func (l Lanes) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, er
 
 func (l Lanes) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
 	return l.pick(ctx).QueryRow(ctx, sql, args...)
+}
+
+func (l Lanes) SendBatch(ctx context.Context, b *pgx.Batch) pgx.BatchResults {
+	return l.pick(ctx).SendBatch(ctx, b)
 }
 
 func (l Lanes) Begin(ctx context.Context) (pgx.Tx, error) { return l.pick(ctx).Begin(ctx) }
