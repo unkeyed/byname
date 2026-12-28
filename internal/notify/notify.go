@@ -194,8 +194,7 @@ func (s *Service) RunFinished(ctx context.Context, runID int64) error {
 	return nil
 }
 
-// checkCompleted compares a run with the previous run that has answers,
-// through the same results.Compare that GET /v1/compare serves.
+// checkCompleted uses the questions table's comparison with the previous run.
 func (s *Service) checkCompleted(ctx context.Context, r results.Run) (Payload, error) {
 	p := CheckCompletedPayload{RunID: r.ID, Named: r.Mentioned, Answered: r.Scored, Band: panel.Wilson(r.Mentioned, r.Scored), SpendUSD: r.SpendUSD, Top: []QuestionChange{}}
 	table, err := s.results.RunQuestions(ctx, r.ID, results.Scope{})
@@ -203,10 +202,7 @@ func (s *Service) checkCompleted(ctx context.Context, r results.Run) (Payload, e
 		return p, err
 	}
 	p.PreviousRunID = *table.PreviousRunID
-	c, err := s.results.Compare(ctx, p.PreviousRunID, r.ID)
-	if err != nil {
-		return p, err
-	}
+	c := table.Summary()
 	p.Gained, p.Lost, p.Moved = c.Counts["gained"], c.Counts["lost"], c.Counts["moved"]
 	p.Unchanged, p.NotComparable, p.Net, p.Move = c.Counts["unchanged"], c.Counts["not_comparable"], c.Net, &c.Move
 	rows := slices.Clone(table.Rows)
