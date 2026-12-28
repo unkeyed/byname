@@ -261,6 +261,33 @@ func (s *Service) GooglePageDaily(ctx context.Context, page string, from, to tim
 		Google, site, page, dayOf(from).date(), dayOf(to).date())
 }
 
+// GooglePagesDaily returns GooglePageDaily rows oldest first for each
+// requested URL with data. Repeated URLs share one series.
+func (s *Service) GooglePagesDaily(ctx context.Context, pages []string, from, to time.Time) (map[string][]Day, error) {
+	out := make(map[string][]Day)
+	site, err := s.dataSite(ctx, Google)
+	if err != nil || site == "" {
+		return out, err
+	}
+	rows, err := s.db.Query(ctx, `SELECT page, to_char(first_day, 'YYYY-MM-DD'), clicks, impressions, position, is_final
+		FROM search_page_stats WHERE provider = $1 AND site = $2 AND page = ANY($3) AND first_day BETWEEN $4 AND $5 ORDER BY first_day`,
+		Google, site, pages, dayOf(from).date(), dayOf(to).date())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var page string
+		var d Day
+		if err := rows.Scan(&page, &d.Date, &d.Clicks, &d.Impressions, &d.Position, &d.Final); err != nil {
+			return nil, err
+		}
+		d.CTR = ctr(d.Clicks, d.Impressions)
+		out[page] = append(out[page], d)
+	}
+	return out, rows.Err()
+}
+
 // BrandPoint is the trailing 28 days of clicks ending on Date, split by
 // brand. Unlisted clicks are never non-brand.
 type BrandPoint struct {
