@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -749,4 +750,151 @@ func TestClaimDueIdleReadsOnlyTheSchedule(t *testing.T) {
 			}
 		})
 	}
+}
+
+// hung is a Treg whose first calls on the Claude pair outlast the timeout.
+// Treg still finishes and charges for them, and says a call is in progress
+// when its key is used again before that.
+type hung struct {
+	mu    sync.Mutex
+	hangs int
+	// open holds the keys of calls still running, and paid counts the
+	// charges per key.
+	open map[string]bool
+	paid map[string]int
+}
+
+// hangClaude makes the first n calls on the Claude pair hang, in a service
+// that waits as long as Treg asks and gives each call one second, less than
+// settings allow. before runs ahead of each call.
+func (e *env) hangClaude(t *testing.T, n int, before func()) *hung {
+	t.Helper()
+	for _, q := range []string{`ALTER TABLE instance_settings DROP CONSTRAINT instance_settings_timeout_s_check`, `UPDATE instance_settings SET timeout_s = 1`} {
+		if _, err := e.db.Exec(context.Background(), q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.checks = checks.New(e.db, e.config, checks.Options{})
+	h := &hung{hangs: n, open: map[string]bool{}, paid: map[string]int{}}
+	e.treg.Before(func(c tregtest.Call) *tregtest.Refusal {
+		if before != nil {
+			before()
+		}
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		if h.open[c.IdempotencyKey] {
+			return &tregtest.Refusal{Status: 409, Code: "idempotency_in_progress", RetryAfterS: 1}
+		}
+		if c.Tool == claudeLive && h.hangs > 0 {
+			h.hangs--
+			h.open[c.IdempotencyKey] = true
+			h.mu.Unlock()
+			time.Sleep(1300 * time.Millisecond)
+			h.mu.Lock()
+			h.open[c.IdempotencyKey] = false
+		}
+		if !c.Replay {
+			h.paid[c.IdempotencyKey]++
+		}
+		return nil
+	})
+	return h
+}
+
+// paidOnce checks that want calls were charged, each of them once.
+func (h *hung) paidOnce(t *testing.T, want int) {
+	t.Helper()
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if len(h.paid) != want {
+		t.Errorf("%d calls were paid for, want %d", len(h.paid), want)
+	}
+	for key, n := range h.paid {
+		if n != 1 {
+			t.Errorf("%s was paid for %d times", key, n)
+		}
+	}
+}
+
+func TestAHungAppIsAskedAfterTheOthers(t *testing.T) {
+	e := setup(t, nil)
+	e.hangClaude(t, 100, nil)
+	id := e.runNow(t)
+	if err := e.checks.Work(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if r := e.run(t, id); r.Status != checks.Completed || r.Answers != 12 || r.Failed != 2 {
+		t.Fatalf("run = %+v, want completed with only the 2 Claude answers failed", r)
+	}
+	for _, got := range e.claudeCells(t, id) {
+		if slices.Max(got.keys) != "1" || got.status != "failed" || got.attempts != 2 {
+			t.Errorf("answer = %+v, want failed after 2 attempts with one key", got)
+		}
+	}
+	// With one slot, the first timeout puts Claude's other calls last.
+	first, others := 0, 0
+	for _, c := range e.treg.Calls() {
+		switch {
+		case c.Tool != claudeLive:
+			others++
+		case others < 10:
+			first++
+		}
+	}
+	if others != 10 || first != 1 {
+		t.Errorf("Claude was called %d times before the other apps' %d calls were done, want 1 and 10", first, others)
+	}
+}
+
+func TestAnAppThatAnswersAgainLosesNothingAndIsPaidOnce(t *testing.T) {
+	e := setup(t, func(s *config.Settings) { s.Concurrency = 4; s.Samples = 2 })
+	h := e.hangClaude(t, 2, nil)
+	id := e.runNow(t)
+	if err := e.checks.Work(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if r := e.run(t, id); r.Status != checks.Completed || r.Answers != 24 || r.Failed != 0 || !near(r.Spend, 0.24) {
+		t.Fatalf("run = %+v, want completed with all 24 answers for $0.24", r)
+	}
+	h.paidOnce(t, 24)
+}
+
+// The call that ran out of time may have been paid for, so its answer is
+// collected even though the cap was reached before its retry.
+func TestACappedRunStillCollectsACallThatRanOutOfTime(t *testing.T) {
+	e := setup(t, func(s *config.Settings) { s.SpendCapRunUSD = 0.025 })
+	h := e.hangClaude(t, 1, nil)
+	id := e.runNow(t)
+	if err := e.checks.Work(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if r := e.run(t, id); r.Status != checks.Capped || r.Answers != 4 || r.Failed != 0 || !near(r.Spend, 0.04) {
+		t.Fatalf("run = %+v, want capped with the 3 answers that reached the cap and the late one", r)
+	}
+	h.paidOnce(t, 4)
+}
+
+func TestARunKilledWhileARetryWaitsReplaysIt(t *testing.T) {
+	e := setup(t, nil)
+	ctx, kill := context.WithCancel(context.Background())
+	var calls atomic.Int32
+	h := e.hangClaude(t, 1, func() {
+		if calls.Add(1) == 8 {
+			kill()
+		}
+	})
+	id := e.runNow(t)
+	if err := e.checks.Work(ctx); err != context.Canceled {
+		t.Fatalf("work = %v, want context.Canceled", err)
+	}
+	if r := e.run(t, id); r.Status != checks.Running || r.Answers != 6 || r.Failed != 0 {
+		t.Fatalf("after the kill: %+v, want running with 6 answers and none yet for the call that ran out of time", r)
+	}
+	if err := checks.New(e.db, e.config, checks.Options{}).Work(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if r := e.run(t, id); r.Status != checks.Completed || r.Answers != 12 || r.Failed != 0 || !near(r.Spend, 0.12) {
+		t.Fatalf("after resuming: %+v, want completed with 12 answers for $0.12", r)
+	}
+	h.paidOnce(t, 12)
 }
