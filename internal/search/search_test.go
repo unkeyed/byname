@@ -15,6 +15,7 @@ import (
 
 	"github.com/unkeyed/byname/internal/config"
 	"github.com/unkeyed/byname/internal/core"
+	"github.com/unkeyed/byname/internal/db"
 	"github.com/unkeyed/byname/internal/search"
 	"github.com/unkeyed/byname/internal/search/searchtest"
 	"github.com/unkeyed/byname/internal/secretbox"
@@ -555,8 +556,12 @@ func TestGoals(t *testing.T) {
 func TestSyncSchedule(t *testing.T) {
 	e := newEnv(t)
 	e.fake.SetRows(domainProperty, site(e.day(3), 1, 10))
+	before := e.db.Stat().AcquireCount()
 	if err := e.svc.SyncIfDue(e.ctx); err != nil {
 		t.Fatal(err)
+	}
+	if got := e.db.Stat().AcquireCount() - before; got != 1 {
+		t.Fatalf("idle poll acquired %d connections, want just the due check", got)
 	}
 	if n := e.count(`SELECT count(*) FROM job_run`); n != 0 {
 		t.Fatal("a sync ran with nothing connected")
@@ -566,6 +571,18 @@ func TestSyncSchedule(t *testing.T) {
 	}
 	if !e.status().Syncing {
 		t.Fatal("a running sync does not show as syncing")
+	}
+	unlock, err := db.Lock(e.ctx, e.db, db.EntityLock("byname.search.sync"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = e.svc.SyncIfDue(e.ctx)
+	unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !e.status().Syncing {
+		t.Fatal("recovered a sync while another replica held the lock")
 	}
 	if err := e.svc.SyncIfDue(e.ctx); err != nil {
 		t.Fatal(err)
