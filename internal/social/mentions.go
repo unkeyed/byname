@@ -251,21 +251,17 @@ func (s *Service) Mentions(ctx context.Context, q MentionQuery) (MentionList, er
 	if q.Sort != "" && q.Sort != "newest" && q.Sort != "engagement" {
 		return MentionList{}, fmt.Errorf("%w: sort must be newest or engagement", core.ErrInvalid)
 	}
+	profile, err := s.matching(ctx)
+	if err != nil {
+		return MentionList{}, err
+	}
 	var since *time.Time
 	if q.Since != "" {
-		st, err := s.settings(ctx)
-		if err != nil {
-			return MentionList{}, err
-		}
-		t, err := parseSince(q.Since, st.loc)
+		t, err := parseSince(q.Since, profile.timeZone)
 		if err != nil {
 			return MentionList{}, err
 		}
 		since = &t
-	}
-	profile, err := s.matching(ctx)
-	if err != nil {
-		return MentionList{}, err
 	}
 	args := profile.args()
 	args["network"], args["since"], args["search"] = q.Network, since, q.Search
@@ -302,11 +298,11 @@ func (s *Service) Mentions(ctx context.Context, q MentionQuery) (MentionList, er
 	return out, rows.Err()
 }
 
-func parseSince(raw string, loc *time.Location) (time.Time, error) {
+func parseSince(raw, zone string) (time.Time, error) {
 	if t, err := time.Parse(time.RFC3339, raw); err == nil {
 		return t, nil
 	}
-	if d, err := time.ParseInLocation(time.DateOnly, raw, loc); err == nil {
+	if d, err := time.ParseInLocation(time.DateOnly, raw, instanceLocation(zone)); err == nil {
 		return d, nil
 	}
 	return time.Time{}, fmt.Errorf("%w: since must be a day such as 2026-11-01 or a time such as 2026-11-01T09:00:00Z, got %q", core.ErrInvalid, raw)

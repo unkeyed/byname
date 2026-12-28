@@ -34,6 +34,8 @@ Open <http://localhost:5173>. Vite reloads the UI on every change and forwards `
 
 To build the binary with the UI inside, run `make build`. The result is `bin/byname`.
 
+When iterating on Go code, run `make web-fast` before compiling to reuse an unchanged UI. The first run does a clean web build. Later runs compare the contents of the web sources, lockfile and built files, plus the Node version, platform, architecture, `NODE_ENV` and `VITE_*` variables. Use `make web` for a clean rebuild after changing external tools or npm settings. Release builds always build from scratch.
+
 To try checks without paying for calls, point Byname at a fake Treg with `TREG_BASE_URL`. [Configuration](docs/configuration.md#development-and-test-overrides) lists every override for tests and local development. Never set them in production.
 
 ## Check your change
@@ -52,13 +54,21 @@ cd web && npm run build   # TypeScript check and production build
 TEST_DATABASE_URL='postgres://byname:byname@localhost:55432/byname?sslmode=disable' go test -count=1 ./...
 ```
 
-`make test GO_TEST_SKIP=<regexp>` skips tests by name.
+While iterating, use `make test GO_PACKAGES='./internal/auth ./internal/httpapi'` to run just the affected packages. Run the full `make test` before submitting. `make test GO_TEST_SKIP=<regexp>` skips tests by name.
 
-The end-to-end tests drive a running Byname over HTTP. The stack needs an `ENCRYPTION_KEY` in `.env`:
+If your workspace sync excludes `dist`, these Make targets restore the empty embed placeholder automatically. For direct Go commands, run `make web/dist/.gitkeep` once. No Node install or UI build is needed for Go tests.
+
+For repeated uncached database tests, `make test-fast` starts a separate Postgres 17 container on a free loopback port. It uses up to 1 GiB of RAM for disposable data. Each run migrates one fresh template, then gives each test a private copy. Upgrade and custom-schema tests still migrate from scratch. Use the regular `make test` for CI parity and migration changes.
+
+Run a package with `make test-fast PKG=./internal/social` or select tests with `TEST_FLAGS='-run TestFetch -count=1'`. The container stays warm between runs. Stop it with `docker compose stop test-db` to release the memory and discard its data.
+
+For the default local Compose database, `make test-with-db` starts Postgres, waits for it to be ready and runs `make test`.
+
+The end-to-end tests drive a running Byname over HTTP. Use a fresh, isolated test stack. The MCP grading test calls the instance’s own private address. Enable private IP access only for this disposable stack. It needs an `ENCRYPTION_KEY` in `.env`:
 
 ```sh
 grep -q ENCRYPTION_KEY .env 2>/dev/null || echo "ENCRYPTION_KEY=$(openssl rand -base64 32)" >> .env
-docker compose up -d --build --wait
+SOURCES_ALLOW_PRIVATE_IPS=true docker compose up -d --build --wait
 make e2e E2E_SETUP_TOKEN=<token from the setup link>
 ```
 

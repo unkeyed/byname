@@ -26,7 +26,7 @@ import (
 const DefaultURL = "postgres://byname:byname@localhost:5432/byname?sslmode=disable"
 
 // New returns a private, fully migrated database and drops it after the test.
-// CI supplies a clean TEST_DATABASE_TEMPLATE migrated once for this run.
+// CI supplies a clean BYNAME_TEST_TEMPLATE migrated once for this run.
 func New(t testing.TB) *pgxpool.Pool {
 	t.Helper()
 	return Through(t, "")
@@ -57,9 +57,10 @@ func ThroughIn(t testing.TB, last, schema string) *pgxpool.Pool {
 	defer admin.Close(context.Background())
 
 	name := "byname_test_" + randomHex(8)
+	// test-fast migrates a fresh template once per run. Upgrade and custom
+	// schema tests still need to start with an empty database.
 	create := "CREATE DATABASE " + name
-	template := os.Getenv("TEST_DATABASE_TEMPLATE")
-	// Upgrade and custom-schema tests must start from an empty database.
+	template := os.Getenv("BYNAME_TEST_TEMPLATE")
 	clone := template != "" && last == "" && schema == ""
 	if clone {
 		create += " TEMPLATE " + pgx.Identifier{template}.Sanitize()

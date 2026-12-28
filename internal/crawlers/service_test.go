@@ -268,6 +268,43 @@ func TestSummary(t *testing.T) {
 	}
 }
 
+func TestSummaryPreviousOnly(t *testing.T) {
+	e := newEnv(t)
+	if _, err := e.db.Exec(e.ctx, `INSERT INTO crawler_hit (at, crawler, path, user_agent)
+		VALUES ($1, 'chatgpt-user', '/old', 'ChatGPT-User')`, now.AddDate(0, 0, -2)); err != nil {
+		t.Fatal(err)
+	}
+	before := e.db.Stat().AcquireCount()
+	s, err := e.svc.Summary(e.ctx, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := e.db.Stat().AcquireCount() - before; got > 2 {
+		t.Errorf("summary acquired %d connections, want at most 2 for settings and totals", got)
+	}
+	if s.Purposes[0] != (crawlers.PurposeHits{Purpose: crawlers.User, Previous: 1}) ||
+		!slices.Equal(s.Daily, []crawlers.Day{{Date: "2026-12-05"}, {Date: "2026-12-06"}}) ||
+		s.Pages == nil || len(s.Pages) != 0 || s.Crawlers == nil || len(s.Crawlers) != 0 {
+		t.Errorf("summary = %+v", s)
+	}
+}
+
+func TestSummaryUnknownCrawlerStillCountsTowardPages(t *testing.T) {
+	e := newEnv(t)
+	if _, err := e.db.Exec(e.ctx, `INSERT INTO crawler_hit (at, crawler, path, user_agent)
+		VALUES ($1, 'retired', '/docs', 'Retired')`, now); err != nil {
+		t.Fatal(err)
+	}
+	s, err := e.svc.Summary(e.ctx, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Crawlers) != 0 || len(s.Pages) != 1 || s.Pages[0].Path != "/docs" ||
+		s.Pages[0].Hits != 1 || !slices.Equal(s.Pages[0].Crawlers, []string{"retired"}) {
+		t.Errorf("crawlers = %+v, pages = %+v", s.Crawlers, s.Pages)
+	}
+}
+
 func TestSummaryBeforeAnyToken(t *testing.T) {
 	e := newEnv(t)
 	s, err := e.svc.Summary(e.ctx, 0)
