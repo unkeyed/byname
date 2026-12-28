@@ -29,16 +29,28 @@ const runningSyncSQL = `job = 'search_sync' AND status = 'running'`
 // is picked or the credential replaced, provider by provider in registry
 // order. A failed sync retries an hour later, unless someone picks a site
 // or reconnects first, and never holds up another provider. It returns at
-// once when another process is syncing.
+// once when another process is syncing. Every call then stores the brand
+// split a sync, or a change of terms or site, left missing.
 func (s *Service) SyncIfDue(ctx context.Context) error {
 	// Idle polls need no lock connection. A cut-off sync still needs recovery
-	// even when nothing is due. Recheck the schedule under the lock since
-	// another replica may have finished a sync in the meantime.
-	var work bool
+	// even when nothing is due, and so does a missing brand split. Recheck
+	// both under the lock since another replica may have done the work in
+	// the meantime.
+	var work, data bool
 	err := s.db.QueryRow(ctx, `SELECT EXISTS (`+dueProvidersSQL+`)
-		OR EXISTS (SELECT 1 FROM job_run WHERE `+runningSyncSQL+`)`, s.now()).Scan(&work)
-	if err != nil || !work {
+		OR EXISTS (SELECT 1 FROM job_run WHERE `+runningSyncSQL+`), EXISTS (SELECT 1 FROM search_site_daily)`, s.now()).Scan(&work, &data)
+	if err != nil {
 		return err
+	}
+	if !work && data {
+		missing, _, err := s.missingBrandSplits(ctx)
+		if err != nil {
+			return err
+		}
+		work = len(missing) > 0
+	}
+	if !work {
+		return nil
 	}
 	return s.locked(ctx, func() error {
 		rows, err := s.db.Query(ctx, dueProvidersSQL, s.now())
@@ -57,6 +69,9 @@ func (s *Service) SyncIfDue(ctx context.Context) error {
 			if err := s.sync(ctx, sp.Provider); err != nil {
 				errs = append(errs, fmt.Errorf("%s: %w", sp.Title, err))
 			}
+		}
+		if err := s.storeBrandSplits(ctx); err != nil {
+			errs = append(errs, fmt.Errorf("add up clicks by brand: %w", err))
 		}
 		return errors.Join(errs...)
 	})
