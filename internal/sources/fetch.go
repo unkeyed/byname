@@ -86,6 +86,7 @@ func newClient(allowPrivate bool) *http.Client {
 			DialContext:           dialer.DialContext,
 			TLSHandshakeTimeout:   10 * time.Second,
 			ResponseHeaderTimeout: 15 * time.Second,
+			MaxIdleConns:          100, // a round visits up to 1000 hosts, most of them once
 			MaxIdleConnsPerHost:   1,
 			IdleConnTimeout:       30 * time.Second,
 		},
@@ -127,6 +128,11 @@ const (
 // thinText is how many characters of text an HTML page needs to pass for
 // more than the shell of a page built in the browser.
 const thinText = 200
+
+// parsing holds a slot for each page being turned into text, which takes
+// several copies of it. The whole process shares them, so waiting on many
+// slow sites at once does not mean holding many large pages at once.
+var parsing = make(chan struct{}, 4)
 
 type fetcher struct {
 	client  *http.Client
@@ -196,6 +202,8 @@ func (f *fetcher) fetch(ctx context.Context, c cited, rules robots) page {
 		p.status, p.err = StatusFailed, fmt.Sprintf("larger than %d KiB", f.maxBody>>10)
 		return p
 	}
+	parsing <- struct{}{}
+	defer func() { <-parsing }()
 	mt := "text/plain"
 	if ct := resp.Header.Get("Content-Type"); ct != "" {
 		mt, _, _ = mime.ParseMediaType(ct)

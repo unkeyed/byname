@@ -1,5 +1,5 @@
 import type { Day, SearchDay } from "../../api";
-import { LineChart, LineKey, niceTicks, TableToggle, type ChartMarker } from "../../charts";
+import { ChartTable, LineChart, LineKey, niceTicks, type ChartMarker } from "../../charts";
 import { cx, scrollArea, ScrollX } from "../../ui";
 import { compact, count, ctr, day, figureInfo, fillDays, longDay, position } from "./model";
 
@@ -88,8 +88,7 @@ export function DailyChart({
           )}
         </ul>
       )}
-      <details className="group/table text-xs">
-        <TableToggle />
+      <ChartTable>
         <div className={cx("mt-2 max-h-72", scrollArea)}>
           <ScrollX label="daily table">
             <table className="w-full min-w-max text-left tabular-nums">
@@ -119,7 +118,7 @@ export function DailyChart({
             </table>
           </ScrollX>
         </div>
-      </details>
+      </ChartTable>
     </div>
   );
 }

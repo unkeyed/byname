@@ -9,7 +9,7 @@
 // spend cap. A page robots.txt keeps Byname from, a private address and a
 // file that is not a web page never go to Treg.
 //
-// Fetching is polite: one request at a time per host, a few hosts at once,
+// Fetching is polite: one request at a time per host, 16 hosts at once,
 // a pause between two requests to one host, timeouts, a body size cap,
 // robots.txt honoured for the "byname" token, http(s) only, and no private
 // or loopback addresses unless AllowPrivate is set for tests. A round runs
@@ -23,7 +23,7 @@ import (
 	"github.com/unkeyed/byname/internal/db"
 	"log/slog"
 	"net/url"
-	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -46,6 +46,10 @@ const (
 // robotsToken is the product token robots.txt groups name Byname by.
 const robotsToken = "byname"
 
+// robotsUnread starts the error of a page left unread because its host's
+// robots.txt could not be. due finds those pages by it.
+const robotsUnread = "robots.txt could not be read: "
+
 var lock = db.EntityLock("byname.sources.fetch")
 
 type Options struct {
@@ -55,11 +59,16 @@ type Options struct {
 	// RefetchAfter is how old a page's last fetch gets before it is fetched
 	// again. Default 7 days.
 	RefetchAfter time.Duration
+	// RetryRobots is how long the pages of a host whose robots.txt could not
+	// be read wait instead of RefetchAfter. Default 6 hours: a site down for
+	// a moment is read the same day, and one that is gone costs a round one
+	// request four times a day.
+	RetryRobots time.Duration
 	// Timeout bounds each request, robots.txt included. Default 15s.
 	Timeout time.Duration
 	// MaxBody is the largest page read, in bytes. Default 2 MiB.
 	MaxBody int64
-	// Hosts is how many hosts are fetched from at once. Default 4.
+	// Hosts is how many hosts are fetched from at once. Default 16.
 	Hosts int
 	// HostDelay is the pause between two requests to one host. Default 1s.
 	HostDelay time.Duration
@@ -67,7 +76,8 @@ type Options struct {
 	// included. Default 45s.
 	TregTimeout time.Duration
 	// PerRound caps the pages one round fetches; the rest wait for the next
-	// round. Default 200.
+	// round. Default 1000, about what a round has time for, so a host with
+	// many pages is read in every round and not only once the others are done.
 	PerRound int
 	// RoundTime is how long a round keeps starting fetches. Default 45s,
 	// so a round never holds up the scheduler's next tick for long.
@@ -89,6 +99,9 @@ func New(db db.Pool, cfg *config.Service, o Options) *Service {
 	if o.RefetchAfter == 0 {
 		o.RefetchAfter = 7 * 24 * time.Hour
 	}
+	if o.RetryRobots == 0 {
+		o.RetryRobots = 6 * time.Hour
+	}
 	if o.Timeout == 0 {
 		o.Timeout = 15 * time.Second
 	}
@@ -96,7 +109,7 @@ func New(db db.Pool, cfg *config.Service, o Options) *Service {
 		o.MaxBody = 2 << 20
 	}
 	if o.Hosts == 0 {
-		o.Hosts = 4
+		o.Hosts = 16
 	}
 	if o.HostDelay == 0 {
 		o.HostDelay = time.Second
@@ -105,7 +118,7 @@ func New(db db.Pool, cfg *config.Service, o Options) *Service {
 		o.TregTimeout = 45 * time.Second
 	}
 	if o.PerRound == 0 {
-		o.PerRound = 200
+		o.PerRound = 1000
 	}
 	if o.RoundTime == 0 {
 		o.RoundTime = 45 * time.Second
@@ -161,17 +174,24 @@ func (s *Service) Run(ctx context.Context) (int, error) {
 	return n, err
 }
 
-// due lists the URLs to fetch this round: never fetched first, then the
-// stalest. A page no answer cites any more is left alone, since reading it
-// again can cost money.
+// due lists the URLs to fetch this round: never fetched first, then those
+// due a refresh. Within each, hosts take turns, one page each before any has
+// a second, so a host with many pages cannot fill the round while others
+// wait. A page no answer cites any more is left alone, since reading it again
+// can cost money.
 func (s *Service) due(ctx context.Context) ([]string, error) {
+	now := s.o.Now()
 	rows, err := s.db.Query(ctx, `SELECT url FROM (
-			SELECT DISTINCT c.url, NULL::timestamptz AS fetched_at FROM citation c
-			WHERE NOT EXISTS (SELECT 1 FROM source_page p WHERE p.url = c.url)
-			UNION ALL
-			SELECT p.url, p.fetched_at FROM source_page p WHERE p.fetched_at < $1
-			AND EXISTS (SELECT 1 FROM citation c WHERE c.url = p.url)
-		) d ORDER BY fetched_at NULLS FIRST, url LIMIT $2`, s.o.Now().Add(-s.o.RefetchAfter), s.o.PerRound)
+			SELECT url, fetched_at, row_number() OVER (PARTITION BY lower(split_part(url, '/', 3)) ORDER BY fetched_at NULLS FIRST, url) AS turn FROM (
+				SELECT DISTINCT c.url, NULL::timestamptz AS fetched_at FROM citation c
+				WHERE NOT EXISTS (SELECT 1 FROM source_page p WHERE p.url = c.url)
+				UNION ALL
+				SELECT p.url, p.fetched_at FROM source_page p
+				WHERE (p.fetched_at < $1 OR (p.fetched_at < $2 AND p.status = 'failed' AND starts_with(p.error, $3)))
+				AND EXISTS (SELECT 1 FROM citation c WHERE c.url = p.url)
+			) d
+		) t ORDER BY fetched_at IS NOT NULL, turn, fetched_at, url LIMIT $4`,
+		now.Add(-s.o.RefetchAfter), now.Add(-s.o.RetryRobots), robotsUnread, s.o.PerRound)
 	if err != nil {
 		return nil, err
 	}
@@ -187,8 +207,15 @@ type cited struct {
 
 func (c cited) page() page { return page{url: c.url, domain: hostOf(c.at), brands: []string{}} }
 
-// fetchAll fetches due for round job, one host per worker so a host sees one
-// request at a time, and stores each page as it lands.
+// origin is what a host's robots.txt over one scheme said, or why it could
+// not be read.
+type origin struct {
+	rules robots
+	err   error
+}
+
+// fetchAll fetches due for round job, each host's pages one after another so
+// a host sees one request at a time, and stores each page as it lands.
 func (s *Service) fetchAll(ctx context.Context, job int64, due []string) (int, error) {
 	settings, err := s.config.Settings(ctx)
 	if err != nil {
@@ -202,11 +229,11 @@ func (s *Service) fetchAll(ctx context.Context, job int64, due []string) (int, e
 	f.brands, f.mode = brands, settings.MatchMode
 	paid := s.paidReader(ctx, settings, job)
 
-	type host struct {
-		origin *url.URL
-		urls   []cited
-	}
-	byHost := map[string]*host{}
+	// A host is one site to be polite to, however its name is cased and
+	// whether it is cited over http or https. Hosts go in the order due
+	// lists them, so what a round has no time for is what was least due.
+	var hosts [][]cited
+	at := map[string]int{}
 	var refused []page
 	for _, raw := range due {
 		u, err := url.Parse(raw)
@@ -214,17 +241,14 @@ func (s *Service) fetchAll(ctx context.Context, job int64, due []string) (int, e
 			refused = append(refused, page{url: raw, domain: "", status: StatusRefused, brands: []string{}, err: "not an http(s) URL"})
 			continue
 		}
-		key := u.Scheme + "://" + u.Host
-		if byHost[key] == nil {
-			byHost[key] = &host{origin: &url.URL{Scheme: u.Scheme, Host: u.Host}}
+		key := strings.ToLower(u.Host)
+		i, known := at[key]
+		if !known {
+			i = len(hosts)
+			at[key], hosts = i, append(hosts, nil)
 		}
-		byHost[key].urls = append(byHost[key].urls, cited{raw, u})
+		hosts[i] = append(hosts[i], cited{raw, u})
 	}
-	hosts := make([]*host, 0, len(byHost))
-	for _, h := range byHost {
-		hosts = append(hosts, h)
-	}
-	sort.Slice(hosts, func(i, j int) bool { return hosts[i].origin.String() < hosts[j].origin.String() })
 
 	var mu sync.Mutex
 	var firstErr error
@@ -245,51 +269,62 @@ func (s *Service) fetchAll(ctx context.Context, job int64, due []string) (int, e
 	}
 
 	deadline := s.o.Now().Add(s.o.RoundTime)
-	queue := make(chan *host)
+	over := func() bool { return ctx.Err() != nil || s.o.Now().After(deadline) }
+	// A host holds a slot while it is asked for a page and gives it up for
+	// the pause before the next, so hosts with many pages do not keep the
+	// others out. Slots go to whoever has waited longest.
+	slots := make(chan struct{}, s.o.Hosts)
 	var wg sync.WaitGroup
-	for range min(s.o.Hosts, len(hosts)) {
+	for _, h := range hosts {
+		slots <- struct{}{}
+		if over() {
+			<-slots
+			break
+		}
 		wg.Go(func() {
-			for h := range queue {
-				rules, err := f.robots(ctx, h.origin)
-				for i, c := range h.urls {
-					if ctx.Err() != nil || s.o.Now().After(deadline) {
-						break
-					}
-					if i > 0 && pause(ctx, s.o.HostDelay) != nil {
-						break
-					}
-					var p page
-					if err != nil {
-						p = failure(c.page(), err)
-						if p.status == StatusFailed {
-							p.err = "robots.txt could not be read: " + p.err
-						}
-					} else {
-						p = f.fetch(ctx, c, rules)
-					}
-					if ctx.Err() != nil {
-						break
-					}
-					var call *tregCall
-					var perr error
-					if p.tryTreg {
-						p, call, perr = s.readThroughTreg(ctx, &f, paid, p)
-					}
-					if ctx.Err() != nil && call == nil {
-						break
-					}
-					store(p, call, perr)
+			defer func() { <-slots }()
+			origins := map[string]origin{} // by scheme: each has a robots.txt
+			for i, c := range h {
+				o, known := origins[c.at.Scheme]
+				if i > 0 && o.err == nil {
+					<-slots
+					_ = pause(ctx, s.o.HostDelay) // over says when ctx has ended
+					slots <- struct{}{}
 				}
+				if over() {
+					return
+				}
+				if !known {
+					o.rules, o.err = f.robots(ctx, &url.URL{Scheme: c.at.Scheme, Host: c.at.Host})
+					origins[c.at.Scheme] = o
+				}
+				var p page
+				if o.err != nil {
+					p = failure(c.page(), o.err)
+					if p.status == StatusFailed {
+						p.err = robotsUnread + p.err
+					}
+				} else {
+					p = f.fetch(ctx, c, o.rules)
+				}
+				if ctx.Err() != nil {
+					return
+				}
+				if !p.tryTreg || paid == nil {
+					store(p, nil, nil)
+					continue
+				}
+				if !paid.enter(ctx, deadline.Sub(s.o.Now())) {
+					return
+				}
+				p, call, err := s.readThroughTreg(ctx, &f, paid, p)
+				if ctx.Err() == nil || call != nil {
+					store(p, call, err)
+				}
+				paid.leave()
 			}
 		})
 	}
-	for _, h := range hosts {
-		select {
-		case queue <- h:
-		case <-ctx.Done():
-		}
-	}
-	close(queue)
 	wg.Wait()
 	if firstErr == nil {
 		firstErr = ctx.Err()

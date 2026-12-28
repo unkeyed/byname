@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, type BrandPoint, type Day, type SearchStatus } from "../../api";
-import { LineChart, LineKey, niceTicks, TableToggle, type ChartLine } from "../../charts";
+import { ChartTable, LineChart, LineKey, niceTicks, type ChartLine } from "../../charts";
 import { keys, useSettings } from "../../queries";
 import { Badge, Button, Card, CardHeader, cx, Dialog, DialogBody, ErrorNote, Icon, inputClass, Pending, scrollArea, ScrollX } from "../../ui";
 import { compact, count, day, figureInfo, longDay, useSearchBrand } from "./model";
@@ -63,8 +63,7 @@ export function BrandCard({ status, from, canEdit }: { status: SearchStatus; fro
               </Badge>
             ))}
           </div>
-          <details className="group/table text-xs">
-            <TableToggle />
+          <ChartTable>
             <div className={cx("mt-2 max-h-72", scrollArea)}>
               <ScrollX label="brand table">
                 <table className="w-full min-w-max text-left tabular-nums">
@@ -95,7 +94,7 @@ export function BrandCard({ status, from, canEdit }: { status: SearchStatus; fro
                 </table>
               </ScrollX>
             </div>
-          </details>
+          </ChartTable>
         </div>
       </div>
     );
