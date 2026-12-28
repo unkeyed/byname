@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"io"
 	"net/url"
@@ -66,15 +67,20 @@ type Received struct {
 // gunzipped when encoding is gzip or the body starts with gzip's magic
 // number, and stores its AI crawler hits. Every line counts toward the
 // lines received, so the page shows logs arrive before any crawler does.
+// It parses the body as it arrives and stores nothing until all of it did,
+// so a batch cut off on the way is refused whole.
 func (s *Service) Ingest(ctx context.Context, token string, body io.Reader, encoding string) (Received, error) {
 	if err := s.checkToken(ctx, token); err != nil {
 		return Received{}, err
 	}
-	raw, err := readBody(body, encoding)
+	r, err := openBody(body, encoding)
 	if err != nil {
 		return Received{}, err
 	}
-	hits, lines := Parse(raw, s.now())
+	hits, lines, err := Parse(r, s.now())
+	if err != nil {
+		return Received{}, err
+	}
 	cols := struct {
 		at                          []time.Time
 		crawler, host, path, ip, ua []string
@@ -89,7 +95,7 @@ func (s *Service) Ingest(ctx context.Context, token string, body io.Reader, enco
 		cols.ip = append(cols.ip, h.IP)
 		cols.ua = append(cols.ua, h.UserAgent)
 	}
-	r := Received{Lines: lines, Crawlers: len(hits)}
+	got := Received{Lines: lines, Crawlers: len(hits)}
 	err = s.db.QueryRow(ctx, `WITH added AS (
 			INSERT INTO crawler_hit (at, crawler, host, path, status, ip, user_agent)
 			SELECT at, crawler, host, path, status::smallint, NULLIF(ip, '')::inet, ua
@@ -102,8 +108,8 @@ func (s *Service) Ingest(ctx context.Context, token string, body io.Reader, enco
 			UPDATE instance_settings SET crawler_lines = crawler_lines + $8, crawler_last_received_at = $9
 		)
 		SELECT count(*) FROM added`,
-		cols.at, cols.crawler, cols.host, cols.path, cols.status, cols.ip, cols.ua, lines, s.now()).Scan(&r.New)
-	return r, err
+		cols.at, cols.crawler, cols.host, cols.path, cols.status, cols.ip, cols.ua, lines, s.now()).Scan(&got.New)
+	return got, err
 }
 
 func (s *Service) checkToken(ctx context.Context, token string) error {
@@ -121,7 +127,7 @@ func (s *Service) checkToken(ctx context.Context, token string) error {
 	return nil
 }
 
-func readBody(body io.Reader, encoding string) ([]byte, error) {
+func openBody(body io.Reader, encoding string) (io.Reader, error) {
 	br := bufio.NewReader(body)
 	var r io.Reader = br
 	magic, _ := br.Peek(2)
@@ -130,17 +136,31 @@ func readBody(body io.Reader, encoding string) ([]byte, error) {
 		if err != nil {
 			return nil, fmt.Errorf("%w: the body is not valid gzip: %v", core.ErrInvalid, err)
 		}
-		defer gz.Close()
 		r = gz
 	}
-	raw, err := io.ReadAll(io.LimitReader(r, MaxBody+1))
-	if err != nil {
-		return nil, fmt.Errorf("%w: reading the body failed: %v", core.ErrInvalid, err)
+	return &limitedBody{r: io.LimitedReader{R: r, N: MaxBody + 1}}, nil
+}
+
+// limitedBody fails a body over MaxBody. Its error stays, so a parser that
+// reads on after one cannot take the body as complete.
+type limitedBody struct {
+	r   io.LimitedReader
+	err error
+}
+
+func (b *limitedBody) Read(p []byte) (int, error) {
+	if b.err != nil {
+		return 0, b.err
 	}
-	if len(raw) > MaxBody {
-		return nil, fmt.Errorf("%w: the body is over %d MiB once unzipped; send smaller batches", core.ErrInvalid, MaxBody>>20)
+	n, err := b.r.Read(p)
+	switch {
+	case err != nil && !errors.Is(err, io.EOF):
+		err = fmt.Errorf("%w: reading the body failed: %v", core.ErrInvalid, err)
+	case b.r.N <= 0:
+		err = fmt.Errorf("%w: the body is over %d MiB once unzipped; send smaller batches", core.ErrInvalid, MaxBody>>20)
 	}
-	return raw, nil
+	b.err = err
+	return n, err
 }
 
 type Token struct {
