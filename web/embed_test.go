@@ -59,3 +59,53 @@ func TestHandlerRefusesMissingFiles(t *testing.T) {
 		}
 	}
 }
+
+func TestHandlerSendsCompressedCopies(t *testing.T) {
+	h := handler(fstest.MapFS{
+		"index.html":           {Data: []byte(`<div id="root"></div>`)},
+		"assets/app-1.js":      {Data: []byte(`console.log(1)`)},
+		"assets/app-1.js.br":   {Data: []byte(`brotli copy`)},
+		"assets/app-1.js.gz":   {Data: []byte(`gzip copy`)},
+		"assets/font-1.woff2":  {Data: []byte(`font`)},
+		"assets/plain-only.js": {Data: []byte(`console.log(2)`)},
+	})
+	do := func(method, path string, header ...string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, nil)
+		for i := 0; i < len(header); i += 2 {
+			req.Header.Set(header[i], header[i+1])
+		}
+		rec := httptest.NewRecorder()
+		rec.Header().Set("Vary", "Cookie, Authorization") // SecurityHeaders' default
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+	const js = "/assets/app-1.js"
+	for _, tc := range []struct{ path, accept, body, coding, vary string }{
+		{js, "gzip, deflate, br, zstd", "brotli copy", "br", "Accept-Encoding"},
+		{js, "gzip, deflate", "gzip copy", "gzip", "Accept-Encoding"},
+		{js, "br;q=0, gzip", "gzip copy", "gzip", "Accept-Encoding"},
+		{js, "br;q=0, gzip;q=0", "console.log(1)", "", "Accept-Encoding"},
+		{js, "identity", "console.log(1)", "", "Accept-Encoding"},
+		{js, "", "console.log(1)", "", "Accept-Encoding"},
+		{"/assets/font-1.woff2", "gzip, br", "font", "", ""},
+		{"/assets/plain-only.js", "gzip, br", "console.log(2)", "", ""},
+	} {
+		rec := do("GET", tc.path, "Accept-Encoding", tc.accept)
+		if rec.Code != http.StatusOK || rec.Body.String() != tc.body || rec.Header().Get("Content-Encoding") != tc.coding || rec.Header().Get("Vary") != tc.vary {
+			t.Errorf("GET %s taking %q = %d %q, %v", tc.path, tc.accept, rec.Code, rec.Body.String(), rec.Header())
+		}
+		if tc.path == js && (!strings.Contains(rec.Header().Get("Content-Type"), "javascript") || !strings.Contains(rec.Header().Get("Cache-Control"), "immutable")) {
+			t.Errorf("GET %s taking %q: headers %v", tc.path, tc.accept, rec.Header())
+		}
+	}
+	if rec := do("HEAD", js, "Accept-Encoding", "br"); rec.Code != http.StatusOK || rec.Body.Len() != 0 || rec.Header().Get("Content-Encoding") != "br" {
+		t.Errorf("HEAD = %d, %d bytes, %v", rec.Code, rec.Body.Len(), rec.Header())
+	}
+	// A range is of the bytes that were sent, compressed or not.
+	for accept, want := range map[string][2]string{"br": {"rotl", "bytes 1-4/11"}, "identity": {"onso", "bytes 1-4/14"}} {
+		rec := do("GET", js, "Accept-Encoding", accept, "Range", "bytes=1-4")
+		if rec.Code != http.StatusPartialContent || rec.Body.String() != want[0] || rec.Header().Get("Content-Range") != want[1] || rec.Header().Get("Content-Length") != "4" {
+			t.Errorf("range taking %s = %d %q %v", accept, rec.Code, rec.Body.String(), rec.Header())
+		}
+	}
+}

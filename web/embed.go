@@ -4,10 +4,14 @@ package web
 
 import (
 	"embed"
+	"io"
 	"io/fs"
 	"net/http"
 	"path"
 	"strings"
+	"time"
+
+	"github.com/unkeyed/byname/internal/encoding"
 )
 
 //go:embed all:dist
@@ -47,7 +51,9 @@ func handler(files fs.FS) http.Handler {
 				} else {
 					w.Header().Set("Cache-Control", "no-cache")
 				}
-				static.ServeHTTP(w, r)
+				if !serveCompressed(w, r, files, name) {
+					static.ServeHTTP(w, r)
+				}
 				return
 			}
 			// A missing file is a 404, never the app: a stale hashed chunk
@@ -63,4 +69,33 @@ func handler(files fs.FS) http.Handler {
 		w.Header().Set("Cache-Control", "no-cache")
 		_, _ = w.Write(index)
 	})
+}
+
+// serveCompressed answers with the copy of name that web/compress.mjs made in
+// a coding the client takes. It is false when there is none to send: fonts and
+// small files have no copies, and neither does a dist built without them.
+func serveCompressed(w http.ResponseWriter, r *http.Request, files fs.FS, name string) bool {
+	if _, err := fs.Stat(files, name+".gz"); err != nil {
+		return false
+	}
+	h := w.Header()
+	h.Set("Vary", "Accept-Encoding")
+	coding := encoding.Pick(r.Header, "br", "gzip")
+	if coding == "" {
+		return false
+	}
+	f, err := files.Open(name + map[string]string{"br": ".br", "gzip": ".gz"}[coding])
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	body, ok := f.(io.ReadSeeker)
+	if !ok {
+		return false
+	}
+	h.Set("Content-Encoding", coding)
+	// ServeContent takes the type from name. A Range counts compressed bytes,
+	// since those are the body of a response with a Content-Encoding.
+	http.ServeContent(w, r, name, time.Time{}, body)
+	return true
 }
