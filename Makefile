@@ -22,6 +22,20 @@ dev: web/dist/.gitkeep
 test: web/dist/.gitkeep
 	go test -skip '$(GO_TEST_SKIP)' ./...
 
+# Keep the disposable cluster warm between runs. Compose chooses a free port.
+.PHONY: test-fast
+test-fast: web/dist/.gitkeep
+	docker compose up -d --wait test-db
+	@set -e; addr=$$(docker compose port test-db 5432); \
+		template=byname_template_$$$$; \
+		docker compose exec -T test-db createdb -U byname "$$template"; \
+		trap 'docker compose exec -T test-db dropdb -U byname "$$template"' EXIT; \
+		MIGRATION_DATABASE_URL="postgres://byname:byname@$$addr/$$template?sslmode=disable" \
+			go run ./cmd/byname migrate; \
+		BYNAME_TEST_TEMPLATE="$$template" \
+		TEST_DATABASE_URL="postgres://byname:byname@$$addr/byname?sslmode=disable" \
+		go test -skip '$(GO_TEST_SKIP)' $(TEST_FLAGS) $(or $(PKG),./...)
+
 lint: web/dist/.gitkeep
 	@test -z "$$(gofmt -l .)" || { gofmt -l .; echo "run: gofmt -w ."; exit 1; }
 	go vet ./...
