@@ -51,7 +51,20 @@ type QuestionTable struct {
 	PreviousRunID *int64        `json:"previous_run_id"`
 	Columns       []Series      `json:"columns" jsonschema:"one per pair, endpoint and fidelity in scope, in pair order"`
 	Rows          []QuestionRow `json:"rows" jsonschema:"in question order"`
+	summary       ComparisonSummary
 }
+
+// ComparisonSummary includes pairs present only in the previous run,
+// which have no cell in the current table.
+type ComparisonSummary struct {
+	Counts map[panel.Outcome]int
+	Net    int
+	Move   panel.Move
+}
+
+// Summary returns the comparison used to populate the table, or the
+// zero value on the first run.
+func (t QuestionTable) Summary() ComparisonSummary { return t.summary }
 
 // The questions table and its comparison need the same samples. Fetch
 // both runs together without citation counts, fan-out or brand mentions.
@@ -110,6 +123,7 @@ func (s *Service) readRunQuestions(ctx context.Context, runID int64, sc Scope) (
 		if err != nil {
 			return QuestionTable{}, err
 		}
+		out.summary = ComparisonSummary{Counts: c.Counts, Net: c.Net, Move: c.Move}
 		for _, p := range c.Pairs {
 			outcomes[key{p.QuestionID, p.PairID}] = p.Outcome
 		}

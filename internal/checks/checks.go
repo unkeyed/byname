@@ -200,6 +200,17 @@ func queue(ctx context.Context, tx pgx.Tx, trigger Trigger) (Run, error) {
 // intervals catches up with one check, not one per missed interval.
 func (s *Service) ClaimDue(ctx context.Context) (int64, error) {
 	now := s.now()
+	// Avoid loading settings and checking readiness on idle ticks. A due
+	// schedule is only a hint until we recheck it under the locks below.
+	var paused bool
+	var next *time.Time
+	if err := s.db.QueryRow(ctx, `SELECT checks_paused, next_check_at FROM instance_settings`).Scan(&paused, &next); err != nil {
+		return 0, err
+	}
+	if paused || next == nil || next.After(now) {
+		return 0, nil
+	}
+
 	settings, err := s.config.Settings(ctx)
 	if err != nil {
 		return 0, err
@@ -268,6 +279,13 @@ func (s *Service) Work(ctx context.Context) error {
 // none or another process's lease on one has not passed. Lease times are
 // the database's clock, so processes with skewed clocks agree.
 func (s *Service) claim(ctx context.Context) (int64, error) {
+	// Skip the lease transaction on idle polls. A run queued just after
+	// this read is picked up on the next wake or tick. The UPDATE still
+	// checks for open work and competing leases under the lock.
+	var open bool
+	if err := s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM run WHERE status IN ('queued', 'running'))`).Scan(&open); err != nil || !open {
+		return 0, err
+	}
 	var id int64
 	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(`+leaseLock+`)`); err != nil {

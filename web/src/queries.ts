@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery, type QueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useIsMutating, useQuery, type QueryClient } from "@tanstack/react-query";
 import { useLoading } from "./ui";
 import { reviewOpen } from "./pages/settings/mcpserver/model";
 import { api, type Grouping, type Line, type ResultsFilter, type Run, type Scope, type SearchStatus, type SocialMentionQuery } from "./api";
@@ -186,8 +186,22 @@ export const useQuestions = () =>
 export const useCan = (scope: Scope) => useMe().data?.scopes.includes(scope) ?? false;
 export const useIsAdmin = () => useMe().data?.role === "admin";
 
-/** The notifications list and unread count, checked every minute. */
-export const useNotifications = () => useQuery({ queryKey: keys.notifications, queryFn: () => api.alerts.list({ limit: 100 }), refetchInterval: 60_000 });
+const notificationList = { queryKey: keys.notifications, queryFn: () => api.alerts.list({ limit: 100 }) };
+export const notificationCountKey = [...keys.notifications, "count"] as const;
+export const useNotifications = () => useQuery({ ...notificationList, refetchInterval: 60_000, staleTime: 0 });
+
+/** On the page the bell only observes the list. Elsewhere wait for any optimistic read before polling. */
+export function useBellCount(onPage: boolean) {
+  const reading = useIsMutating({ mutationKey: keys.notifications });
+  const query = useQuery({
+    queryKey: onPage ? notificationList.queryKey : notificationCountKey,
+    queryFn: onPage ? notificationList.queryFn : api.alerts.count,
+    enabled: !onPage && !reading,
+    refetchInterval: onPage ? false : 60_000,
+    staleTime: 0,
+  });
+  return query.data?.unread ?? 0;
+}
 
 export const isOpen = (r: Run) => r.status === "queued" || r.status === "running";
 
