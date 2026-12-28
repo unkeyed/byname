@@ -233,6 +233,8 @@ func parseReview(text string) (ToolReview, error) {
 	return r, nil
 }
 
+const openReviewSQL = `SELECT EXISTS (SELECT 1 FROM job_run WHERE job = 'mcp_review' AND status IN ('queued', 'running'))`
+
 // StartReview queues a review of the newest grade's tools, which the
 // scheduler starts within a minute. A review already queued or running is
 // returned as it is, so asking twice never pays twice.
@@ -265,7 +267,7 @@ func (s *Service) StartReview(ctx context.Context) (Server, error) {
 			return err
 		}
 		var open bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM job_run WHERE job = 'mcp_review' AND status IN ('queued', 'running'))`).Scan(&open); err != nil || open {
+		if err := tx.QueryRow(ctx, openReviewSQL).Scan(&open); err != nil || open {
 			return err
 		}
 		_, err := tx.Exec(ctx, `INSERT INTO job_run (job, trigger, status, started_at) VALUES ('mcp_review', 'run_now', 'queued', $1)`, s.now())
@@ -282,6 +284,12 @@ type reviewStop struct{ status, msg string }
 func (e *reviewStop) Error() string { return e.msg }
 
 func (s *Service) Tick(ctx context.Context) error {
+	// A review queued after this check waits for the next tick. Only the
+	// lock holder can decide that a running review was interrupted.
+	var open bool
+	if err := s.db.QueryRow(ctx, openReviewSQL).Scan(&open); err != nil || !open {
+		return err
+	}
 	unlock, ok, err := db.TryLock(ctx, s.db, reviewLock)
 	if err != nil || !ok {
 		return err

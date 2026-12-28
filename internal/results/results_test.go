@@ -190,6 +190,28 @@ func TestPromptsKeepRunsWhereAllQuestionsWereRetired(t *testing.T) {
 	}
 }
 
+func TestCompareRunIDs(t *testing.T) {
+	e := setup(t)
+	run := e.check(t)
+	c, err := e.results.Compare(ctx, run, run)
+	if err != nil || c.Counts[panel.Unchanged] != 12 {
+		t.Fatalf("compare same run = %v, %v, want all 12 pairs unchanged", c.Counts, err)
+	}
+	for _, tc := range []struct {
+		before, after int64
+		want          string
+	}{
+		{-1, -2, "no run -1"},
+		{run, -2, "no run -2"},
+		{-1, run, "no run -1"},
+	} {
+		_, err := e.results.Compare(ctx, tc.before, tc.after)
+		if !errors.Is(err, core.ErrNotFound) || !strings.HasSuffix(err.Error(), tc.want) {
+			t.Errorf("Compare(%d, %d) = %v, want %s", tc.before, tc.after, err, tc.want)
+		}
+	}
+}
+
 func TestSeriesFollowQuestionVersionsAndSplitOnFidelity(t *testing.T) {
 	e := setup(t)
 	first := e.check(t)

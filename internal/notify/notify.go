@@ -357,8 +357,9 @@ type AlertList struct {
 }
 
 type AlertQuery struct {
-	Unread bool `json:"unread,omitempty" jsonschema:"only notifications the caller's person has not read"`
-	Limit  int  `json:"limit,omitempty" jsonschema:"at most this many, 1 to 200, default 50"`
+	CountOnly bool `json:"-"` // HTTP only. Keep list_alerts' MCP input unchanged.
+	Unread    bool `json:"unread,omitempty" jsonschema:"only notifications the caller's person has not read"`
+	Limit     int  `json:"limit,omitempty" jsonschema:"at most this many, 1 to 200, default 50"`
 }
 
 // visibleKinds is the kinds a caller may read alerts of.
@@ -384,6 +385,11 @@ func (s *Service) Alerts(ctx context.Context, a core.Actor, q AlertQuery) (Alert
 	}
 	kinds := visibleKinds(a)
 	out := AlertList{Alerts: []Alert{}}
+	if q.CountOnly {
+		n, err := s.unread(ctx, kinds, a.UserID)
+		out.Unread = n
+		return out, err
+	}
 	rows, err := s.db.Query(ctx, `SELECT a.id, a.kind, a.payload, a.created_at, r.alert_id IS NOT NULL
 		FROM alert a LEFT JOIN alert_read r ON r.alert_id = a.id AND r.user_id = $2
 		WHERE a.kind = ANY ($1) AND (NOT $3 OR r.alert_id IS NULL)
