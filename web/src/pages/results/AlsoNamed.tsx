@@ -1,12 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Link } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type OtherBrand, type OtherBrands, type ResultsFilter } from "../../api";
 import { BrandMark } from "../../brandmark";
 import { money } from "../../money";
 import { keys, useBrandBackfill, useCan, useOtherBrands, useOtherBrandsSettings } from "../../queries";
-import { Button, Card, CardHeader, cx, Dialog, DialogBody, EmptyState, ErrorNote, Pending, Spinner } from "../../ui";
+import { Button, Card, CardHeader, cx, Dialog, DialogBody, EmptyState, ErrorNote, focusInPlace, Pending, Spinner } from "../../ui";
 import { useView } from "../../view";
+import { first, shown, step } from "./shown";
 
 /** Where the settings for finding other brands live. */
 export const otherBrandsSettings = "/settings/competitors#other-brands";
@@ -30,22 +32,31 @@ function changeText(b: OtherBrand, previous: number): string {
   return `${b.change > 0 ? "Up" : "Down"} ${Math.abs(b.change)} since check #${previous}`;
 }
 
-const shown = 8;
-
 /** The brands answers in range named that you don't track, with Track and Not a competitor. */
 export function AlsoNamed({ filter }: { filter: ResultsFilter }) {
   const list = useOtherBrands(filter);
   const settings = useOtherBrandsSettings();
   const canEdit = useCan("config:write");
   const actions = useBrandActions();
-  const [all, setAll] = useState(false);
+  const [limit, setLimit] = useState(first);
+  const listed = useRef<HTMLUListElement>(null);
+  const footer = useRef<HTMLDivElement>(null);
   const [hiddenOpen, setHiddenOpen] = useState(false);
   if (list.isPending || settings.isPending) return <Pending />;
   if (list.isError) return <ErrorNote error={list.error} />;
   const d = list.data;
   const s = settings.data;
   const on = !!s?.find.on && !!s.has_token;
-  const rows = all ? d.brands : d.brands.slice(0, shown);
+  const { count, more, fewer } = shown(d.brands.length, limit);
+  // New rows land above the button, so the keyboard and a screen reader carry on from the first of them.
+  const showMore = () => {
+    flushSync(() => setLimit(count + step));
+    focusInPlace(listed.current?.children[count] as HTMLElement | null);
+  };
+  const showFewer = () => {
+    flushSync(() => setLimit(first));
+    footer.current?.querySelector("button")?.focus();
+  };
   return (
     <Card className={cx(list.isPlaceholderData && "opacity-60")}>
       <span id="also-named" className="block scroll-mt-4" />
@@ -70,16 +81,26 @@ export function AlsoNamed({ filter }: { filter: ResultsFilter }) {
         </div>
       ) : (
         <>
-          <ul className="divide-y divide-line border-t border-line">
-            {rows.map((b) => (
+          <ul ref={listed} className="divide-y divide-line border-t border-line">
+            {d.brands.slice(0, count).map((b) => (
               <Row key={b.brand_id} b={b} d={d} canEdit={canEdit} actions={actions} />
             ))}
           </ul>
-          {d.brands.length > shown && (
-            <div className="border-t border-line px-4 py-1">
-              <Button size="sm" variant="ghost" onClick={() => setAll(!all)}>
-                {all ? "Show fewer" : `Show all ${d.brands.length}`}
-              </Button>
+          {(more > 0 || fewer) && (
+            <div ref={footer} className="flex flex-wrap items-center gap-1 border-t border-line px-4 py-1">
+              {more > 0 && (
+                <Button size="sm" variant="ghost" onClick={showMore}>
+                  Show {more} more
+                </Button>
+              )}
+              {fewer && (
+                <Button size="sm" variant="ghost" onClick={showFewer}>
+                  Show fewer
+                </Button>
+              )}
+              <span role="status" className="ml-auto text-xs text-muted tabular-nums">
+                {count.toLocaleString()} of {d.brands.length.toLocaleString()} brands
+              </span>
             </div>
           )}
         </>
@@ -96,7 +117,7 @@ function Row({ b, d, canEdit, actions }: { b: OtherBrand; d: OtherBrands; canEdi
   const view = useView();
   const busy = (actions.track.isPending && actions.track.variables === b.brand_id) || (actions.hide.isPending && actions.hide.variables === b.brand_id);
   return (
-    <li className="flex flex-col gap-2 px-4 py-3 md:flex-row md:items-start md:gap-4">
+    <li tabIndex={-1} className="flex flex-col gap-2 px-4 py-3 md:flex-row md:items-start md:gap-4">
       <div className="flex min-w-0 flex-1 items-start gap-3">
         <BrandMark id={b.brand_id} name={b.name} size={28} />
         <div className="min-w-0 flex-1">
