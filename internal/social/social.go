@@ -144,6 +144,7 @@ type settings struct {
 	// on is social turned on and onboarding finished: nothing is
 	// searched otherwise.
 	on           bool
+	fetchDue     bool // Set only on scheduler ticks.
 	enabled      bool
 	terms        []string
 	defaults     []string
@@ -162,6 +163,12 @@ type settings struct {
 }
 
 func (s *Service) settings(ctx context.Context) (settings, error) {
+	return s.loadSettings(ctx, false)
+}
+
+// On a scheduler tick only a due fetch needs the brand and networks.
+// Digest scheduling uses the instance settings alone.
+func (s *Service) loadSettings(ctx context.Context, tick bool) (settings, error) {
 	var st settings
 	var zone string
 	var stored []string
@@ -181,6 +188,12 @@ func (s *Service) settings(ctx context.Context) (settings, error) {
 	}
 	var name string
 	var domains, aliases []string
+	if tick {
+		st.fetchDue = st.on && (st.lastStartsAt == nil || !st.lastStartsAt.Add(time.Duration(st.every)*time.Hour).After(s.now()))
+		if !st.fetchDue {
+			return st, nil
+		}
+	}
 	err = s.db.QueryRow(ctx, `SELECT name, domains, aliases FROM brand WHERE kind = 'self'`).Scan(&name, &domains, &aliases)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return st, err
