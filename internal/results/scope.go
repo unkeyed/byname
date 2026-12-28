@@ -53,6 +53,18 @@ const (
 	counted     = ` AND q.counts_in_scores `
 )
 
+// linesFrom and linesWhere are scopedFrom, scopedWhere and counted over
+// what the answers add up to, one row per run, pair, endpoint and
+// fidelity. A line without calls holds only answers that count in no
+// score. brandLinesFrom has a row for each brand a line's answers named.
+const (
+	linesFrom      = ` FROM run_line_now a JOIN surface_model m ON m.id = a.surface_model_id `
+	brandLinesFrom = ` FROM run_line_brand_now a JOIN surface_model m ON m.id = a.surface_model_id
+		JOIN brand b ON b.id = a.brand_id AND b.kind <> 'technology' `
+	inLines    = ` WHERE ($1::timestamptz IS NULL OR a.started >= $1) AND ` + pairFilter
+	linesWhere = inLines + `AND a.calls > 0 `
+)
+
 // lineKey selects the five columns of the Series a row belongs to under
 // grouping $4. A surface line has pair id 0 and no model.
 const lineKey = `CASE WHEN $4::text = 'surface' THEN 0 ELSE m.id END, m.surface_key,

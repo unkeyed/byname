@@ -54,9 +54,9 @@ func (s *Service) Rates(ctx context.Context, since *time.Time, sc Scope, by Grou
 }
 
 func (s *Service) readRates(ctx context.Context, since *time.Time, sc Scope, by Grouping) ([]RateSeries, error) {
-	rows, err := s.db.Query(ctx, `SELECT `+lineKey+`, a.run_id, coalesce(r.started_at, r.queued_at), min(m.id), `+lineModels+`,
-			count(*), count(*) FILTER (WHERE a.status <> 'failed'), count(*) FILTER (WHERE a.mentioned), count(*) FILTER (WHERE a.cited)`+
-		scopedFrom+scopedWhere+counted+`GROUP BY 1, 2, 3, 4, 5, 6, 7 ORDER BY 6`, scopeArgs(since, sc, by)...)
+	rows, err := s.db.Query(ctx, `SELECT `+lineKey+`, a.run_id, a.started, min(m.id), `+lineModels+`,
+			sum(a.calls), sum(a.answered), sum(a.mentioned), sum(a.cited)`+
+		linesFrom+linesWhere+`GROUP BY 1, 2, 3, 4, 5, 6, 7 ORDER BY 6`, scopeArgs(since, sc, by)...)
 	if err != nil {
 		return nil, err
 	}
@@ -149,9 +149,8 @@ func (s *Service) readShare(ctx context.Context, since *time.Time, sc Scope) ([]
 		run    int64
 	}
 	brands := map[key][]BrandShare{}
-	rows, err := s.db.Query(ctx, `SELECT `+lineKey+`, a.run_id, b.id, b.name, b.kind, count(*)`+scopedFrom+`
-			JOIN brand_mention bm ON bm.answer_id = a.id JOIN brand b ON b.id = bm.brand_id AND b.kind <> 'technology'`+
-		scopedWhere+counted+`GROUP BY 1, 2, 3, 4, 5, 6, 7 ORDER BY count(*) DESC, b.name`, scopeArgs(since, sc, ByPair)...)
+	rows, err := s.db.Query(ctx, `SELECT `+lineKey+`, a.run_id, b.id, b.name, b.kind, sum(a.mentions)`+
+		brandLinesFrom+inLines+`GROUP BY 1, 2, 3, 4, 5, 6, 7 ORDER BY sum(a.mentions) DESC, b.name`, scopeArgs(since, sc, ByPair)...)
 	if err != nil {
 		return nil, err
 	}
@@ -216,17 +215,12 @@ func (s *Service) Summary(ctx context.Context, since *time.Time, sc Scope) ([]Ru
 func (s *Service) readSummary(ctx context.Context, since *time.Time, sc Scope) ([]RunSummary, error) {
 	// Count answers and mentions separately. An answer with several brands
 	// counts once, without running a separate aggregate for every answer.
-	rows, err := s.db.Query(ctx, `WITH selected AS (
-			SELECT a.id, a.run_id, coalesce(r.started_at, r.queued_at) AS started, a.status, a.mentioned, a.cited`+
-		scopedFrom+scopedWhere+counted+`
-		), totals AS (
-			SELECT run_id, started, count(*) FILTER (WHERE status <> 'failed') AS answered,
-				count(*) FILTER (WHERE mentioned) AS mentioned, count(*) FILTER (WHERE cited) AS cited
-			FROM selected GROUP BY run_id, started
+	rows, err := s.db.Query(ctx, `WITH totals AS (
+			SELECT a.run_id, a.started, sum(a.answered) AS answered, sum(a.mentioned) AS mentioned, sum(a.cited) AS cited`+
+		linesFrom+linesWhere+`GROUP BY a.run_id, a.started
 		), mentions AS (
-			SELECT s.run_id, count(*) AS brands, count(*) FILTER (WHERE b.kind = 'self') AS self
-			FROM selected s JOIN brand_mention bm ON bm.answer_id = s.id
-			JOIN brand b ON b.id = bm.brand_id AND b.kind <> 'technology' GROUP BY s.run_id
+			SELECT a.run_id, sum(a.mentions) AS brands, sum(a.mentions) FILTER (WHERE b.kind = 'self') AS self`+
+		brandLinesFrom+inLines+`GROUP BY a.run_id
 		)
 		SELECT t.run_id, t.started, t.answered, t.mentioned, t.cited, coalesce(m.brands, 0), coalesce(m.self, 0)
 		FROM totals t LEFT JOIN mentions m USING (run_id) ORDER BY t.run_id`, scopeArgs(since, sc, "")[:3]...)
