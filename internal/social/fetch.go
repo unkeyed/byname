@@ -25,9 +25,9 @@ import (
 var lock = db.EntityLock("byname.social")
 
 // Tick is the scheduler's call each minute: fetch when the period since
-// the last fetch has passed, then emit the digest of a period that has
-// ended. It holds an advisory lock and returns at once when another
-// process holds it.
+// the last fetch has passed, store verdicts for new posts or changed
+// rules, then emit the digest of a period that has ended. It holds an
+// advisory lock and returns at once when another process holds it.
 func (s *Service) Tick(ctx context.Context) error {
 	return s.locked(ctx, func() error {
 		st, err := s.loadSettings(ctx, true)
@@ -38,7 +38,7 @@ func (s *Service) Tick(ctx context.Context) error {
 		if st.fetchDue {
 			fetchErr = s.fetchNow(ctx, st)
 		}
-		return errors.Join(fetchErr, s.digestIfDue(ctx, st))
+		return errors.Join(fetchErr, s.refreshVerdicts(ctx), s.digestIfDue(ctx, st))
 	})
 }
 
