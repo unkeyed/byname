@@ -14,6 +14,7 @@ import (
 
 	"github.com/unkeyed/byname/internal/checks/checkstest"
 	"github.com/unkeyed/byname/internal/core"
+	"github.com/unkeyed/byname/internal/db"
 	"github.com/unkeyed/byname/internal/engines/tregtest"
 	"github.com/unkeyed/byname/internal/mcpgrade"
 )
@@ -234,6 +235,38 @@ func TestStartReviewNeedsAGradeToolsAndAToken(t *testing.T) {
 	}
 	if n := e.count(`SELECT count(*) FROM job_run`); n != 0 {
 		t.Errorf("%d jobs queued by refused starts", n)
+	}
+}
+
+func TestTickSkipsFinishedReviews(t *testing.T) {
+	e := newEnv(t)
+	if _, err := e.db.Exec(e.ctx, `INSERT INTO job_run (job, trigger, status, started_at, finished_at) VALUES ('mcp_review', 'run_now', 'completed', now(), now())`); err != nil {
+		t.Fatal(err)
+	}
+	before := e.db.Stat().AcquireCount()
+	if err := e.svc.Tick(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.db.Stat().AcquireCount() - before; got != 1 {
+		t.Fatalf("idle tick acquired %d connections, want only the queue check", got)
+	}
+}
+
+func TestTickLeavesAnotherWorkersReviewRunning(t *testing.T) {
+	e := newEnv(t)
+	unlock, err := db.Lock(e.ctx, e.db, db.EntityLock("byname.mcpgrade.review"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlock()
+	if _, err := e.db.Exec(e.ctx, `INSERT INTO job_run (job, trigger, status, started_at) VALUES ('mcp_review', 'run_now', 'running', now())`); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.Tick(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if e.count(`SELECT count(*) FROM job_run WHERE job = 'mcp_review' AND status = 'running' AND finished_at IS NULL`) != 1 {
+		t.Fatal("tick interrupted the worker holding the review lock")
 	}
 }
 
