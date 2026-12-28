@@ -101,6 +101,8 @@ type PairInput struct {
 const pairColumns = `id, surface_key, coalesce(model, ''), fidelity, force_web_search, enabled, coalesce(paused_reason, ''),
 	last_tested_at, coalesce(test_status, ''), test_searched`
 
+const selectPairs = `SELECT ` + pairColumns + ` FROM surface_model ORDER BY id`
+
 func scanPair(r pgx.CollectableRow) (Pair, error) {
 	var p Pair
 	return p, r.Scan(&p.ID, &p.Surface, &p.Model, &p.Fidelity, &p.ForceWebSearch, &p.Enabled, &p.PausedReason,
@@ -114,14 +116,20 @@ type surfaceState struct {
 	baseURL string
 }
 
+const selectSurfaceStates = `SELECT key, enabled, route, coalesce(base_url, '') FROM surface`
+
 func (s *Service) surfaceStates(ctx context.Context, q querier) (map[engines.Surface]surfaceState, error) {
+	rows, err := q.Query(ctx, selectSurfaceStates)
+	if err != nil {
+		return nil, err
+	}
+	return collectSurfaceStates(rows)
+}
+
+func collectSurfaceStates(rows pgx.Rows) (map[engines.Surface]surfaceState, error) {
 	out := map[engines.Surface]surfaceState{}
 	for _, spec := range engines.All() {
 		out[spec.Surface] = surfaceState{route: engines.RouteTreg}
-	}
-	rows, err := q.Query(ctx, `SELECT key, enabled, route, coalesce(base_url, '') FROM surface`)
-	if err != nil {
-		return nil, err
 	}
 	for rows.Next() {
 		var k engines.Surface
@@ -150,7 +158,7 @@ func (s *Service) Surfaces(ctx context.Context) ([]Surface, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.db.Query(ctx, `SELECT `+pairColumns+` FROM surface_model ORDER BY id`)
+	rows, err := s.db.Query(ctx, selectPairs)
 	if err != nil {
 		return nil, err
 	}
@@ -158,11 +166,15 @@ func (s *Service) Surfaces(ctx context.Context) ([]Surface, error) {
 	if err != nil {
 		return nil, err
 	}
+	return surfacesOf(states, pairs, market), nil
+}
+
+func surfacesOf(states map[engines.Surface]surfaceState, pairs []Pair, market string) []Surface {
 	var out []Surface
 	for _, spec := range engines.All() {
 		out = append(out, surfaceOf(spec, states[spec.Surface], pairs, market))
 	}
-	return out, nil
+	return out
 }
 
 func surfaceOf(spec engines.Spec, st surfaceState, pairs []Pair, market string) Surface {

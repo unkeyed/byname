@@ -1,6 +1,10 @@
 package social
 
-import "context"
+import (
+	"context"
+
+	"github.com/jackc/pgx/v5"
+)
 
 // daysPerMonth is the average calendar month.
 const daysPerMonth = 365.25 / 12
@@ -25,14 +29,43 @@ type CostEstimate struct {
 // CostEstimate prices a month of social searches at the current settings,
 // counting one call per network and term each fetch.
 func (s *Service) CostEstimate(ctx context.Context) (CostEstimate, error) {
-	st, err := s.settings(ctx)
-	if err != nil {
+	var b pgx.Batch
+	estimate := s.QueueCostEstimate(&b)
+	if err := s.db.SendBatch(ctx, &b).Close(); err != nil {
 		return CostEstimate{}, err
 	}
 	_, token, err := s.keys.Treg(ctx)
 	if err != nil {
 		return CostEstimate{}, err
 	}
+	return estimate(token), nil
+}
+
+// QueueCostEstimate adds CostEstimate's reads to b. Once b has run, the
+// function it returns prices them, given whether a Treg token is stored.
+func (s *Service) QueueCostEstimate(b *pgx.Batch) func(token bool) CostEstimate {
+	st := settings{networkOn: map[Network]bool{}}
+	b.Queue(`SELECT s.social_enabled, s.social_fetch_every_hours, s.social_terms, coalesce(b.name, ''), b.domains,
+			ARRAY(SELECT network FROM social_network WHERE enabled)
+		FROM instance_settings s LEFT JOIN brand b ON b.kind = 'self'`).QueryRow(func(row pgx.Row) error {
+		var name string
+		var domains []string
+		var on []Network
+		if err := row.Scan(&st.enabled, &st.every, &st.terms, &name, &domains, &on); err != nil {
+			return err
+		}
+		if st.terms == nil {
+			st.terms = defaultTerms(name, domains)
+		}
+		for _, n := range on {
+			st.networkOn[n] = true
+		}
+		return nil
+	})
+	return func(token bool) CostEstimate { return st.costEstimate(token) }
+}
+
+func (st settings) costEstimate(token bool) CostEstimate {
 	out := CostEstimate{Enabled: st.enabled, FetchesPerMonth: daysPerMonth * 24 / float64(st.every), Terms: len(st.terms)}
 	for _, n := range st.networks(token) {
 		switch n.Route {
@@ -47,5 +80,5 @@ func (s *Service) CostEstimate(ctx context.Context) (CostEstimate, error) {
 	if st.enabled {
 		out.MonthUSD = out.TregMonthUSD
 	}
-	return out, nil
+	return out
 }

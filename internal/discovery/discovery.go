@@ -36,6 +36,7 @@ type Config interface {
 	MatchRules(ctx context.Context) ([]panel.Brand, panel.MatchMode, error)
 	BrandChange(ctx context.Context, f func(pgx.Tx) error) error
 	Settings(ctx context.Context) (config.SettingsView, error)
+	QueueFinding(b *pgx.Batch) *config.Finding
 }
 
 type Service struct {
