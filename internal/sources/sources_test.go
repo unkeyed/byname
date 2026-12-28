@@ -296,6 +296,124 @@ func TestOneRequestAtATimePerHost(t *testing.T) {
 	}
 }
 
+// A site cited many times must not hold up every other one: each host gets a
+// page read before any gets a second, and new pages come before refreshes.
+func TestHostsTakeTurns(t *testing.T) {
+	e := setup(t)
+	pages := site{}
+	for i := range 6 {
+		pages[fmt.Sprintf("/%d", i)] = html(article("Contoso"))
+	}
+	var hosts []string
+	for range 3 {
+		hosts = append(hosts, strings.Replace(serve(t, pages).URL, "127.0.0.1", "localhost", 1))
+	}
+	// The host whose URLs sort first is the one with many pages, cited in
+	// either case.
+	slices.Sort(hosts)
+	for i := range 6 {
+		host := hosts[0]
+		if i%2 == 1 {
+			host = strings.Replace(host, "localhost", "LOCALHOST", 1)
+		}
+		e.cite(t, fmt.Sprintf("%s/%d", host, i))
+	}
+	e.cite(t, hosts[1]+"/0", hosts[2]+"/0")
+	svc := e.service(sources.Options{PerRound: 3})
+	if n, err := svc.Run(ctx); err != nil || n != 3 {
+		t.Fatalf("Run = %d, %v; want 3", n, err)
+	}
+	for i, host := range hosts {
+		if n := e.count(t, `SELECT count(*) FROM source_page WHERE lower(url) LIKE '`+host+`/%'`); n != 1 {
+			t.Errorf("host %d had %d pages read in the first round, want 1 each", i, n)
+		}
+	}
+	// Everything read so far is due a refresh, and still waits for the five
+	// pages never read.
+	e.now = e.now.Add(8 * 24 * time.Hour)
+	for range 2 {
+		if _, err := svc.Run(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := e.count(t, `SELECT count(*) FROM source_page`); n != 8 {
+		t.Errorf("%d pages read after three rounds of 3, want all 8 before any is read again", n)
+	}
+}
+
+// One site is asked one thing at a time, with a pause between two pages, also
+// when answers cite it over http and https and in different case.
+func TestOneSiteIsPacedAsOneHoweverItIsSpelled(t *testing.T) {
+	const delay = 60 * time.Millisecond
+	e := setup(t)
+	var mu sync.Mutex
+	var now, peak int
+	var pageEnd time.Time
+	var gaps []time.Duration
+	robots := map[string]int{}
+	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		scheme := "http"
+		if r.TLS != nil {
+			scheme = "https"
+		}
+		mu.Lock()
+		now++
+		peak = max(peak, now)
+		if !pageEnd.IsZero() {
+			gaps = append(gaps, time.Since(pageEnd))
+			pageEnd = time.Time{}
+		}
+		if r.URL.Path == "/robots.txt" {
+			robots[scheme]++
+		}
+		mu.Unlock()
+		time.Sleep(10 * time.Millisecond)
+		mu.Lock()
+		defer mu.Unlock()
+		now--
+		if r.URL.Path == "/robots.txt" {
+			if scheme == "https" {
+				fmt.Fprint(w, "User-agent: *\nDisallow: /private")
+				return
+			}
+			http.NotFound(w, r)
+			return
+		}
+		pageEnd = time.Now()
+		html(article("Contoso"))(w, r)
+	})
+	plain, secure := httptest.NewServer(h), httptest.NewTLSServer(h)
+	t.Cleanup(plain.Close)
+	t.Cleanup(secure.Close)
+	svc := sources.New(e.db, e.config, sources.Options{Hosts: 8, HostDelay: delay, Now: func() time.Time { return e.now }})
+	sources.ReachAt(svc, "site.example", strings.TrimPrefix(plain.URL, "http://"))
+	sources.ReachTLSAt(svc, "site.example", strings.TrimPrefix(secure.URL, "https://"))
+	e.cite(t, "http://site.example/a", "http://site.example/private", "https://site.example/b", "https://Site.Example/c", "https://site.example/private")
+	if n, err := svc.Run(ctx); err != nil || n != 5 {
+		t.Fatalf("Run = %d, %v; want 5", n, err)
+	}
+	if peak != 1 {
+		t.Errorf("the site saw %d requests at once, want 1", peak)
+	}
+	if len(gaps) == 0 {
+		t.Error("no request followed a page, want the pauses measured")
+	}
+	for _, g := range gaps {
+		if g < delay {
+			t.Errorf("a request came %v after a page, want at least %v", g, delay)
+		}
+	}
+	if robots["http"] != 1 || robots["https"] != 1 {
+		t.Errorf("robots.txt reads = %v, want one for each scheme", robots)
+	}
+	if p := e.page(t, "http://site.example/private"); p.status != "ok" {
+		t.Errorf("the http page = %+v, want it read: only https disallows it", p)
+	}
+	if p := e.page(t, "https://site.example/private"); p.status != "disallowed" {
+		t.Errorf("the https page = %+v, want its own robots.txt followed", p)
+	}
+}
+
 func TestRefetchIsIdempotent(t *testing.T) {
 	e := setup(t)
 	body := `<p>Contoso</p>`
