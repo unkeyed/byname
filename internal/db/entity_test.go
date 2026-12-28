@@ -51,13 +51,19 @@ func TestEntityBaselineMatchesPublic(t *testing.T) {
 		}
 	}
 	owned := slices.DeleteFunc(slices.Clone(public), func(r string) bool { return slices.Contains(db.SharedTables, r) })
+	// Every entity has its own copy of the trigger functions on its tables.
+	var triggers []string
+	if err := pool.QueryRow(ctx, `SELECT coalesce(array_agg(proname::text), '{}') FROM pg_proc
+		WHERE pronamespace = 'public'::regnamespace AND prorettype = 'trigger'::regtype`).Scan(&triggers); err != nil {
+		t.Fatal(err)
+	}
 
 	qualified := regexp.MustCompile(`\b(public|entity_[0-9]+)\.([a-z_][a-z0-9_]*)`)
 	normalize := func(schema string) func(string) string {
 		return func(s string) string {
 			return qualified.ReplaceAllStringFunc(s, func(m string) string {
 				p := qualified.FindStringSubmatch(m)
-				if p[1] == schema && (schema != "public" || slices.Contains(owned, p[2])) {
+				if p[1] == schema && (schema != "public" || slices.Contains(slices.Concat(owned, triggers), p[2])) {
 					return "S." + p[2]
 				}
 				return m
