@@ -247,6 +247,21 @@ func (s *Service) Run(ctx context.Context) (Server, error) {
 	return s.Server(ctx)
 }
 
+// QueueSealCheck adds to b the read that tells whether SealSecrets
+// has anything to do, and calls stale when it has.
+func (s *Service) QueueSealCheck(b *pgx.Batch, stale func()) {
+	b.Queue(`SELECT mcp_server_auth FROM instance_settings`).Query(func(rows pgx.Rows) error {
+		var sealed *string
+		_, err := pgx.ForEachRow(rows, []any{&sealed}, func() error {
+			if sealed != nil && !s.secrets.Current(*sealed) {
+				stale()
+			}
+			return nil
+		})
+		return err
+	})
+}
+
 func (s *Service) SealSecrets(ctx context.Context) (int, error) {
 	var sealed *string
 	err := s.db.QueryRow(ctx, `SELECT mcp_server_auth FROM instance_settings`).Scan(&sealed)

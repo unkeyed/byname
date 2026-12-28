@@ -46,6 +46,7 @@ func TestHistoryReportsLeaveCapacityForInteractiveReads(t *testing.T) {
 			"summary":     func() error { _, err := s.Summary(ctx, nil, sc); return err },
 			"share":       func() error { _, err := s.Share(ctx, nil, sc); return err },
 			"competitors": func() error { _, err := s.Competitors(ctx, nil, sc, results.BySurface); return err },
+			"others":      func() error { _, err := s.OtherBrands(ctx, nil, sc); return err },
 		} {
 			if err := read(); !errors.Is(err, db.ErrReportBusy) {
 				t.Fatalf("%s bypassed the report limit: %v", name, err)

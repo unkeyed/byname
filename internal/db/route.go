@@ -126,6 +126,38 @@ func (b bound) Begin(ctx context.Context) (pgx.Tx, error) { return b.p.Begin(b.b
 
 func (b bound) Acquire(ctx context.Context) (*pgxpool.Conn, error) { return b.p.Acquire(b.bind(ctx)) }
 
+// ReadEach sends the reads queue adds for each entity in one pipelined
+// transaction, each entity's against its own tables, so reading n entities
+// costs the round trips of one. queue must only add reads whose SQL is the
+// same for every entity. An error is any entity's, and leaves what the
+// others read incomplete.
+func ReadEach(ctx context.Context, pool Pool, all []Entity, queue func(*pgx.Batch, Entity)) error {
+	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		b := &pgx.Batch{}
+		for _, w := range all {
+			var schema *string // null leaves the role's own path, Home's
+			if w.Schema != Home {
+				s := pgx.Identifier{w.Schema.String()}.Sanitize()
+				schema = &s
+			}
+			b.Queue(setPath, schema, true).QueryRow(func(row pgx.Row) error {
+				var first *string
+				if err := row.Scan(nil, &first); err != nil {
+					return err
+				}
+				// As in RouteSchemas, a missing schema would read the
+				// first entity's tables.
+				if w.Schema != Home && (first == nil || *first != w.Schema.String()) {
+					return fmt.Errorf("db: entity schema %s is missing or not usable", w.Schema)
+				}
+				return nil
+			})
+			queue(b, w)
+		}
+		return tx.SendBatch(ctx, b).Close()
+	})
+}
+
 // KeyScope keeps keys an entity sends to a service every entity
 // shares, such as Treg's idempotency keys, apart from another entity's
 // same key: "" for the first entity, whose keys predate entities and
