@@ -25,8 +25,8 @@ import (
 // DefaultURL is the docker compose database.
 const DefaultURL = "postgres://byname:byname@localhost:5432/byname?sslmode=disable"
 
-// New creates a database named byname_test_<random>, applies every migration
-// and returns a pool on it. The database is dropped when the test ends.
+// New returns a private, fully migrated database and drops it after the test.
+// CI supplies a clean BYNAME_TEST_TEMPLATE migrated once for this run.
 func New(t testing.TB) *pgxpool.Pool {
 	t.Helper()
 	return Through(t, "")

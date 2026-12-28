@@ -1685,6 +1685,12 @@ paths:
         - apiKey: [results:read]
         - session: [results:read]
       parameters:
+        - name: count_only
+          in: query
+          description: Return the total unread count with an empty alerts array. The limit is still validated and does not cap the count.
+          schema:
+            type: boolean
+            default: false
         - name: unread
           in: query
           description: true for only the notifications the caller's person has not read.
