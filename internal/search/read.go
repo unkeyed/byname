@@ -132,14 +132,18 @@ func (s *Service) Summary(ctx context.Context, p Provider) (Summary, error) {
 	if err != nil || !ok {
 		return out, err
 	}
+	terms, err := s.terms.BrandedTerms(ctx)
+	if err != nil {
+		return out, err
+	}
 	cur := window(sc.anchor, HeadlineDays, sc.spec.StepDays)
-	c, err := s.period(ctx, sc, cur)
+	c, err := s.period(ctx, sc, cur, terms)
 	if err != nil {
 		return out, err
 	}
 	out.Current = &c
 	if prev := window(cur.from.add(-1), HeadlineDays, sc.spec.StepDays); !prev.to.before(sc.first) {
-		p, err := s.period(ctx, sc, prev)
+		p, err := s.period(ctx, sc, prev, terms)
 		if err != nil {
 			return out, err
 		}
@@ -150,13 +154,9 @@ func (s *Service) Summary(ctx context.Context, p Provider) (Summary, error) {
 
 // period sums the site totals inside w, and the searches whose rows lie
 // wholly inside it.
-func (s *Service) period(ctx context.Context, sc scope, w span) (Period, error) {
-	terms, err := s.terms.BrandedTerms(ctx)
-	if err != nil {
-		return Period{}, err
-	}
+func (s *Service) period(ctx context.Context, sc scope, w span, terms []string) (Period, error) {
 	p := Period{From: w.from.String(), To: w.to.String(), Days: w.days()}
-	err = s.db.QueryRow(ctx, `SELECT coalesce(sum(clicks), 0), coalesce(sum(impressions), 0), `+avgPosition+`, count(*),
+	err := s.db.QueryRow(ctx, `SELECT coalesce(sum(clicks), 0), coalesce(sum(impressions), 0), `+avgPosition+`, count(*),
 			(SELECT coalesce(sum(clicks) FILTER (WHERE `+branded("$5")+`), 0) FROM search_query_stats
 				WHERE provider = $1 AND site = $2 AND first_day >= $3 AND last_day <= $4),
 			(SELECT coalesce(sum(clicks) FILTER (WHERE NOT `+branded("$5")+`), 0) FROM search_query_stats

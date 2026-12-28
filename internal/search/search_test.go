@@ -777,3 +777,68 @@ func must[T any](v T, err error) T {
 	}
 	return v
 }
+
+type countingTerms struct {
+	calls int
+	terms []string
+}
+
+func (c *countingTerms) BrandedTerms(context.Context) ([]string, error) {
+	c.calls++
+	return c.terms, nil
+}
+
+func TestPeriodTermsPerRead(t *testing.T) {
+	e := newEnv(t)
+	terms := &countingTerms{}
+	svc := search.New(e.db, search.Options{Terms: terms})
+	for _, days := range []int{28, 90} {
+		in := search.GoalInput{Provider: search.Google, Metric: search.MetricNonBrandClicks, WindowDays: days, Target: 10, DueOn: "2028-03-15"}
+		if _, err := e.svc.UpsertGoal(e.ctx, in); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := svc.Summary(e.ctx, search.Google); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Goals(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if terms.calls != 0 {
+		t.Fatalf("loaded terms %d times without data", terms.calls)
+	}
+
+	for _, n := range []int{3, 31} {
+		e.fake.SetRows(domainProperty, searchtest.Row{Date: e.day(n), Query: "fernhollow pricing", Page: prefixProperty, Clicks: 5, Impressions: 10, Position: 1})
+	}
+	e.connectServiceAccount(domainProperty)
+	e.sync()
+
+	check := func(want int64) {
+		t.Helper()
+		terms.calls = 0
+		sum, err := svc.Summary(e.ctx, search.Google)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if terms.calls != 1 || sum.Current == nil || sum.Previous == nil || sum.Current.NonBrandClicks != want || sum.Previous.NonBrandClicks != want {
+			t.Fatalf("summary loaded terms %d times, current %+v previous %+v, want %d non-brand clicks each", terms.calls, sum.Current, sum.Previous, want)
+		}
+		terms.calls = 0
+		goals, err := svc.Goals(e.ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if terms.calls != 1 || len(goals) != 2 {
+			t.Fatalf("got %d goals and %d terms reads, want 2 and 1", len(goals), terms.calls)
+		}
+		for i, value := range []int64{want, 2 * want} {
+			if p := goals[i].Progress; p == nil || p.Value != value {
+				t.Fatalf("%d-day progress = %+v, want %d non-brand clicks", goals[i].WindowDays, p, value)
+			}
+		}
+	}
+	check(5)
+	terms.terms = []string{"fernhollow"}
+	check(0)
+}
