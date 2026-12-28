@@ -1,11 +1,8 @@
 package results
 
 import (
-	"cmp"
 	"context"
 	"errors"
-	"maps"
-	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -56,84 +53,89 @@ func (s *Service) OtherBrands(ctx context.Context, since *time.Time, sc Scope) (
 	if err := sc.check(); err != nil {
 		return OtherBrands{}, err
 	}
+	return s.others.history(ctx, s.db, rangeKey{since: sinceKey(since), scope: sc}, func(ctx context.Context) (OtherBrands, error) {
+		return s.readOtherBrands(ctx, since, sc)
+	})
+}
+
+func (s *Service) readOtherBrands(ctx context.Context, since *time.Time, sc Scope) (OtherBrands, error) {
 	out := OtherBrands{Brands: []OtherBrand{}}
-	args := scopeArgs(since, sc, ByPair)[:3]
-	err := s.db.QueryRow(ctx, `SELECT count(*) FILTER (WHERE a.status <> 'failed'),
-			count(*) FILTER (WHERE a.status <> 'failed' AND EXISTS (SELECT 1 FROM brand_call c WHERE c.purpose = 'find' AND c.answer_id = a.id AND c.status = 'ok')),
-			coalesce(max(a.run_id), 0), (SELECT count(*) FROM brand WHERE kind = 'hidden'),
-			(SELECT other_brands_min_questions FROM instance_settings)`+scopedFrom+scopedWhere+counted, args...).
-		Scan(&out.Answered, &out.Read, &out.LatestRun, &out.Hidden, &out.MinQuestions)
+	runs, pairs, err := s.othersScope(ctx, since, sc)
+	if err != nil {
+		return out, err
+	}
+	err = s.db.QueryRow(ctx, `WITH t AS (SELECT count(*) FILTER (WHERE a.status <> 'failed') AS answered,
+				count(*) FILTER (WHERE a.status <> 'failed' AND EXISTS (SELECT 1 FROM brand_call c WHERE c.purpose = 'find' AND c.answer_id = a.id AND c.status = 'ok')) AS read,
+				coalesce(max(a.run_id), 0) AS latest`+othersFrom+othersWhere+`)
+		SELECT answered, read, latest,
+			coalesce((SELECT r.id FROM run r WHERE r.id < latest AND EXISTS (SELECT 1 FROM answer a WHERE a.run_id = r.id AND `+othersPairs+`)
+				ORDER BY r.id DESC LIMIT 1), 0),
+			(SELECT count(*) FROM brand WHERE kind = 'hidden'), (SELECT other_brands_min_questions FROM instance_settings)
+		FROM t`, runs, pairs).
+		Scan(&out.Answered, &out.Read, &out.LatestRun, &out.PreviousRun, &out.Hidden, &out.MinQuestions)
 	if err != nil || out.LatestRun == 0 {
 		return out, err
 	}
-	err = s.db.QueryRow(ctx, `SELECT coalesce(max(a.run_id), 0) FROM answer a JOIN surface_model m ON m.id = a.surface_model_id
-		WHERE a.run_id < $1 AND ($2::text = '' OR m.surface_key = $2) AND ($3::text = '' OR m.model = $3)`,
-		out.LatestRun, string(sc.Surface), sc.Model).Scan(&out.PreviousRun)
-	if err != nil {
-		return out, err
-	}
 	// A brand is listed once answers to enough different questions offered
-	// it as a choice; one named only as a tool or an example never is.
-	rows, err := s.db.Query(ctx, `SELECT b.id, b.name, coalesce(b.domains[1], ''), count(*),
-			count(*) FILTER (WHERE a.run_id = $4), (SELECT count(*) FROM discovered_mention d2 JOIN answer a2 ON a2.id = d2.answer_id
-				JOIN surface_model m2 ON m2.id = a2.surface_model_id JOIN question q2 ON q2.id = a2.question_id
-				WHERE d2.brand_id = b.id AND a2.run_id = $5 AND a2.status <> 'failed' AND q2.counts_in_scores AND d2.offered IS NOT FALSE
-				AND ($2::text = '' OR m2.surface_key = $2) AND ($3::text = '' OR m2.model = $3))`+scopedFrom+`
-			JOIN discovered_mention d ON d.answer_id = a.id AND d.offered IS NOT FALSE JOIN brand b ON b.id = d.brand_id AND b.kind = 'untracked'`+
-		scopedWhere+counted+`AND a.status <> 'failed' GROUP BY b.id
-			HAVING count(DISTINCT a.question_id) >= (SELECT other_brands_min_questions FROM instance_settings)
-			ORDER BY count(*) DESC, lower(b.name)`,
-		append(args, out.LatestRun, out.PreviousRun)...)
+	// it as a choice; one named only as a tool or an example never is. The
+	// answers are counted once, by brand and question, and everything about
+	// a brand adds up from its questions. Versions of a question can share
+	// their words, so the id settles what the text leaves tied.
+	const top = ` ORDER BY o.named DESC, q.text COLLATE "C", q.id))[1:3]`
+	rows, err := s.db.Query(ctx, `WITH offered AS (
+			SELECT d.brand_id, a.question_id, count(*) AS named, count(*) FILTER (WHERE a.run_id = $3) AS latest`+
+		othersFrom+offeredIn+othersWhere+`AND a.status <> 'failed' GROUP BY 1, 2
+		), previous AS (
+			SELECT d.brand_id, count(*) AS named`+othersFrom+offeredIn+` WHERE a.run_id = $4 AND `+othersPairs+`AND a.status <> 'failed' GROUP BY 1
+		)
+		SELECT b.id, b.name, coalesce(b.domains[1], ''), sum(o.named)::bigint, sum(o.latest)::bigint, coalesce(max(p.named), 0),
+			(array_agg(q.id`+top+`, (array_agg(q.text`+top+`, (array_agg(o.named`+top+`
+		FROM offered o JOIN question q ON q.id = o.question_id JOIN brand b ON b.id = o.brand_id AND b.kind = 'untracked'
+			LEFT JOIN previous p ON p.brand_id = b.id
+		GROUP BY b.id HAVING count(*) >= $5 ORDER BY 4 DESC, lower(b.name)`,
+		runs, pairs, out.LatestRun, out.PreviousRun, out.MinQuestions)
 	if err != nil {
 		return out, err
 	}
-	byID := map[int64]int{}
-	for rows.Next() {
-		var b OtherBrand
-		if err := rows.Scan(&b.BrandID, &b.Name, &b.Domain, &b.Named, &b.Latest, &b.Previous); err != nil {
-			return out, err
-		}
+	var b OtherBrand
+	var ids []int64
+	var texts []string
+	var named []int
+	_, err = pgx.ForEachRow(rows, []any{&b.BrandID, &b.Name, &b.Domain, &b.Named, &b.Latest, &b.Previous, &ids, &texts, &named}, func() error {
 		if out.PreviousRun != 0 {
 			b.Change = new(b.Latest - b.Previous)
 		}
-		b.Questions = []QuestionNamed{}
-		byID[b.BrandID] = len(out.Brands)
+		b.Questions = make([]QuestionNamed, len(ids))
+		for i := range ids {
+			b.Questions[i] = QuestionNamed{QuestionID: ids[i], Text: texts[i], Named: named[i]}
+		}
 		out.Brands = append(out.Brands, b)
+		return nil
+	})
+	return out, err
+}
+
+// othersFrom and othersWhere select the answers that count in scores, of
+// the runs in $1 on the pairs in $2, each null for all. offeredIn, between
+// them, joins the brands an answer offered as a choice.
+const (
+	othersFrom  = ` FROM answer a JOIN question q ON q.id = a.question_id AND q.counts_in_scores `
+	offeredIn   = `JOIN discovered_mention d ON d.answer_id = a.id AND d.offered IS NOT FALSE `
+	othersPairs = `($2::bigint[] IS NULL OR a.surface_model_id = ANY($2)) `
+	othersWhere = ` WHERE ($1::bigint[] IS NULL OR a.run_id = ANY($1)) AND ` + othersPairs
+)
+
+// othersScope looks up the runs and pairs in scope, nil for all. Given a
+// start time instead, Postgres guesses that a third of all answers match
+// and reads the whole table to find a month of them.
+func (s *Service) othersScope(ctx context.Context, since *time.Time, sc Scope) (runs, pairs []int64, err error) {
+	if since == nil && sc == (Scope{}) {
+		return nil, nil, nil
 	}
-	if err := rows.Err(); err != nil {
-		return out, err
-	}
-	if len(byID) == 0 {
-		return out, nil
-	}
-	ids := slices.Collect(maps.Keys(byID))
-	rows, err = s.db.Query(ctx, `SELECT d.brand_id, q.id, q.text, count(*)`+scopedFrom+`
-			JOIN discovered_mention d ON d.answer_id = a.id AND d.offered IS NOT FALSE JOIN brand b ON b.id = d.brand_id AND b.kind = 'untracked'`+
-		scopedWhere+counted+`AND a.status <> 'failed' AND d.brand_id = ANY($4) GROUP BY 1, 2, 3`, append(args, ids)...)
-	if err != nil {
-		return out, err
-	}
-	for rows.Next() {
-		var brand int64
-		var q QuestionNamed
-		if err := rows.Scan(&brand, &q.QuestionID, &q.Text, &q.Named); err != nil {
-			return out, err
-		}
-		if i, ok := byID[brand]; ok {
-			out.Brands[i].Questions = append(out.Brands[i].Questions, q)
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return out, err
-	}
-	for i := range out.Brands {
-		qs := out.Brands[i].Questions
-		slices.SortFunc(qs, func(a, b QuestionNamed) int {
-			return cmp.Or(cmp.Compare(b.Named, a.Named), cmp.Compare(a.Text, b.Text))
-		})
-		out.Brands[i].Questions = qs[:min(len(qs), 3)]
-	}
-	return out, nil
+	err = s.db.QueryRow(ctx, `SELECT CASE WHEN $1::timestamptz IS NOT NULL THEN ARRAY(SELECT id FROM run WHERE coalesce(started_at, queued_at) >= $1) END,
+			CASE WHEN $2::text <> '' OR $3::text <> '' THEN ARRAY(SELECT m.id FROM surface_model m WHERE `+pairFilter+`) END`,
+		since, string(sc.Surface), sc.Model).Scan(&runs, &pairs)
+	return runs, pairs, err
 }
 
 // HiddenBrand is a found brand someone marked as not a competitor.
