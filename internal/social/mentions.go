@@ -261,6 +261,8 @@ func (s *Service) Mentions(ctx context.Context, q MentionQuery) (MentionList, er
 	args["topic"], args["subreddit"], args["author"] = topicPattern, q.Subreddit, q.Author
 	args["status"], args["limit"], args["offset"], args["engaged"] = q.Status, q.Limit, q.Offset, q.Sort == "engagement"
 	const order = ` ORDER BY (CASE WHEN @engaged THEN v.engagement END) DESC NULLS LAST, v.posted_at DESC, v.id DESC`
+	// A prepared statement would switch to a generic plan after a few reads,
+	// which checks every filter the request leaves empty against every post.
 	rows, err := s.db.Query(ctx, `WITH matches AS MATERIALIZED (`+classified+`
 		WHERE (@network = '' OR m.network = @network) AND (@since::timestamptz IS NULL OR m.posted_at >= @since)
 			AND (@topic = '' OR m.text ~* @topic) AND (@subreddit = '' OR m.subreddit = @subreddit)
@@ -273,7 +275,7 @@ func (s *Service) Mentions(ctx context.Context, q MentionQuery) (MentionList, er
 		counts AS (SELECT `+countMentions+` FROM matches)
 		SELECT `+mentionColumns+`, counts.* FROM counts
 		LEFT JOIN (SELECT * FROM matches v WHERE @status = '' OR v.status = @status `+order+` LIMIT @limit OFFSET @offset) v ON true
-		LEFT JOIN social_mention m ON m.id = v.id LEFT JOIN social_call c ON c.id = m.call_id`+order, args)
+		LEFT JOIN social_mention m ON m.id = v.id LEFT JOIN social_call c ON c.id = m.call_id`+order, pgx.QueryExecModeCacheDescribe, args)
 	if err != nil {
 		return MentionList{}, err
 	}
