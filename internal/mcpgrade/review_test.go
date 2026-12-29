@@ -238,6 +238,36 @@ func TestStartReviewNeedsAGradeToolsAndAToken(t *testing.T) {
 	}
 }
 
+func TestReviewUsesOnlyTheQueuedGrade(t *testing.T) {
+	e := newEnv(t)
+	e.reviewing(nil, nil)
+	e.graded("v1", "approved")
+	if _, err := e.svc.StartReview(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	e.graded("v2", "other", "extra")
+	if err := e.svc.Tick(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.asked(); !slices.Equal(got, []string{"approved"}) {
+		t.Fatalf("reviewed %v, want only the approved tool", got)
+	}
+
+	if _, err := e.svc.StartReview(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.db.Exec(e.ctx, `DELETE FROM mcp_grade`); err != nil {
+		t.Fatal(err)
+	}
+	e.graded("v3", "replacement")
+	if err := e.svc.Tick(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(e.treg.Calls()) != 1 || e.count(`SELECT count(*) FROM job_run WHERE job = 'mcp_review' AND status = 'failed'`) != 1 {
+		t.Fatal("a missing grade should fail without another paid call")
+	}
+}
+
 func TestTickSkipsFinishedReviews(t *testing.T) {
 	e := newEnv(t)
 	if _, err := e.db.Exec(e.ctx, `INSERT INTO job_run (job, trigger, status, started_at, finished_at) VALUES ('mcp_review', 'run_now', 'completed', now(), now())`); err != nil {

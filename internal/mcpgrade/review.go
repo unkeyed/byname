@@ -270,7 +270,8 @@ func (s *Service) StartReview(ctx context.Context) (Server, error) {
 		if err := tx.QueryRow(ctx, openReviewSQL).Scan(&open); err != nil || open {
 			return err
 		}
-		_, err := tx.Exec(ctx, `INSERT INTO job_run (job, trigger, status, started_at) VALUES ('mcp_review', 'run_now', 'queued', $1)`, s.now())
+		_, err := tx.Exec(ctx, `INSERT INTO job_run (job, trigger, status, started_at, mcp_grade_id)
+			VALUES ('mcp_review', 'run_now', 'queued', $1, $2)`, s.now(), v.Latest.ID)
 		return err
 	})
 	if err != nil {
@@ -340,7 +341,12 @@ func (s *Service) reviewTools(ctx context.Context, job int64) error {
 		return &reviewStop{"failed", "the Treg token was removed before this review ran"}
 	}
 	var raw []byte
-	if err := s.db.QueryRow(ctx, `SELECT report FROM mcp_grade ORDER BY id DESC LIMIT 1`).Scan(&raw); err != nil {
+	err = s.db.QueryRow(ctx, `SELECT g.report FROM job_run j JOIN mcp_grade g ON g.id = j.mcp_grade_id
+		WHERE j.id = $1`, job).Scan(&raw)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return &reviewStop{"failed", "the queued grade is unavailable; start another review"}
+	}
+	if err != nil {
 		return err
 	}
 	var r struct {
