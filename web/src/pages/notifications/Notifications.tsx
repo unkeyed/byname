@@ -142,8 +142,8 @@ type Group = { key: string; label: string; items: Alert[] };
 
 /** Today, Yesterday, This week (the five days before) and Earlier, by the reader's calendar. The list is newest first, so each group is too. */
 function groups(alerts: Alert[], now = new Date()): Group[] {
-  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  const day = 86_400_000;
+  const start = (daysAgo: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysAgo).getTime();
+  const [today, yesterday, week] = [0, 1, 6].map(start);
   const buckets: Group[] = [
     { key: "today", label: "Today", items: [] },
     { key: "yesterday", label: "Yesterday", items: [] },
@@ -152,7 +152,7 @@ function groups(alerts: Alert[], now = new Date()): Group[] {
   ];
   for (const a of alerts) {
     const t = new Date(a.created_at).getTime();
-    const i = t >= midnight ? 0 : t >= midnight - day ? 1 : t >= midnight - 6 * day ? 2 : 3;
+    const i = t >= today ? 0 : t >= yesterday ? 1 : t >= week ? 2 : 3;
     buckets[i].items.push(a);
   }
   return buckets.filter((b) => b.items.length > 0);
