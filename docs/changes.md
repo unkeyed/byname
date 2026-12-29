@@ -23,7 +23,7 @@ Connecting the same repository again replaces the token and keeps its path rules
 
 The scheduler polls GitHub once an hour, inside the container, as the `site_changes` job. Connecting a repository, or saving changed path rules, makes the next poll run within a minute. There is no webhook, so there is no webhook secret to manage and no public endpoint to protect.
 
-Each poll lists the pull requests merged into the default branch, newest update first. It stops at the first pull request last updated before the previous poll's high-water mark. The first poll after connecting, and the first poll after the path rules change, read the merges of the last 30 days instead, so recent changes show up at once. One poll reads at most 10 pages of 100 pull requests, and at most 30 pages of 100 files per pull request, GitHub's own limit.
+Each poll lists the pull requests merged into the default branch, newest update first. It stops at the first pull request last updated before the previous poll's high-water mark. The first poll after connecting, and the first poll after the path rules change, read the merges of the last 30 days instead, so recent changes show up at once. Byname reads 100 pull requests per page and saves its progress only after the poll succeeds. GitHub returns up to 3,000 files per pull request.
 
 For each merged pull request, Byname maps every changed file through the path rules and stores one change per page. A page whose files include an added file is a new page. Otherwise, a page with a removed file is removed, and any other page is an edit. A pull request read twice updates its changes in place, so no change is stored twice.
 
@@ -67,7 +67,7 @@ Only a change logged by hand can be deleted. A change from GitHub follows the re
 
 A result is only fair once Google has seen the change, so the clock starts at Google's first crawl after it, not at the merge. After each Google sync that completes, Byname runs the `recrawl_watch` job and then the `verdicts` job.
 
-Recrawl watch asks Google's URL Inspection API about each page with a change that Google has not crawled since, the oldest change first. It records Google's inspection result, the coverage state, the last crawl time, and the canonical URLs. When the last crawl is after the change, that crawl becomes the change's first crawl, shown as **Google saw it**. The days of the first and final results then follow from the crawl's day in the instance's time zone.
+Recrawl watch asks Google's URL Inspection API about each page with a change that Google has not crawled since. It checks pages it has never inspected first, then those that have waited longest since their last inspection. The oldest change breaks ties. It records Google's inspection result, the coverage state, the last crawl time, and the canonical URLs. When the last crawl is after the change, that crawl becomes the change's first crawl, shown as **Google saw it**. The days of the first and final results then follow from the crawl's day in the instance's time zone.
 
 - Byname spends at most 200 inspections per Pacific Time day, the day Google's quota follows. Google allows 2,000 per property. Pages past the cap wait for the next day's sync.
 - URL Inspection reports only Google's latest crawl of a page, not each crawl. Byname inspects a waiting page after each daily sync, so the first crawl it records is within a day of the real one. If Google crawled twice between two inspections, Byname records the later crawl.
