@@ -198,7 +198,7 @@ export function Compare() {
                   </>
                 }
               >
-                <Segmented size="sm" label="Show" value={show} options={shows.map((s) => ({ id: s.id, label: s.label }))} onChange={(v) => view.set({ show: v })} />
+                <Segmented size="sm" label="Show" value={show} options={shows} onChange={(v) => view.set({ show: v })} />
                 <AnalyticsActions page="comparison" scope={`${label(before)} → ${label(after)} · All AI apps and models · ${shows.find((s) => s.id === show)?.label ?? show}`} csv={!cmp.isPlaceholderData ? {
                   headers: ["Question", "Group", "AI app", "Model", "Outcome", "Before named", "After named", "Before position", "After position"],
                   rows: pairs.map((p) => [p.question.text, p.question.group, labels.surfaceTitle(p.pair.surface), p.pair.model, p.outcome, p.before?.mentioned ?? null, p.after?.mentioned ?? null, p.before?.position ?? null, p.after?.position ?? null]),

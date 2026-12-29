@@ -10,7 +10,7 @@ export function Segmented<T extends string>({
 }: {
   label: string;
   value: T;
-  options: { id: T; label: string }[];
+  options: readonly { id: T; label: string }[];
   onChange: (v: T) => void;
   size?: "sm" | "md";
   className?: string;
@@ -42,14 +42,13 @@ export function Segmented<T extends string>({
 }
 
 export function ViewHeader({
-  title, action, range = true, scope = true, grouping = false, context,
+  title, action, range = true, scope = true, grouping = false,
 }: {
   title: string;
   action?: ReactNode;
   range?: boolean;
   scope?: boolean;
   grouping?: boolean;
-  context?: string;
 }) {
   const section = useSection();
   // Leave space to read the report in landscape and split-screen windows.
@@ -58,7 +57,7 @@ export function ViewHeader({
   const filters = (range || scope) && <Filters inline={wide} inHeader={landscape} range={range} scope={scope} grouping={grouping} />;
   const [open, setOpen] = useState(false);
   const { current } = useEntity();
-  const label = [current?.name, section?.label, context].filter(Boolean).join(" / ");
+  const label = [current?.name, section?.label].filter(Boolean).join(" / ");
   return (
     <>
       <PageHeader

@@ -7,8 +7,7 @@ export function useTab<T extends string>(tabs: readonly { id: T }[]): T {
   return (tabs.find((t) => t.id === v) ?? tabs[0]).id;
 }
 
-export function Tabs<T extends string>({ label, tabs, current }: { label: string; tabs: readonly { id: T; label: string; count?: number }[]; current: T }) {
+export function Tabs<T extends string>({ label, tabs, current }: { label: string; tabs: readonly { id: T; label: string }[]; current: T }) {
   const view = useView();
-  const options = tabs.map((t) => ({ id: t.id, label: t.count == null ? t.label : `${t.label} (${t.count})` }));
-  return <Segmented label={label} value={current} options={options} onChange={(id) => view.set({ tab: id === tabs[0].id ? null : id })} />;
+  return <Segmented label={label} value={current} options={tabs} onChange={(id) => view.set({ tab: id === tabs[0].id ? null : id })} />;
 }
