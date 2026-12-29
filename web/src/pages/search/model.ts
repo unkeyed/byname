@@ -134,10 +134,10 @@ export function change(now: number, before: number | undefined, kind: "relative"
 }
 
 export const useSearchSummary = (s: SearchStatus) =>
-  useQuery({ queryKey: keys.searchSummary(s.provider, dataVersion(s)), queryFn: () => api.search.summary(s.provider), enabled: !!s.first_day });
+  useQuery({ queryKey: keys.searchSummary(s.provider, dataVersion(s)), queryFn: () => api.search.summary(s.provider) });
 
 export const useSearchDaily = (s: SearchStatus, from: Day | undefined) =>
-  useQuery({ queryKey: keys.searchDaily(s.provider, from, dataVersion(s)), queryFn: () => api.search.daily(s.provider, from), enabled: !!s.first_day });
+  useQuery({ queryKey: keys.searchDaily(s.provider, from, dataVersion(s)), queryFn: () => api.search.daily(s.provider, from) });
 
 export const useSearchBrand = (s: SearchStatus, from: Day | undefined) =>
-  useQuery({ queryKey: keys.searchBrand(s.provider, from, dataVersion(s)), queryFn: () => api.search.brand(s.provider, from), enabled: !!s.first_day });
+  useQuery({ queryKey: keys.searchBrand(s.provider, from, dataVersion(s)), queryFn: () => api.search.brand(s.provider, from) });
