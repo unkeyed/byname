@@ -1,5 +1,5 @@
 ---
-import { guides } from "../lib/reading";
+import { guide } from "../lib/reading";
 
 interface Link {
   href: string;
@@ -11,11 +11,7 @@ interface Props {
   /** Any other page, such as a doc. */
   links?: Link[];
 }
-const fromGuides = (Astro.props.paths ?? []).map((p) => {
-  const found = guides.find((g) => g.path === p);
-  if (!found) throw new Error(`related path ${p} is not a guide; pass it in links`);
-  return { href: found.path, title: found.title };
-});
+const fromGuides = (Astro.props.paths ?? []).map((href) => ({ href, title: guide(href).title }));
 const items = [...fromGuides, ...(Astro.props.links ?? [])];
 ---
 <nav class="related" aria-labelledby="related-title">
