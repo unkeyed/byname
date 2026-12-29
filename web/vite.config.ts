@@ -34,9 +34,9 @@ export default defineConfig({
   plugins: [react(), tailwindcss(), themeScript()],
   server: {
     proxy: {
-      "/v1": api,
+      "^/(?:e/[^/]+/)?v1(?:/|[?]|$)": api,
       "/auth": api,
-      "/mcp": api,
+      "^/(?:e/[^/]+/)?mcp(?:/|[?]|$)": api,
       "/healthz": api,
       "/readyz": api,
     },
