@@ -46,6 +46,7 @@ type Mode = (typeof modes)[number]["id"];
  * maps each to the question that carries it on, or retires it.
  */
 export function QuestionEditor({ footer = defaultFooter, onSaved, submitLabel, history }: { footer?: Footer; onSaved?: () => unknown; submitLabel?: string; history?: boolean }) {
+  const [partial, setPartial] = useState<Error | null>(null);
   const current = useQuestions();
   const settings = useSettings();
   const brands = useBrands();
@@ -54,7 +55,9 @@ export function QuestionEditor({ footer = defaultFooter, onSaved, submitLabel, h
   const competitors = brands.data.filter((b) => b.kind === "competitor").map((b) => b.name);
   return (
     <>
+      <ErrorNote error={partial} />
       <EditorBody
+        setPartial={setPartial}
         key={current.data?.id ?? 0}
         current={current.data}
         brand={settings.data.brand.name}
@@ -70,6 +73,7 @@ export function QuestionEditor({ footer = defaultFooter, onSaved, submitLabel, h
 }
 
 function EditorBody({
+  setPartial,
   current,
   brand,
   competitors,
@@ -78,6 +82,7 @@ function EditorBody({
   submitLabel,
   history,
 }: {
+  setPartial: (error: Error | null) => void;
   current: QuestionSet | null;
   brand: string;
   competitors: string[];
@@ -95,20 +100,30 @@ function EditorBody({
   const groups = [...new Set(rows.map((r) => r.group))];
   const naming = useQuestionNaming(rows.map((r) => clean(r.text)));
 
+  const byText = new Map(rows.map((r) => [normalizeQuestion(r.text), r]));
   const save = useMutation({
     mutationFn: async (body: QuestionsInput) => {
+      setPartial(null);
       const set = await api.questions.put(body);
       // A scoring choice belongs to a saved question, so it is set once the new version has ids.
-      const byText = new Map(rows.map((r) => [normalizeQuestion(r.text), r]));
-      const questions = await Promise.all(
+      const results = await Promise.allSettled(
         set.questions.map((q) => {
           const want = byText.get(normalizeQuestion(q.text))?.count ?? null;
           return q.count_in_scores === (want ?? !q.names_brand) ? q : api.questions.setScoring(q.id, want);
         }),
       );
-      return { ...set, questions };
+      const failed = results.flatMap((result, i) => result.status === "rejected" ? [set.questions[i].text] : []);
+      if (failed.length) {
+        setCarry(null);
+        setPartial(new Error(`Questions saved. Check and reapply the scoring choices for these questions: ${failed.join(" · ")}`));
+        qc.setQueryData(keys.questionSet, set);
+        await Promise.all([keys.questionSet, keys.questionSets, keys.social, keys.costs].map((queryKey) => qc.invalidateQueries({ queryKey })));
+        return null;
+      }
+      return { ...set, questions: results.flatMap((r) => r.status === "fulfilled" ? [r.value] : []) };
     },
     onSuccess: async (set) => {
+      if (!set) return;
       setCarry(null);
       qc.setQueryData(keys.questionSet, set);
       void qc.invalidateQueries({ queryKey: keys.questionSets });
@@ -119,7 +134,6 @@ function EditorBody({
     },
   });
 
-  const byText = new Map(rows.map((r) => [normalizeQuestion(r.text), r.key]));
   const auto = (current?.questions ?? []).filter((q) => byText.has(normalizeQuestion(q.text)));
   const unmapped = (current?.questions ?? []).filter((q) => !byText.has(normalizeQuestion(q.text)));
   const invalid = rows.filter((r) => questionError(r.group, r.text));
@@ -176,7 +190,7 @@ function EditorBody({
           footer(
             <SubmitButton
               pending={save.isPending}
-              saved={save.isSuccess}
+              saved={save.isSuccess && !!save.data}
               label={submitLabel ?? (current ? `Save as version ${current.version + 1}` : "Save questions")}
             />,
           )}
