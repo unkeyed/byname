@@ -345,6 +345,9 @@ func TestChecks(t *testing.T) {
 		{"bidi override in a schema", func(o *observation) {
 			o.session.tools[1].input = json.RawMessage(`{"type":"object","properties":{"q":{"type":"string","description":"‮evil"}}}`)
 		}, "definitions.hidden_chars", Partial, 0.5},
+		{"hidden character in output property", func(o *observation) {
+			o.session.tools[0].output = json.RawMessage(`{"type":"object","properties":{"a\u200bb":{}}}`)
+		}, "definitions.hidden_chars", Partial, 0.5},
 		{"41 tools", func(o *observation) {
 			for i := range 39 {
 				o.session.tools = append(o.session.tools, goodTool(fmt.Sprintf("t%d", i), "A tool"))

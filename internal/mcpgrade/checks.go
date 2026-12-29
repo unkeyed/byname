@@ -696,11 +696,17 @@ func checkHiddenChars(t *rawTool) mark {
 			return fail(fmt.Sprintf("U+%04X in %s", r, k))
 		}
 	}
-	var schema any
-	if json.Unmarshal(t.input, &schema) == nil {
+	for _, field := range []struct {
+		name string
+		raw  json.RawMessage
+	}{{"inputSchema", t.input}, {"outputSchema", t.output}} {
+		var schema any
+		if json.Unmarshal(field.raw, &schema) != nil {
+			continue
+		}
 		for s := range stringsIn(schema) {
 			if r, ok := hiddenRune(s); ok {
-				return fail(fmt.Sprintf("U+%04X in inputSchema", r))
+				return fail(fmt.Sprintf("U+%04X in %s", r, field.name))
 			}
 		}
 	}
