@@ -12,7 +12,7 @@ A gateway calls a model API, not the app, so an app on this route is a Stand-in 
 - The request carries no search option, because gateways have no common one. Whether the model searches is the model's decision. Pick a model that searches on its own, such as one with web search built in, and check the test call.
 - Links come from the message's `url_citation` annotations, then from a `search_results` or `citations` list where the gateway passes one through. Reasoning that a model puts ahead of its answer inside `<think>` tags is dropped.
 - Some gateways report a cost in the response and some do not. A call with no reported cost is flagged as missing, never stored as $0.
-- The endpoint stored on each answer is `gateway:<host>`, so two gateways, or one gateway at a new URL, are separate lines on the charts.
+- Byname groups gateway answers by host and base path. For example, `gateway:example.com/team-a` and `gateway:example.com/team-b` have separate chart lines and cost histories. Root URLs and answers saved before path tracking keep their original `gateway:<host>` line.
 
 ## Use a gateway
 
