@@ -33,3 +33,16 @@ func TestSocialStopsWhenAnotherJobReachesTheMonthlyCap(t *testing.T) {
 		t.Fatalf("job %s after %d paid and %d free calls, want capped after 1 paid and 3 free", status, len(e.treg.Calls()), e.bsky.count())
 	}
 }
+
+func TestRefetchUpdatesAuthorHandles(t *testing.T) {
+	e := newEnv(t, true)
+	e.fetch()
+	rows, err := e.db.Exec(e.ctx, `UPDATE social_mention SET author_handle = 'stale-handle' WHERE network = 'bluesky'`)
+	if err != nil || rows.RowsAffected() == 0 {
+		t.Fatalf("seed stale handles: %d rows, %v", rows.RowsAffected(), err)
+	}
+	e.fetch()
+	if n := e.count(`SELECT count(*) FROM social_mention WHERE network = 'bluesky' AND author_handle <> 'stale-handle' AND author_handle <> ''`); n == 0 {
+		t.Fatal("refetch did not refresh any Bluesky handles")
+	}
+}
