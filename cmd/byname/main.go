@@ -87,7 +87,6 @@ type config struct {
 	BlueskyBaseURL string
 }
 
-// providerURLEnv names each provider's base URL override.
 var providerURLEnv = map[engines.CredentialKind]string{
 	engines.CredentialOpenAI:     "OPENAI_BASE_URL",
 	engines.CredentialAnthropic:  "ANTHROPIC_BASE_URL",
@@ -129,8 +128,6 @@ func loadSecrets() (*secretbox.Box, error) {
 	return secretbox.New(cur, prev)
 }
 
-// loadConfig reads and validates the environment. Every config error is
-// reported here, before anything connects, with the variable's name.
 // defaultPoolSize is how many connections Byname opens in all when
 // DATABASE_URL does not set pool_max_conns and the database allows enough.
 // openLanes splits them, and minPoolSize is the fewest it can split.
@@ -208,7 +205,6 @@ func openLanes(ctx context.Context, cfg *pgxpool.Config) (db.Lanes, error) {
 	return l.WithReportLimit(), nil
 }
 
-// split divides a connection budget between the three pools.
 func split(total int32) (web, jobs, locks int32) {
 	locks = max(1, min(4, (total-4)/2))
 	web = max(2, (total-locks+1)/2)
@@ -288,12 +284,8 @@ func loadConfig() (config, error) {
 			return c, fmt.Errorf("SOURCES_ALLOW_PRIVATE_IPS must be true or false, got %q", v)
 		}
 	}
-	if raw := os.Getenv("RESEND_BASE_URL"); raw != "" {
-		u, err := url.Parse(raw)
-		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-			return c, fmt.Errorf("RESEND_BASE_URL must be an http(s) URL such as http://localhost:9998, got %q", raw)
-		}
-		c.ResendBaseURL = raw
+	if c.ResendBaseURL, err = baseURLEnv("RESEND_BASE_URL"); err != nil {
+		return c, err
 	}
 	if c.GSCBaseURL, err = baseURLEnv("GSC_GOOGLE_BASE_URL"); err != nil {
 		return c, err
