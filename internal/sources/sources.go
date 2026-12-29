@@ -22,6 +22,7 @@ import (
 	"context"
 	"github.com/unkeyed/byname/internal/db"
 	"log/slog"
+	"net/http"
 	"net/url"
 	"strings"
 	"sync"
@@ -270,6 +271,16 @@ func (s *Service) fetchAll(ctx context.Context, job int64, due []string) (int, e
 
 	deadline := s.o.Now().Add(s.o.RoundTime)
 	over := func() bool { return ctx.Err() != nil || !s.o.Now().Before(deadline) }
+	f.over = over
+	// Check every hop, including redirects of robots.txt itself.
+	client := *f.client
+	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if over() {
+			return errRoundOver
+		}
+		return s.fetch.client.CheckRedirect(req, via)
+	}
+	f.client = &client
 	// A host holds a slot while it is asked for a page and gives it up for
 	// the pause before the next, so hosts with many pages do not keep the
 	// others out. Slots go to whoever has waited longest.
@@ -303,12 +314,12 @@ func (s *Service) fetchAll(ctx context.Context, job int64, due []string) (int, e
 				}
 				var p page
 				if o.err != nil {
-					p = failure(c.page(), o.err)
-					if p.status == StatusFailed {
-						p.err = robotsUnread + p.err
-					}
+					p = robotsFailure(c.page(), o.err)
 				} else {
 					p = f.fetch(ctx, c, o.rules)
+					if p.status == "" { // deferred redirect
+						return
+					}
 				}
 				if ctx.Err() != nil {
 					return

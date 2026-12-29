@@ -127,8 +127,14 @@ const thinText = 200
 // slow sites at once does not mean holding many large pages at once.
 var parsing = make(chan struct{}, 4)
 
+var (
+	errRoundOver  = errors.New("round ended")
+	errDisallowed = errors.New("robots.txt disallows this page")
+)
+
 type fetcher struct {
 	client  *http.Client
+	over    func() bool
 	agent   string
 	timeout time.Duration
 	maxBody int64
@@ -136,7 +142,7 @@ type fetcher struct {
 	mode    panel.MatchMode
 }
 
-func (f *fetcher) get(ctx context.Context, u *url.URL, limit int64) (*http.Response, []byte, error) {
+func (f *fetcher) get(ctx context.Context, client *http.Client, u *url.URL, limit int64) (*http.Response, []byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, f.timeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
@@ -145,7 +151,7 @@ func (f *fetcher) get(ctx context.Context, u *url.URL, limit int64) (*http.Respo
 	}
 	req.Header.Set("User-Agent", f.agent)
 	req.Header.Set("Accept", "text/html,application/xhtml+xml,text/markdown;q=0.9,text/plain;q=0.9,*/*;q=0.1")
-	resp, err := f.client.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -158,7 +164,7 @@ func (f *fetcher) get(ctx context.Context, u *url.URL, limit int64) (*http.Respo
 // One that cannot be read is an error, and the host's pages wait for the
 // next refresh rather than being fetched without it.
 func (f *fetcher) robots(ctx context.Context, origin *url.URL) (robots, error) {
-	resp, body, err := f.get(ctx, origin.JoinPath("/robots.txt"), 512<<10)
+	resp, body, err := f.get(ctx, f.client, origin.JoinPath("/robots.txt"), 512<<10)
 	switch {
 	case err != nil:
 		return robots{}, err
@@ -176,11 +182,46 @@ func (f *fetcher) fetch(ctx context.Context, c cited, rules robots) page {
 	u := c.at
 	p := c.page()
 	if !rules.allowed(u.RequestURI()) {
-		p.status, p.err = StatusDisallowed, "robots.txt disallows this page"
+		p.status, p.err = StatusDisallowed, errDisallowed.Error()
 		return p
 	}
-	resp, body, err := f.get(ctx, u, f.maxBody)
-	if err != nil {
+	// Only page redirects need a policy check. Fetch redirected origins'
+	// robots files through the original client to avoid recursive checks.
+	client := *f.client
+	byOrigin := map[string]robots{u.Scheme + "://" + strings.ToLower(u.Host): rules}
+	var unread error
+	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if err := f.client.CheckRedirect(req, via); err != nil {
+			return err
+		}
+		dst := req.URL
+		key := dst.Scheme + "://" + strings.ToLower(dst.Host)
+		r, known := byOrigin[key]
+		if !known {
+			r, unread = f.robots(req.Context(), &url.URL{Scheme: dst.Scheme, Host: dst.Host})
+			if unread != nil {
+				return unread
+			}
+			if f.over() {
+				return errRoundOver
+			}
+			byOrigin[key] = r
+		}
+		if !r.allowed(dst.RequestURI()) {
+			return errDisallowed
+		}
+		return nil
+	}
+	resp, body, err := f.get(ctx, &client, u, f.maxBody)
+	switch {
+	case errors.Is(err, errRoundOver):
+		return p
+	case errors.Is(err, errDisallowed):
+		p.status, p.err = StatusDisallowed, errDisallowed.Error()
+		return p
+	case unread != nil:
+		return robotsFailure(p, unread)
+	case err != nil:
 		p = failure(p, err)
 		p.tryTreg = p.status == StatusFailed
 		return p
@@ -236,6 +277,14 @@ func (f *fetcher) read(p page, by string, body []byte, text string) page {
 		}
 	}
 	p.status, p.hash, p.self, p.readBy, p.err = StatusOK, &hash, &self, by, ""
+	return p
+}
+
+func robotsFailure(p page, err error) page {
+	p = failure(p, err)
+	if p.status == StatusFailed {
+		p.err = robotsUnread + p.err
+	}
 	return p
 }
 

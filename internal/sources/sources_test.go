@@ -228,6 +228,34 @@ func TestLimits(t *testing.T) {
 	}
 }
 
+func TestRedirectsRespectDestinationRobots(t *testing.T) {
+	e := setup(t)
+	var hits atomic.Int32
+	private := func(http.ResponseWriter, *http.Request) { hits.Add(1) }
+	rules := html("User-agent: *\nDisallow: /private")
+	dst := serve(t, site{"/robots.txt": rules, "/private": private, "/public": html(strings.Repeat("Northwind ", 30))})
+	unread := serve(t, site{"/robots.txt": func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(503) }, "/private": private})
+	src := serve(t, site{
+		"/robots.txt": rules, "/private": private,
+		"/same":    http.RedirectHandler("/private", 302).ServeHTTP,
+		"/other":   http.RedirectHandler(dst.URL+"/private", 302).ServeHTTP,
+		"/allowed": http.RedirectHandler(dst.URL+"/public", 302).ServeHTTP,
+		"/unread":  http.RedirectHandler(unread.URL+"/private", 302).ServeHTTP,
+	})
+	e.cite(t, src.URL+"/same", src.URL+"/other", src.URL+"/allowed", src.URL+"/unread")
+	if _, err := e.service(sources.Options{}).Run(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for path, want := range map[string]string{"/same": "disallowed", "/other": "disallowed", "/allowed": "ok", "/unread": "failed"} {
+		if p := e.page(t, src.URL+path); p.status != want {
+			t.Errorf("%s = %+v, want %s", path, p, want)
+		}
+	}
+	if hits.Load() != 0 || len(e.treg.Calls()) != 0 {
+		t.Fatalf("got %d blocked requests and %d Treg calls, want none", hits.Load(), len(e.treg.Calls()))
+	}
+}
+
 func TestRoundStopsWhenRobotsUsesRemainingTime(t *testing.T) {
 	e := setup(t)
 	var requests atomic.Int32
@@ -236,7 +264,7 @@ func TestRoundStopsWhenRobotsUsesRemainingTime(t *testing.T) {
 		if r.URL.Path != "/robots.txt" {
 			t.Errorf("started %s after the deadline", r.URL.Path)
 		}
-		http.NotFound(w, r)
+		http.Redirect(w, r, "/robots-next", http.StatusFound)
 	})
 	a, b := httptest.NewServer(handler), httptest.NewServer(handler)
 	t.Cleanup(a.Close)
