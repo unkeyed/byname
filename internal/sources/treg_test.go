@@ -6,8 +6,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"io"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -472,8 +470,7 @@ func TestReadsThroughTregAreCountedAsSpend(t *testing.T) {
 	srv := serve(t, site{"/a": blocked, "/b": blocked, "/c": html(article("Contoso"))})
 	costs := func() instance.MonthCost {
 		t.Helper()
-		quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
-		c, err := instance.New("test", e.db, e.config, social.New(e.db, e.config, social.Options{}), discovery.New(e.db, e.config, discovery.Options{Log: quiet})).Costs(ctx)
+		c, err := instance.New("test", e.db, e.config, social.New(e.db, e.config, social.Options{}), discovery.New(e.db, e.config, discovery.Options{})).Costs(ctx)
 		if err != nil {
 			t.Fatal(err)
 		}

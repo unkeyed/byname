@@ -16,8 +16,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/unkeyed/byname/internal/db"
-	"log/slog"
 	"strings"
 	"time"
 
@@ -25,6 +23,7 @@ import (
 
 	"github.com/unkeyed/byname/internal/config"
 	"github.com/unkeyed/byname/internal/core"
+	"github.com/unkeyed/byname/internal/db"
 	"github.com/unkeyed/byname/internal/engines"
 	"github.com/unkeyed/byname/internal/panel"
 )
@@ -32,7 +31,6 @@ import (
 // Config is what discovery reads from internal/config.
 type Config interface {
 	Treg(ctx context.Context) (engines.Treg, bool, error)
-	PanelBrands(ctx context.Context) ([]panel.Brand, error)
 	MatchRules(ctx context.Context) ([]panel.Brand, panel.MatchMode, error)
 	BrandChange(ctx context.Context, f func(pgx.Tx) error) error
 	Settings(ctx context.Context) (config.SettingsView, error)
@@ -43,22 +41,17 @@ type Service struct {
 	db     db.Pool
 	config Config
 	now    func() time.Time
-	log    *slog.Logger
 }
 
 type Options struct {
 	Now func() time.Time
-	Log *slog.Logger
 }
 
 func New(db db.Pool, cfg Config, o Options) *Service {
 	if o.Now == nil {
 		o.Now = time.Now
 	}
-	if o.Log == nil {
-		o.Log = slog.Default()
-	}
-	return &Service{db: db, config: cfg, now: o.Now, log: o.Log}
+	return &Service{db: db, config: cfg, now: o.Now}
 }
 
 // maxAttempts is how many times an answer is read before it is left
@@ -149,11 +142,10 @@ func (s *Service) Ready(ctx context.Context) (bool, error) {
 	return ok, err
 }
 
-// read is one answer to read: its id, the check it belongs to (0 for
-// none) and its text.
+// read is one stored answer.
 type read struct {
-	answer, run int64
-	text        string
+	answer int64
+	text   string
 }
 
 // call records where a read's cost goes: the check that made it, or the
@@ -171,7 +163,7 @@ func (s *Service) Find(ctx context.Context, answerID, runID int64, text string) 
 	if err != nil || !ok {
 		return err
 	}
-	_, err = s.find(ctx, treg, read{answer: answerID, run: runID, text: text}, call{run: runID})
+	_, err = s.find(ctx, treg, read{answer: answerID, text: text}, call{run: runID})
 	return err
 }
 
