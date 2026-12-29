@@ -119,7 +119,7 @@ function MethodForm({ s, m, returnTo }: { s: SearchStatus; m: SearchMethodInfo; 
     return (
       <>
         <p className="mb-3 text-sm text-muted">Byname asks for read-only access to Search Console and nothing else. Use an account that can see the property.</p>
-        <GoogleButton available primary returnTo={returnTo} />
+        <GoogleButton primary returnTo={returnTo} />
       </>
     );
   if (m.method === "service_account") return <ServiceAccountForm s={s} />;
@@ -137,7 +137,7 @@ function NoGoogleSignIn() {
 }
 
 /** Starts Google's consent page. Google sends the browser back to returnTo's page with ?connected=google or ?error=. */
-function GoogleButton({ available, primary, label = "Sign in with Google", returnTo = "settings" }: { available: boolean; primary?: boolean; label?: string; returnTo?: "settings" | "onboarding" }) {
+function GoogleButton({ primary, label = "Sign in with Google", returnTo = "settings" }: { primary?: boolean; label?: string; returnTo?: "settings" | "onboarding" }) {
   const google = useReauthMutation({
     mutationFn: () => api.search.googleOAuthStart(returnTo),
     onSuccess: ({ url }) => {
@@ -146,7 +146,7 @@ function GoogleButton({ available, primary, label = "Sign in with Google", retur
   });
   return (
     <div className="space-y-2">
-      <Button variant={primary ? "primary" : "secondary"} onClick={() => google.mutate()} disabled={!available || google.isPending}>
+      <Button variant={primary ? "primary" : "secondary"} onClick={() => google.mutate()} disabled={google.isPending}>
         <Icon name="login" className="size-3.5" />
         {google.isPending ? "Opening Google…" : label}
       </Button>
@@ -313,7 +313,7 @@ function Connected({ s }: { s: SearchStatus }) {
       <div>
         <SettingsSubhead>Change the connection</SettingsSubhead>
         <p className="mb-3 text-sm text-muted">Connect again to change how Byname signs in to {s.title}. The site stays picked, so use an account that can read it.</p>
-        {signIn && <GoogleButton available label={s.method === "oauth" ? "Sign in with Google again" : "Switch to Google sign-in"} />}
+        {signIn && <GoogleButton label={s.method === "oauth" ? "Sign in with Google again" : "Switch to Google sign-in"} />}
         {keyMethods.map((m) => (
           <details key={m.method} className={cx("text-sm", signIn && "mt-4")}>
             <summary className="cursor-pointer py-3.5 font-medium text-muted hover:text-fg md:py-0">{s.method === m.method ? `Replace the ${keyName(m)}` : m.method === "service_account" ? "Switch to a service account" : `Switch to ${m.label}`}</summary>
@@ -346,7 +346,7 @@ function Connected({ s }: { s: SearchStatus }) {
 }
 
 /** Picks the site s syncs, the one matching the brand's domain preselected. */
-export function SitePicker({ s, onDone, onCancel, submitLabel }: { s: SearchStatus; onDone: () => void; onCancel?: () => void; submitLabel?: string }) {
+export function SitePicker({ s, onDone, onCancel }: { s: SearchStatus; onDone: () => void; onCancel?: () => void }) {
   const qc = useQueryClient();
   const sites = useSearchSites(s.provider);
   const [chosen, setChosen] = useState<string | null>(null);
@@ -395,7 +395,7 @@ export function SitePicker({ s, onDone, onCancel, submitLabel }: { s: SearchStat
       )}
       <div className="flex gap-2">
         <Button type="submit" variant="primary" disabled={save.isPending}>
-          {submitLabel ?? (s.site ? "Sync this site" : "Start syncing")}
+          {s.site ? "Sync this site" : "Start syncing"}
         </Button>
         {onCancel && <Button onClick={onCancel}>Cancel</Button>}
       </div>
