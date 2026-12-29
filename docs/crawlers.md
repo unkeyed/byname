@@ -211,7 +211,7 @@ A field that holds an array gives its first value. A page that is a full URL giv
 - Only requests from a crawler in the table below. Every other line counts toward **lines received** and is dropped.
 - For each request: the time, the crawler, the host, the path, the status, the client address and the user agent, cut to 512 bytes.
 - Never the query string. It can carry tokens or personal data, so Byname cuts it off before anything is stored.
-- Each request for 90 days. A daily job deletes older ones.
+- Request details for 90 days. The daily cleanup keeps counts by timestamp and crawler for up to 180 days so you can compare two 90-day periods. Counts cannot restore history deleted before this change.
 
 Two requests from one crawler for the same page at the same time, with the same status and address, are stored once. That is what makes a resent batch add nothing. Combined Log Format counts in whole seconds, so it can merge two such requests in one second.
 
