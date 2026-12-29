@@ -129,9 +129,7 @@ const pbkdf2Iterations = 600_000
 // stored as "pbkdf2-sha256$600000$<salt b64>$<hash b64>".
 func hashPassword(password string) (string, error) {
 	salt := make([]byte, 16)
-	if _, err := rand.Read(salt); err != nil {
-		return "", err
-	}
+	_, _ = rand.Read(salt)
 	key, err := pbkdf2.Key(sha256.New, password, salt, pbkdf2Iterations, 32)
 	if err != nil {
 		return "", err
