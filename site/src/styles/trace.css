@@ -136,7 +136,8 @@
   .js .trace-results strong { animation: trace-receive var(--cycle) ease-in-out infinite both; }
   .js .trace-stack { animation: trace-lift var(--cycle) ease-in-out infinite; }
   .js .trace-board :is(.trace-packet, .trace-inputs span, .trace-results strong) { animation-delay: calc(var(--lane) * .64s); }
-  .js .trace-board:is([data-paused], [data-offscreen]) * { animation-play-state: paused; }
+  .js .trace-board:is([data-paused], [data-offscreen]) *,
+  .js:has(.mobile-menu[open]) .trace-board * { animation-play-state: paused; }
   @keyframes trace-flow {
     0% { opacity: 0; stroke-dashoffset: 3; }
     5%, 46% { opacity: 1; }
@@ -186,7 +187,12 @@
   .trace-results a { justify-content: center; gap: 6px; }
   .trace-results a span { display: none; }
   .trace-results strong { margin: 0; }
-  .trace-board figcaption { position: static; padding: 7px 12px 12px; letter-spacing: -.01em; font-size: 10.5px; }
+  .trace-board figcaption { position: static; padding: 7px 12px 12px; letter-spacing: -.01em; font-size: 12px; }
+}
+@media (pointer: coarse) {
+  @container (min-width: 777px) {
+    .trace-stage { min-height: 354px; }
+  }
 }
 @media (max-width: 720px) {
   .trace-copy { padding-block: 48px 34px; }

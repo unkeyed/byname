@@ -1,4 +1,6 @@
 ---
+import MenuLinks from "../components/MenuLinks.astro";
+import HeaderActions from "../components/HeaderActions.astro";
 import Logo from "../components/Logo.astro";
 import "@fontsource-variable/geist";
 import "@fontsource-variable/inter";
@@ -19,16 +21,16 @@ const { page, faqs = [], bodyClass } = Astro.props;
 const section = page?.group;
 const meta = page && metadata(page, faqs);
 const product = [
-  { href: "/#questions", label: "Sample report" },
-  { href: "/#tour", label: "Product tour" },
-  { href: "/#apps", label: "AI apps" },
-  { href: "/#agents", label: "Agents" },
-  { href: "/cost", label: "Cost" },
+  { href: "/#questions", label: "Sample report", icon: "M4 3v15a2 2 0 0 0 2 2h15M9 15v-4m5 4V5m5 10V8" },
+  { href: "/#tour", label: "Product tour", icon: "M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM10 8.5l5 3.5-5 3.5z" },
+  { href: "/#apps", label: "AI apps", icon: "M3.5 3.5H10V10H3.5zM14 14h6.5v6.5H14zM3.5 14H10v6.5H3.5zM17.25 3v7.5M13.5 6.75H21" },
+  { href: "/#agents", label: "Agents", icon: "m4 6 6 6-6 6m9 0h7" },
+  { href: "/cost", label: "Cost", icon: "M20 12.5 12.5 20a1.7 1.7 0 0 1-2.4 0l-7-7V3h10l7 7a1.8 1.8 0 0 1-.1 2.5ZM8 7.5a.5.5 0 1 0 0 1 .5.5 0 1 0 0-1" },
 ];
 const links = [
-  { href: "/docs/", label: "Docs", current: section === "docs" },
-  { href: "/alternatives", label: "Comparisons", current: section === "alternatives" },
-  { href: "/blog", label: "Blog", current: section === "blog" },
+  { href: "/docs/", label: "Docs", current: section === "docs", icon: "M12 6Q8 3 2.5 4.5V19Q8 17.5 12 20q4-2.5 9.5-1V4.5Q16 3 12 6v14" },
+  { href: "/alternatives", label: "Comparisons", current: section === "alternatives", icon: "M3 8h17l-4-4m5 12H4l4 4" },
+  { href: "/blog", label: "Blog", current: section === "blog", icon: "M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1ZM8 9h8M8 13h8M8 17h3" },
 ];
 ---
 <!doctype html>
@@ -81,35 +83,38 @@ const links = [
       <div class="wrap mast-in">
         <Logo />
         <nav class="mast-links" aria-label="Site">
-          <details class="mast-menu product-menu">
-            <summary>
+          <details class="mast-menu product-menu" name="navigation">
+            <summary data-active={section === "cost" || undefined}>
               Product
               <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg>
             </summary>
             <div class="mast-sheet">
-              {product.map(l => <a href={l.href} aria-current={page?.path === l.href ? "page" : undefined}>{l.label}</a>)}
+              <MenuLinks items={product} path={page?.path} />
             </div>
           </details>
           {links.map(l => <a href={l.href} data-active={l.current || undefined} aria-current={page?.path === l.href ? "page" : undefined}>{l.label}</a>)}
         </nav>
-        <a class="repo" href={repo}>
-          <svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.4.5 0 5.9 0 12.5c0 5.3 3.4 9.8 8.2 11.4.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.4-4-1.4-.5-1.4-1.3-1.8-1.3-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.9 1.2 1.9 1.2 1.1 1.9 2.8 1.4 3.3 1 .1-.8.5-1.4.8-1.7-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.2-3.2 0 0 1-.3 3.3 1a11.6 11.6 0 0 1 6 0c2.3-1.3 3.3-1 3.3-1 .7 1.7.3 2.9.2 3.2.7.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.5.4.9 1.2.9 2.3v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .5Z" /></svg>
-          GitHub
-          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 13 13 3M4 3h9v9" /></svg>
-        </a>
-        <a class="btn btn-sm" href="/#deploy">
-          Get started
-          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 10h15m-6-6 6 6-6 6" /></svg>
-        </a>
-        <details class="mast-menu mobile-menu">
-          <summary aria-label="Menu"><svg viewBox="0 0 20 20" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2 5h16M2 10h16M2 15h16" /></svg></summary>
+        <HeaderActions />
+        <details class="mast-menu mobile-menu" name="navigation">
+          <summary aria-label="Menu">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
+              <path class="bars" d="M3 6h18M3 12h18M3 18h18" />
+              <path class="cross" d="M5 5l14 14M19 5 5 19" />
+            </svg>
+          </summary>
           <nav class="mast-sheet" aria-label="Menu">
-            {product.map(l => <a href={l.href} aria-current={page?.path === l.href ? "page" : undefined}>{l.label}</a>)}
-            {links.map(l => <a href={l.href} aria-current={page?.path === l.href ? "page" : undefined}>{l.label}</a>)}
-            <a href={repo}>GitHub</a>
-            <a href="/#deploy">Get started</a>
+            <div class="menu-group">
+              <p>Product</p>
+              <MenuLinks items={product} path={page?.path} />
+            </div>
+            <div class="menu-group">
+              <p>Resources</p>
+              <MenuLinks items={links} path={page?.path} />
+              <HeaderActions />
+            </div>
           </nav>
         </details>
+        <div class="menu-shade" aria-hidden="true"></div>
       </div>
     </header>
 

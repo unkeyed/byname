@@ -78,13 +78,14 @@
   .docs-rail { margin-top: var(--docs-top); }
   .docs-toc, .docs-tools .all-docs { display: none; }
   .docs-tools {
+    --docs-bar: 54px;
     position: sticky;
     top: var(--mast-height);
     z-index: 5;
     display: flex;
     justify-content: flex-end;
     align-items: center;
-    height: 54px;
+    height: var(--docs-bar);
     background: var(--paper);
     border-bottom: 1px solid var(--rule);
     margin-bottom: 20px;
@@ -105,20 +106,24 @@
   .docs-menu[open] summary::after { transform: rotate(225deg); margin-top: 4px; }
   .docs-menu nav {
     position: absolute;
+    z-index: 1;
     right: 0;
-    top: 100%;
+    top: calc(100% + 8px);
     width: min(100%, 390px);
     max-height: calc(100dvh - var(--mast-height) - 72px);
     overflow: auto;
-    padding: 8px 18px;
+    overscroll-behavior: contain;
+    padding: 6px;
     background: var(--sheet);
     border: 1px solid var(--rule);
-    border-radius: 14px;
-    box-shadow: 0 15px 48px rgb(3 18 57 / .2);
+    border-radius: 12px;
+    box-shadow: var(--shadow);
   }
-  .docs-menu a { display: block; padding-block: 12px; line-height: 1.4; font-size: 15px; overflow-wrap: anywhere; }
-  .docs-menu a + a { border-top: 1px solid var(--rule); }
-  .docs-menu a:hover { color: var(--you); }
+  .docs-menu a { display: block; padding: 12px; border-radius: 7px; line-height: 1.4; font-size: 15px; overflow-wrap: anywhere; }
+  .docs-menu a:is(:hover, :focus-visible, [aria-current]) { background: var(--you-wash); color: var(--you); }
+  .docs-menu a:focus-visible { outline-offset: -2px; }
+  .no-js .docs-tools { position: relative; top: 0; }
+  .no-js .docs-menu nav { position: absolute; top: 100%; }
   html { scroll-padding-top: calc(var(--mast-height) + 72px); }
 }
 @media (max-width: 940px) {
@@ -126,6 +131,17 @@
   .docs-side { display: none; }
   .docs-tools { justify-content: space-between; }
   .docs-tools .all-docs { display: inline-flex; min-height: 44px; }
+  .docs-menu nav {
+    position: fixed;
+    top: calc(var(--mast-height) + var(--docs-bar));
+    width: 100%;
+    max-height: calc(100dvh - var(--mast-height) - var(--docs-bar));
+    padding: 8px calc(max(var(--gutter), (100% - var(--max)) / 2) - 10px) max(12px, env(safe-area-inset-bottom));
+    border: none;
+    border-radius: 0 0 16px 16px;
+    background: var(--paper);
+  }
+  .docs-menu a { padding-inline: 10px; }
 }
 @media (max-width: 759px) {
   .docs-main .prose > p:first-child { font-size: 18px; }
@@ -133,6 +149,6 @@
   .docs-edit a { min-height: 44px; }
 }
 @media (max-height: 440px) {
-  html { scroll-padding-top: calc(var(--mast-height) + 18px); }
-  .docs-tools { position: relative; top: 0; }
+  html:not(:has(.docs-menu[open])) { scroll-padding-top: calc(var(--mast-height) + 18px); }
+  .docs-tools:not(:has(.docs-menu[open])) { position: relative; top: 0; }
 }

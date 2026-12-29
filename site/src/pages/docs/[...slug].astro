@@ -30,12 +30,15 @@ const start = page.report ? content.indexOf("<h2 ") : -1;
       <div class="docs-tools">
         <a class="all-docs" href="/docs/">All docs</a>
         {toc.length > 1 && (
-          <details class="docs-menu">
-            <summary>On this page</summary>
-            <nav aria-label="On this page">
-              {toc.map(h => <a href={`#${h.slug}`}>{h.text}</a>)}
-            </nav>
-          </details>
+          <>
+            <details class="docs-menu" name="navigation">
+              <summary>On this page</summary>
+              <nav aria-label="On this page">
+                {toc.map(h => <a href={`#${h.slug}`}>{h.text}</a>)}
+              </nav>
+            </details>
+            <div class="menu-shade" aria-hidden="true"></div>
+          </>
         )}
       </div>
       <Intro section={page.section} guideId={titleId}>
@@ -71,33 +74,45 @@ const start = page.report ? content.indexOf("<h2 ") : -1;
 </Base>
 
 <script>
-  // Keep the current guide visible in a short sidebar without moving the page.
-  const sidebar = document.querySelector<HTMLElement>(".docs-groups")!;
-  const current = sidebar.querySelector<HTMLElement>('[aria-current="page"]')!;
-  function revealGuide() {
-    if (!sidebar.clientHeight) return;
-    const top = current.offsetTop - sidebar.scrollTop;
-    if (top < 0 || top + current.offsetHeight > sidebar.clientHeight) {
-      sidebar.scrollTop = current.offsetTop - sidebar.clientHeight / 2;
+  // Scroll a long list to its current link without moving the document.
+  function revealCurrent(rail: HTMLElement) {
+    const current = rail.querySelector<HTMLElement>("[aria-current]");
+    if (!current || !rail.clientHeight) return;
+    const top = current.offsetTop - rail.scrollTop;
+    if (top < 0 || top + current.offsetHeight > rail.clientHeight) {
+      rail.scrollTop = current.offsetTop - rail.clientHeight / 2;
     }
   }
-  document.fonts.ready.then(revealGuide);
-  new ResizeObserver(revealGuide).observe(sidebar);
 
-  const links = document.querySelectorAll<HTMLAnchorElement>(".docs-toc a");
-  const headings = [...links].map(link => document.getElementById(link.hash.slice(1))!);
+  const sidebar = document.querySelector<HTMLElement>(".docs-groups")!;
+  const outlines = [...document.querySelectorAll<HTMLElement>(".docs-toc, .docs-menu nav")];
+  const links = outlines.map(outline => [...outline.querySelectorAll("a")]);
+  const headings = (links[0] ?? []).map(link => document.getElementById(link.hash.slice(1))!);
   const mast = document.querySelector(".mast")!;
   const tools = document.querySelector(".docs-tools")!;
   let active = -1;
+  let threshold = 0;
   function updateOutline() {
-    const top = mast.clientHeight + tools.clientHeight + 36;
-    const index = headings.findLastIndex(heading => heading.getBoundingClientRect().top <= top);
+    const index = headings.findLastIndex(heading => heading.getBoundingClientRect().top <= threshold);
     if (index === active) return;
-    links[active]?.removeAttribute("aria-current");
+    for (const list of links) {
+      list[active]?.removeAttribute("aria-current");
+      list[index]?.setAttribute("aria-current", "location");
+    }
     active = index;
-    links[active]?.setAttribute("aria-current", "location");
+    outlines.forEach(revealCurrent);
   }
+  function syncRails() {
+    // Use the same sticky-header clearance as anchor navigation.
+    threshold = mast.clientHeight + (getComputedStyle(tools).position === "sticky" ? tools.clientHeight : 0) + 36;
+    updateOutline();
+    revealCurrent(sidebar);
+    outlines.forEach(revealCurrent);
+  }
+  document.fonts.ready.then(syncRails);
+  const observer = new ResizeObserver(syncRails);
+  for (const rail of [sidebar, ...outlines]) observer.observe(rail);
   window.addEventListener("scroll", updateOutline, { passive: true });
-  window.addEventListener("resize", updateOutline);
-  updateOutline();
+  window.addEventListener("resize", syncRails);
+  syncRails();
 </script>
