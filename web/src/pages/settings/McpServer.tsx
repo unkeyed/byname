@@ -542,7 +542,7 @@ function ReviewCard({ r }: { r: McpReview }) {
               {r.estimate_tools === 100 && r.tools > 100 && " A review reads at most 100 tools, worst rule score first."}
             </p>
           )}
-          {stopped && !open && (
+          {stopped && (
             <p role="note" className="flex items-start gap-2 rounded-control bg-warn-soft px-3 py-2 text-warn">
               <Icon name="alert" className="mt-0.5 size-4 shrink-0" />
               <span>
