@@ -40,9 +40,12 @@ type env struct {
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	e := &env{t: t, ctx: context.Background(), db: testdb.New(t), at: now}
+	if _, err := e.db.Exec(e.ctx, `UPDATE entity SET slug = 'northwind' WHERE schema_name = current_schema()`); err != nil {
+		t.Fatal(err)
+	}
 	e.svc = crawlers.New(e.db, crawlers.Options{
-		PublicURL: &url.URL{Scheme: "https", Host: "byname.example.com"}, Slug: "northwind",
-		Now: func() time.Time { return e.at },
+		PublicURL: &url.URL{Scheme: "https", Host: "byname.example.com"},
+		Now:       func() time.Time { return e.at },
 	})
 	return e
 }
@@ -97,6 +100,22 @@ func (e *env) rows() []row {
 		out = append(out, r)
 	}
 	return out
+}
+
+func TestRenameUpdatesBothIngestURLs(t *testing.T) {
+	e := newEnv(t)
+	if _, err := e.db.Exec(e.ctx, `UPDATE entity SET slug = 'renamed' WHERE schema_name = current_schema()`); err != nil {
+		t.Fatal(err)
+	}
+	const want = "https://byname.example.com/e/renamed/ingest/crawlers"
+	tok, err := e.svc.RotateToken(e.ctx)
+	if err != nil || tok.URL != want+"?token="+tok.Token {
+		t.Fatalf("rotation after rename: %q, %v", tok.URL, err)
+	}
+	s, err := e.svc.Summary(e.ctx, 7)
+	if err != nil || s.Status.IngestURL != want {
+		t.Fatalf("summary after rename: %q, %v", s.Status.IngestURL, err)
+	}
 }
 
 func TestTokenURLIsUnderTheEntity(t *testing.T) {

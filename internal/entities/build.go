@@ -96,7 +96,7 @@ func Build(w db.Entity, pool db.Pool, o Options) (app.Services, func(context.Con
 			Secrets: o.Secrets, AllowPrivate: o.AllowPrivateNetworks, UserAgent: "Byname/" + o.Version, RegistryURL: o.MCPRegistryURL,
 			PublicURL: o.PublicURL,
 		}),
-		Crawlers: crawlers.New(pool, crawlers.Options{PublicURL: o.PublicURL, Slug: w.Slug}),
+		Crawlers: crawlers.New(pool, crawlers.Options{PublicURL: o.PublicURL}),
 	}
 	cited := sources.New(pool, settings, sources.Options{AllowPrivate: o.AllowPrivateNetworks, UserAgent: "Byname/" + o.Version, Log: log})
 	run := func(ctx context.Context) {

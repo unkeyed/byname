@@ -37,13 +37,12 @@ var errToken = fmt.Errorf("%w: the ingest token is missing or wrong; an admin cr
 
 type Service struct {
 	db     db.Pool
-	ingest string
+	origin string
 	now    func() time.Time
 }
 
 type Options struct {
 	PublicURL *url.URL
-	Slug      string
 	Now       func() time.Time
 }
 
@@ -54,7 +53,7 @@ func New(pool db.Pool, o Options) *Service {
 	if o.PublicURL == nil {
 		o.PublicURL = &url.URL{Scheme: "http", Host: "localhost:8080"}
 	}
-	return &Service{db: pool, ingest: o.PublicURL.Scheme + "://" + o.PublicURL.Host + "/e/" + o.Slug + "/ingest/crawlers", now: o.Now}
+	return &Service{db: pool, origin: o.PublicURL.Scheme + "://" + o.PublicURL.Host, now: o.Now}
 }
 
 type Received struct {
@@ -169,6 +168,10 @@ type Token struct {
 	Hint  string `json:"hint" jsonschema:"the token's last 4 characters, which the page shows afterwards"`
 }
 
+func (s *Service) ingestURL(slug string) string {
+	return s.origin + "/e/" + slug + "/ingest/crawlers"
+}
+
 func (s *Service) RotateToken(ctx context.Context) (Token, error) {
 	b := make([]byte, 24)
 	if _, err := rand.Read(b); err != nil {
@@ -176,11 +179,13 @@ func (s *Service) RotateToken(ctx context.Context) (Token, error) {
 	}
 	t := Token{Token: tokenPrefix + base64.RawURLEncoding.EncodeToString(b)}
 	t.Hint = t.Token[len(t.Token)-4:]
-	t.URL = s.ingest + "?token=" + t.Token
+	var slug string
 	sum := sha256.Sum256([]byte(t.Token))
-	if _, err := s.db.Exec(ctx, `UPDATE instance_settings SET crawler_token_hash = $1, crawler_token_hint = $2, updated_at = now()`, sum[:], t.Hint); err != nil {
+	if err := s.db.QueryRow(ctx, `UPDATE instance_settings SET crawler_token_hash = $1, crawler_token_hint = $2, updated_at = now()
+		FROM entity e WHERE e.schema_name = current_schema() RETURNING e.slug`, sum[:], t.Hint).Scan(&slug); err != nil {
 		return Token{}, err
 	}
+	t.URL = s.ingestURL(slug) + "?token=" + t.Token
 	return t, nil
 }
 
@@ -245,12 +250,13 @@ func (s *Service) Summary(ctx context.Context, days int) (Summary, error) {
 	v := Summary{Days: days, Purposes: []PurposeHits{}, Crawlers: []CrawlerHits{}, Daily: []Day{}, Pages: []Page{}, Known: Registry()}
 	var hash []byte
 	var hint *string
-	var zone string
-	if err := s.db.QueryRow(ctx, `SELECT crawler_token_hash, crawler_token_hint, crawler_lines, crawler_last_received_at, time_zone FROM instance_settings`).
-		Scan(&hash, &hint, &v.Status.Lines, &v.Status.LastReceivedAt, &zone); err != nil {
+	var zone, slug string
+	if err := s.db.QueryRow(ctx, `SELECT crawler_token_hash, crawler_token_hint, crawler_lines, crawler_last_received_at, time_zone, e.slug
+		FROM instance_settings CROSS JOIN entity e WHERE e.schema_name = current_schema()`).
+		Scan(&hash, &hint, &v.Status.Lines, &v.Status.LastReceivedAt, &zone, &slug); err != nil {
 		return v, err
 	}
-	v.Status.Connected, v.Status.IngestURL, v.Status.Pattern = hash != nil, s.ingest, MatchPattern()
+	v.Status.Connected, v.Status.IngestURL, v.Status.Pattern = hash != nil, s.ingestURL(slug), MatchPattern()
 	if hint != nil {
 		v.Status.Hint = *hint
 	}
