@@ -110,7 +110,8 @@ func (o *outcome) stopped() bool {
 func (o *outcome) setSpent(v float64) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	o.spent = v
+	// Answers and brand lookups can publish their committed totals out of order.
+	o.spent = max(o.spent, v)
 }
 
 func (o *outcome) spentSoFar() float64 {

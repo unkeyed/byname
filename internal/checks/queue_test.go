@@ -86,3 +86,12 @@ func TestLateAppsUseEverySlotOnceNothingElseWaits(t *testing.T) {
 		t.Errorf("took a new call on pair %d before the retry", c.pair.ID)
 	}
 }
+
+func TestOlderSpendCannotReopenACappedQueue(t *testing.T) {
+	var out outcome
+	out.setSpent(0.05)
+	out.setSpent(0.04)
+	if got := out.spentSoFar(); got != 0.05 {
+		t.Fatalf("late update reduced recorded spend to %v", got)
+	}
+}
