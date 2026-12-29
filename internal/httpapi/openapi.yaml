@@ -841,7 +841,7 @@ paths:
       operationId: getEstimate
       summary: The estimated cost of one check.
       description: >-
-        Calls are questions times enabled pairs. Each pair's cost per call is
+        Calls are questions times enabled pairs times samples. Each pair's cost per call is
         the mean reported cost of its endpoint's past answers, or else the
         endpoint's sampled cost. Pairs with neither are counted as unknown,
         never guessed. Token-billed answers vary, so this is an estimate.
