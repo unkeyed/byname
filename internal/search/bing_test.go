@@ -342,9 +342,22 @@ func TestBingRefusals(t *testing.T) {
 func TestOneProviderFailingNeverHoldsUpAnother(t *testing.T) {
 	e := newEnv(t)
 	e.seedBing()
-	for n := 1; n <= 30; n++ {
-		e.fake.SetRows(domainProperty, site(e.day(n), 5, 50))
+	e.fake.SetRows(domainProperty, site(e.day(1), 5, 50))
+	e.connectServiceAccount(domainProperty)
+	e.connectBing()
+	e.fake.FailQueriesFrom(e.day(1))
+	if err := e.svc.SyncIfDue(e.ctx); !errors.Is(err, core.ErrUpstream) || !strings.Contains(err.Error(), "Google") {
+		t.Fatalf("a round where Google fails: %v", err)
 	}
+	if e.status().LastSyncError == "" || e.bingStatus().FirstDay == "" || e.bingStatus().LastSyncError != "" {
+		t.Fatal("Bing did not sync independently after Google failed")
+	}
+}
+
+func TestFailedBingSyncRetriesAfterOneHour(t *testing.T) {
+	e := newEnv(t)
+	e.seedBing()
+	e.fake.SetRows(domainProperty, site(e.day(1), 5, 50))
 	e.connectServiceAccount(domainProperty)
 	e.connectBing()
 	e.bing.Refuse("GetQueryStats", 4)
