@@ -221,7 +221,7 @@ function CheckSchedule() {
   );
 }
 
-export function MonthSpend() {
+function MonthSpend() {
   const costs = useCosts();
   if (costs.isPending) return <Pending />;
   if (costs.isError) return <ErrorNote error={costs.error} />;

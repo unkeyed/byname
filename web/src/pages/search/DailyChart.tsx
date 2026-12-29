@@ -7,7 +7,7 @@ type Measure = "clicks" | "impressions";
 const colors: Record<Measure, string> = { clicks: "var(--series-1)", impressions: "var(--series-3)" };
 
 /** A dated event to mark on the chart, such as a merged change. */
-export interface DayMarker {
+interface DayMarker {
   date: Day;
   label: string;
   onOpen?: () => void;

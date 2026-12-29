@@ -134,7 +134,7 @@ const cards: Cards = {
   }),
 };
 
-export function cardFor(a: Alert, ctx: CardContext): CardView {
+function cardFor(a: Alert, ctx: CardContext): CardView {
   // TypeScript cannot narrow a lookup keyed by a union, so the kind-to-payload pairing is checked where Cards is defined.
   return (cards[a.kind] as (p: Alert["payload"], ctx: CardContext) => CardView)(a.payload, ctx);
 }

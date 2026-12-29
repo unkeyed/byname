@@ -71,7 +71,7 @@ const systems: [RegExp, string][] = [
   [/Linux/, "Linux"],
 ];
 
-export function deviceName(ua: string): string {
+function deviceName(ua: string): string {
   const browser = browsers.find(([re]) => re.test(ua))?.[1];
   const os = systems.find(([re]) => re.test(ua))?.[1];
   if (browser && os) return `${browser} on ${os}`;

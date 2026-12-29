@@ -19,7 +19,7 @@ function expiresAt(days: number): string | undefined {
 }
 
 /** The plaintext key comes back once, to `onCreated`. */
-export function CreateKeyForm({ onCreated }: { onCreated: (k: CreatedKey) => void }) {
+function CreateKeyForm({ onCreated }: { onCreated: (k: CreatedKey) => void }) {
   const qc = useQueryClient();
   const [name, setName] = useState("");
   const [days, setDays] = useState(90);

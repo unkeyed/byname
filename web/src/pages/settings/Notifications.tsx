@@ -92,7 +92,7 @@ function Channels() {
 }
 
 /** One line saying where a channel sends, without its secrets. */
-export function channelTarget(c: NotificationChannel): string {
+function channelTarget(c: NotificationChannel): string {
   const s = c.settings;
   const to = s.to?.length ? s.to[0] + (s.to.length > 1 ? `, +${s.to.length - 1}` : "") : "";
   switch (c.kind) {

@@ -6,7 +6,7 @@ import { keys, useSocialFilters } from "../../queries";
 import { Button, ConfirmButton, cx, EmptyState, ErrorNote, errorMessage, Field, Icon, inputClass, Pending, selectClass } from "../../ui";
 
 /** "weather", or "r/weather" for a subreddit. */
-export const filterName = (kind: SocialFilterKind, value: string) => (kind === "subreddit" ? `r/${value}` : value);
+const filterName = (kind: SocialFilterKind, value: string) => (kind === "subreddit" ? `r/${value}` : value);
 
 const groups: { kind: SocialFilterKind; mode: SocialFilterMode; title: string; note: string }[] = [
   { kind: "topic", mode: "leave_out", title: "Topics left out", note: "Posts that mention one are hidden." },

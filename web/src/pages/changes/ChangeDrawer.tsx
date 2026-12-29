@@ -189,7 +189,7 @@ function Before({ c }: { c: Change }) {
   );
 }
 
-export function ReadCard({ read }: { read: ChangeRead }) {
+function ReadCard({ read }: { read: ChangeRead }) {
   const o = outcomeInfo[read.outcome];
   const interim = read.kind === "interim";
   const signals = read.signals ?? [];

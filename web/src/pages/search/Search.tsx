@@ -74,7 +74,7 @@ const toSettings = (label: string) => (
   </Link>
 );
 
-export function NoEngine({ admin }: { admin: boolean }) {
+function NoEngine({ admin }: { admin: boolean }) {
   return (
     <EmptyState icon="globe" title="No search engine is connected" action={admin ? toSettings("Connect a search engine") : undefined}>
       Google Search Console and Bing Webmaster Tools are free reports of how often your site shows up in their results and how many people click.{" "}
@@ -83,7 +83,7 @@ export function NoEngine({ admin }: { admin: boolean }) {
   );
 }
 
-export function NotReady({ state, status: s, admin }: { state: Exclude<SearchState, "ready">; status: SearchStatus; admin: boolean }) {
+function NotReady({ state, status: s, admin }: { state: Exclude<SearchState, "ready">; status: SearchStatus; admin: boolean }) {
   if (state === "disconnected") return <NoEngine admin={admin} />;
   if (state === "no_site")
     return (

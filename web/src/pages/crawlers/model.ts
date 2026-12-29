@@ -16,7 +16,7 @@ export const spans = [
   { id: "90", label: "90 days" },
 ] as const;
 
-export type ReceivingState = "waiting" | "no_ai" | "receiving";
+type ReceivingState = "waiting" | "no_ai" | "receiving";
 
 export function receiving(s: CrawlerSummary): ReceivingState {
   if (!s.status.last_received_at) return "waiting";
@@ -42,13 +42,13 @@ export const platforms: { id: Platform; label: string }[] = [
   { id: "express", label: "Node or Express" },
 ];
 
-export interface SnippetInput {
+interface SnippetInput {
   url: string;
   token?: string;
   pattern: string;
 }
 
-export interface Snippet {
+interface Snippet {
   steps: string[];
   code: string;
   label: string;

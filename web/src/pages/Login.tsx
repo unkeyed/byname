@@ -27,7 +27,7 @@ export function AuthShell({ title, subtitle, children }: { title: string; subtit
 }
 
 /** Only same-origin paths, so ?next= cannot bounce a fresh session elsewhere. */
-export function safeNext(next: string | null): string {
+function safeNext(next: string | null): string {
   return next && next.startsWith("/") && !next.startsWith("//") ? next : "/";
 }
 
