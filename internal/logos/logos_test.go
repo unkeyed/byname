@@ -170,6 +170,27 @@ func TestEachBrandIsLookedUpOnceWithinTheMonthlyLimit(t *testing.T) {
 
 // A brand Context.dev has nothing for is never asked about again; a lookup
 // whose image would not download is tried again a day later.
+func TestProviderErrorsRetryAfterBackoff(t *testing.T) {
+	e := setup(t)
+	e.treg.SetBody(engines.BrandByDomain.ID, []byte(`{"status":"error","code":429}`))
+	e.treg.SetBody(engines.BrandByName.ID, []byte(`{"status":"error","code":503}`))
+	if err := e.logos.Tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.count(t, `SELECT count(*) FROM brand_call WHERE purpose = 'lookup' AND status = 'failed'`); got != 4 {
+		t.Fatalf("failed = %d, want 4", got)
+	}
+	e.now = e.now.Add(25 * time.Hour)
+	e.answer(engines.BrandByDomain.ID, "logo.png")
+	e.answer(engines.BrandByName.ID, "logo.png")
+	if err := e.logos.Tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.count(t, `SELECT count(*) FROM brand_logo`); got != 4 {
+		t.Fatalf("logos after retry = %d, want 4", got)
+	}
+}
+
 func TestMissesAreFinalAndFailuresRetryNextDay(t *testing.T) {
 	e := setup(t)
 	e.treg.SetBody(engines.BrandByDomain.ID, []byte(`{"status":"error","message":"not found","code":404}`))

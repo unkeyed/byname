@@ -251,6 +251,7 @@ func (s *Service) overCap(ctx context.Context, st config.SettingsView, month tim
 // record is Context.dev's brand record, the fields Byname keeps.
 type record struct {
 	Status string `json:"status"`
+	Code   int    `json:"code"`
 	Brand  struct {
 		Domain string `json:"domain"`
 		Colors []struct {
@@ -291,14 +292,18 @@ func (s *Service) lookUp(ctx context.Context, treg engines.Treg, job int64, b br
 		status, reason = "refused", err.Error()
 	case err != nil:
 		status, reason = "failed", err.Error()
-	case resp.StatusCode >= 500:
-		status, reason = "failed", fmt.Sprintf("Context.dev answered HTTP %d", resp.StatusCode)
-	case resp.StatusCode/100 != 2:
+	case resp.StatusCode == http.StatusNotFound:
 		status = "not_found"
+	case resp.StatusCode/100 != 2:
+		status, reason = "failed", fmt.Sprintf("Context.dev answered HTTP %d", resp.StatusCode)
 	default:
 		if jerr := json.Unmarshal(resp.Body, &rec); jerr != nil {
 			status, reason = "failed", "Context.dev's answer did not parse: "+jerr.Error()
-		} else if rec.Status != "ok" || len(rec.Brand.Logos) == 0 {
+		} else if rec.Code == http.StatusNotFound {
+			status = "not_found"
+		} else if rec.Status != "ok" || (rec.Code != 0 && rec.Code/100 != 2) {
+			status, reason = "failed", fmt.Sprintf("Context.dev returned status %q, code %d", rec.Status, rec.Code)
+		} else if len(rec.Brand.Logos) == 0 {
 			status = "not_found"
 		} else if img, err = s.download(ctx, pickLogo(rec)); err != nil {
 			status, reason = "failed", err.Error()
