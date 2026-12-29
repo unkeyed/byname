@@ -72,14 +72,6 @@ func (s *Service) Channels(ctx context.Context) (ChannelList, error) {
 	return ChannelList{Channels: list, Events: Kinds()}, err
 }
 
-func (s *Service) channel(ctx context.Context, id int64) (Channel, error) {
-	c, err := scanChannel(s.db.QueryRow(ctx, `SELECT `+channelColumns+` FROM notification_channel WHERE id = $1`, id))
-	if err == pgx.ErrNoRows {
-		return c, fmt.Errorf("%w: no notification channel %d", core.ErrNotFound, id)
-	}
-	return c, err
-}
-
 // openChannel reads a channel and unseals its transport.
 func (s *Service) openChannel(ctx context.Context, id int64) (Channel, transport, error) {
 	var c Channel
@@ -236,10 +228,12 @@ func (s *Service) TestChannel(ctx context.Context, id int64) (Channel, error) {
 	if err := t.send(ctx, s, e); err != nil {
 		status = err.Error()
 	}
-	if _, err := s.db.Exec(ctx, `UPDATE notification_channel SET last_test_at = $2, last_test_status = $3 WHERE id = $1`, id, now, status); err != nil {
-		return Channel{}, err
+	c, err = scanChannel(s.db.QueryRow(ctx, `UPDATE notification_channel SET last_test_at = $2, last_test_status = $3
+		WHERE id = $1 RETURNING `+channelColumns, id, now, status))
+	if err == pgx.ErrNoRows {
+		return c, fmt.Errorf("%w: no notification channel %d", core.ErrNotFound, id)
 	}
-	return s.channel(ctx, id)
+	return c, err
 }
 
 // Delivery is one alert's delivery to one channel, as the delivery log
