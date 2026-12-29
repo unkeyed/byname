@@ -16,9 +16,8 @@ func get(h http.Handler, path string) *httptest.ResponseRecorder {
 
 func TestHandlerServesTheApp(t *testing.T) {
 	h := handler(fstest.MapFS{
-		"index.html":       {Data: []byte(`<div id="root"></div>`)},
-		"assets/app-1.js":  {Data: []byte(`console.log(1)`)},
-		"assets/style.css": {Data: []byte(`body{}`)},
+		"index.html":      {Data: []byte(`<div id="root"></div>`)},
+		"assets/app-1.js": {Data: []byte(`console.log(1)`)},
 	})
 
 	if rec := get(h, "/"); rec.Code != http.StatusOK || rec.Body.String() != `<div id="root"></div>` {
@@ -40,13 +39,9 @@ func TestHandlerExplainsAMissingBuild(t *testing.T) {
 	}
 }
 
-// A missing file is a 404, so a stale hashed chunk or a probe for a source
-// map never gets the app's HTML. Paths without an extension are client-side
-// routes and still get the app.
 func TestHandlerRefusesMissingFiles(t *testing.T) {
 	h := handler(fstest.MapFS{
-		"index.html":      {Data: []byte(`<div id="root"></div>`)},
-		"assets/app-1.js": {Data: []byte(`console.log(1)`)},
+		"index.html": {Data: []byte(`<div id="root"></div>`)},
 	})
 	for _, p := range []string{"/assets/app-2.js", "/assets/app-1.js.map", "/assets/nope", "/favicon.ico", "/.env"} {
 		if rec := get(h, p); rec.Code != http.StatusNotFound || strings.Contains(rec.Body.String(), "root") {
