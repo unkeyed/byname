@@ -278,6 +278,25 @@ func TestRunRefreshesAnExpiredToken(t *testing.T) {
 	}
 }
 
+func TestRunRetainsGrantDuringRefreshOutage(t *testing.T) {
+	e := newEnv(t)
+	srv := mcpgradetest.New(t, true)
+	srv.ShortLived()
+	if _, err := e.svc.SetURL(e.ctx, srv.URL); err != nil {
+		t.Fatal(err)
+	}
+	e.signIn(srv)
+	first := e.sealed()
+	srv.RefreshOutage(true)
+	if _, err := e.svc.Run(e.ctx); !errors.Is(err, core.ErrUpstream) || e.sealed() != first {
+		t.Fatalf("refresh outage should preserve the grant and return an upstream error, got %v", err)
+	}
+	srv.RefreshOutage(false)
+	if v, err := e.svc.Run(e.ctx); err != nil || !v.Latest.Server.SignedIn {
+		t.Fatalf("failed to recover after outage: %v", err)
+	}
+}
+
 func TestRunSignsOutWhenTheServerRefusesARefresh(t *testing.T) {
 	e := newEnv(t)
 	srv := mcpgradetest.New(t, true)

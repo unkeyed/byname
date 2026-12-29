@@ -391,9 +391,8 @@ func (s *Service) sealGrant(g grant) (string, error) {
 }
 
 // accessToken opens the stored grant and returns an access token that has
-// not expired, refreshing it when it has. When the server will not
-// refresh it, the sign-in is over: the grant is dropped and the token is
-// empty, so the grade runs signed out and says it needs sign-in.
+// not expired, refreshing it when it has. Only discard an expired grant
+// when there is no refresh token or the server rejects the grant itself.
 func (s *Service) accessToken(ctx context.Context, sealed string) (string, error) {
 	raw, err := s.secrets.Open(sealed, grantSeal)
 	var g grant
@@ -406,7 +405,7 @@ func (s *Service) accessToken(ctx context.Context, sealed string) (string, error
 	tok, err := g.Client.config("").TokenSource(s.oauthContext(ctx), g.Token).Token()
 	re := (*oauth2.RetrieveError)(nil)
 	switch {
-	case errors.As(err, &re), err != nil && g.Token.RefreshToken == "":
+	case errors.As(err, &re) && re.ErrorCode == "invalid_grant" && re.Response.StatusCode == http.StatusBadRequest, err != nil && g.Token.RefreshToken == "":
 		_, err := s.db.Exec(ctx, `UPDATE instance_settings SET mcp_server_auth = NULL, updated_at = now() WHERE mcp_server_auth = $1`, sealed)
 		return "", err
 	case err != nil:

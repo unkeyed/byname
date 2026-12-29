@@ -40,6 +40,7 @@ type Server struct {
 	refresh    map[string]bool
 	expiresIn  int
 	refreshes  int
+	outage     bool
 	authHeader []string
 	agents     []string
 }
@@ -169,6 +170,10 @@ func (s *Server) token(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	case "refresh_token":
+		if s.outage {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "temporarily_unavailable"})
+			return
+		}
 		if !s.refresh[f.Get("refresh_token")] {
 			refused("unknown or revoked refresh token")
 			return
@@ -214,6 +219,13 @@ func (s *Server) ShortLived() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.expiresIn = 1
+}
+
+// RefreshOutage toggles a temporary token endpoint failure.
+func (s *Server) RefreshOutage(on bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.outage = on
 }
 
 // RevokeRefresh makes every refresh token issued so far stop working.
