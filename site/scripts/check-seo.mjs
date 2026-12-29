@@ -9,7 +9,7 @@ import { createCanvas, loadImage } from "@napi-rs/canvas";
 import { parse } from "parse5";
 import robotsParser from "robots-parser";
 import { guides } from "../src/lib/reading.ts";
-import { origin, sections } from "../src/lib/site.ts";
+import { home, origin, sections } from "../src/lib/site.ts";
 
 process.env.ASTRO_NODE_AUTOSTART = "disabled";
 const { handler } = await import("../dist/server/entry.mjs");
@@ -151,7 +151,8 @@ async function checkPage(path, robots, index) {
     assert.equal(attr(one(head, "link", "type", "text/markdown"), "href"), origin + md);
     const res = await get(md, "text/markdown");
     assert.equal(res.headers.get("link"), `<${url}>; rel="canonical"`);
-    assert.ok((await res.text()).includes("# "));
+    const heading = isDoc ? text(one(main, "h1")).trim() : `Byname · ${home.title}`;
+    assert.equal((await res.text()).split(/\r?\n/, 1)[0], "# " + heading, md);
     assert.ok(index.includes(`(${origin}${md})`), "Missing Markdown link in llms.txt");
   } else {
     assert.ok(index.includes(`(${url})`), "Missing link in llms.txt");
