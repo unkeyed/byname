@@ -91,7 +91,7 @@ func newClient(allowPrivate bool) *http.Client {
 			IdleConnTimeout:       30 * time.Second,
 		},
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			if len(via) >= 5 {
+			if len(via) > 5 {
 				return errors.New("more than 5 redirects")
 			}
 			if req.URL.Scheme != "http" && req.URL.Scheme != "https" {

@@ -228,6 +228,30 @@ func TestLimits(t *testing.T) {
 	}
 }
 
+func TestPublicClientRedirectLimit(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/" {
+			http.Redirect(w, r, r.URL.Path[:len(r.URL.Path)-1], http.StatusFound)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	client := sources.PublicClient(true)
+	resp, err := client.Get(srv.URL + "/12345")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.Request.URL.Path != "/" {
+		t.Fatalf("fifth redirect stopped at %s", resp.Request.URL)
+	}
+	if resp, err := client.Get(srv.URL + "/123456"); err == nil {
+		resp.Body.Close()
+		t.Fatal("followed a sixth redirect")
+	} else if !strings.Contains(err.Error(), "more than 5 redirects") {
+		t.Fatal(err)
+	}
+}
+
 func TestPrivateAddressesRefusedByDefault(t *testing.T) {
 	e := setup(t)
 	var hits atomic.Int32
