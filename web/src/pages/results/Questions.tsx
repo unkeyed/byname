@@ -179,7 +179,7 @@ function QuestionList({ filter }: { filter: ResultsFilter }) {
       <div className="flex items-center justify-between gap-2 border-b border-line px-3 pb-2 md:px-4">
         <p className="text-xs text-muted">{needsDetail && !detail.isSuccess ? `${rows.length} questions` : `${shown.length} of ${rows.length} questions`} <span className="block md:inline"><span className="max-md:hidden">· </span>Latest check #{latest_run_id}, {shortDay(latest.started_at)}</span></p>
         <div className="flex shrink-0 gap-1">
-          <AnalyticsActions page="questions" scope={`Check #${latest_run_id} · ${shortDay(latest.started_at)} · ${filter.surface ?? "All apps"} · ${filter.model ?? "All models"}`} csv={!prompts.isPlaceholderData && (!needsDetail || detail.isSuccess) ? {
+          <AnalyticsActions page="questions" scope={`Check #${latest_run_id} · ${shortDay(latest.started_at)} · ${filter.surface ?? "All apps"} · ${filter.model ?? "All models"}`} csv={!prompts.isPlaceholderData && (!needsDetail || (detail.isSuccess && !detail.isPlaceholderData)) ? {
             headers: ["Question", "Group", "App/model series that named you", "Answered series", "Best position", "Named instead", "Counts in scores"],
             rows: shown.map((r) => [r.question.text, r.question.group, r.named_by.length, r.answered, r.best_position, r.instead.join(", "), r.question.counts_in_scores]),
           } : undefined} />
@@ -317,7 +317,7 @@ function AnswerList({ run, runs, filter }: { run: Run; runs: Run[]; filter: Resu
           {runs.map((r) => <option key={r.id} value={r.id}>Check #{r.id} · {shortDay(runTime(r))}</option>)}
         </select>
         <p className="text-xs text-muted sm:ml-auto">{shown.length} of {answers.data.length} answers</p>
-        <AnalyticsActions page="answers" scope={`Check #${run.id} · ${shortDay(runTime(run))} · ${filter.surface ?? "All apps"} · ${filter.model ?? "All models"}`} csv={{
+        <AnalyticsActions page="answers" scope={`Check #${run.id} · ${shortDay(runTime(run))} · ${filter.surface ?? "All apps"} · ${filter.model ?? "All models"}`} csv={answers.isPlaceholderData ? undefined : {
           headers: ["Question", "Group", "AI app", "Model", "Sample", "Status", "Named you", "Cited you", "Position", "Links"],
           rows: shown.map((a) => [a.question.text, a.question.group, a.pair.surface, a.pair.model, a.sample, a.status, a.mentioned, a.cited, a.position, a.citation_count]),
         }} />

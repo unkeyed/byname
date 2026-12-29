@@ -375,7 +375,7 @@ function LinkedPages({ filter }: { filter: ResultsFilter }) {
       </Card>
       <Card>
         <CardHeader compactActions title="Pages AI links to most" description="A page to pitch is a third-party page that names a competitor and leaves your brand out.">
-          <AnalyticsActions page="sources" scope={`${filter.since ? `Since ${filter.since}` : "All time"} · ${filter.surface ?? "All apps"} · ${filter.model ?? "All models"}${pitchOnly ? " · Outreach" : ""}`} csv={{
+          <AnalyticsActions page="sources" scope={`${filter.since ? `Since ${filter.since}` : "All time"} · ${filter.surface ?? "All apps"} · ${filter.model ?? "All models"}${pitchOnly ? " · Outreach" : ""}`} csv={sources.isPlaceholderData ? undefined : {
             headers: ["Page", "Domain", "Links", "Answers", "Your site", "Outreach"],
             rows: pages.map((p) => [p.url, p.domain, p.citations, p.answers, p.is_self, p.outreach]),
           }} />

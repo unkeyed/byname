@@ -57,7 +57,7 @@ export function SearchBreakdown({ status, days }: { status: SearchStatus; days: 
   return (
     <Card>
       <CardHeader title="Pages and queries" description={`${scope}. Up to ${sourceLimit} rows ranked by clicks from the provider.`}>
-        <AnalyticsActions page="search-traffic" scope={exportScope} csv={{
+        <AnalyticsActions page="search-traffic" scope={exportScope} csv={source.isPlaceholderData ? undefined : {
           headers: [tab === "pages" ? "Page" : "Query", "Clicks", "Impressions", "CTR", "Average position", "Previous clicks", "Click change"],
           rows: shown.map((r) => [r.value, r.clicks, r.impressions, r.ctr, r.position || null, r.previous_clicks ?? null, delta(r)]),
         }} />
