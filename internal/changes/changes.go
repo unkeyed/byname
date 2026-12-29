@@ -423,19 +423,16 @@ func (s *Service) UpsertControlPage(ctx context.Context, in ControlInput) (Contr
 	if len(in.Note) > 500 {
 		return ControlPage{}, fmt.Errorf("%w: a note is at most 500 characters", core.ErrInvalid)
 	}
-	var id int64
-	if err := s.db.QueryRow(ctx, `INSERT INTO control_page (url, hold_until, note) VALUES ($1, $2, $3)
-		ON CONFLICT (url) DO UPDATE SET hold_until = excluded.hold_until, note = excluded.note RETURNING id`,
-		page, in.HoldUntil, strings.TrimSpace(in.Note)).Scan(&id); err != nil {
+	st, err := s.settings(ctx)
+	if err != nil {
 		return ControlPage{}, err
 	}
-	pages, err := s.ControlPages(ctx)
-	for _, p := range pages {
-		if p.ID == id {
-			return p, err
-		}
-	}
-	return ControlPage{}, err
+	var c ControlPage
+	err = s.db.QueryRow(ctx, `INSERT INTO control_page (url, hold_until, note) VALUES ($1, $2, $3)
+		ON CONFLICT (url) DO UPDATE SET hold_until = excluded.hold_until, note = excluded.note
+		RETURNING id, url, to_char(hold_until, 'YYYY-MM-DD'), note, hold_until >= $4::date`,
+		page, in.HoldUntil, strings.TrimSpace(in.Note), st.today(s.now())).Scan(&c.ID, &c.URL, &c.HoldUntil, &c.Note, &c.Active)
+	return c, err
 }
 
 // DeleteControlPage removes a control page.
