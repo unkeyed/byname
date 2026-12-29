@@ -1,21 +1,9 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { api, type SocialFilter, type SocialFilterInput, type SocialFilterKind, type SocialFilterMode } from "../../api";
+import { api, type SocialFilter, type SocialFilterKind, type SocialFilterMode } from "../../api";
 import { FieldNote, NoteSlot } from "../../config/forms";
 import { keys, useSocialFilters } from "../../queries";
 import { Button, ConfirmButton, cx, EmptyState, ErrorNote, errorMessage, Field, Icon, inputClass, Pending, selectClass } from "../../ui";
-
-/** Adds a filter, and refreshes the social reads it changes. */
-function useAddFilter(onAdded?: () => void) {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (body: SocialFilterInput) => api.social.addFilter(body),
-    onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: keys.social });
-      onAdded?.();
-    },
-  });
-}
 
 /** "weather", or "r/weather" for a subreddit. */
 export const filterName = (kind: SocialFilterKind, value: string) => (kind === "subreddit" ? `r/${value}` : value);
@@ -82,9 +70,14 @@ function AddFilter() {
   const [mode, setMode] = useState<SocialFilterMode>("leave_out");
   const [value, setValue] = useState("");
   const [tried, setTried] = useState(false);
-  const add = useAddFilter(() => {
-    setValue("");
-    setTried(false);
+  const qc = useQueryClient();
+  const add = useMutation({
+    mutationFn: api.social.addFilter,
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: keys.social });
+      setValue("");
+      setTried(false);
+    },
   });
   const missing = value.trim() ? null : kind === "topic" ? "Give a word or phrase." : "Give the subreddit's name, or paste a link to it.";
   const submit = (e: FormEvent) => {
