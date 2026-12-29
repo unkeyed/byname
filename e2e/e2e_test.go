@@ -76,8 +76,6 @@ func TestSetupLinkMadeAnAdmin(t *testing.T) {
 	}
 }
 
-// A key reaches GET /v1/status only with results:read, never an admin
-// route, and can always revoke itself.
 func TestKeysCarryScopes(t *testing.T) {
 	session := bootstrap(t)
 	reader := createKey(t, session, "results:read")
@@ -141,9 +139,6 @@ func TestMCPStatus(t *testing.T) {
 	}
 }
 
-// TestMCPServerGradeSignsIn grades Byname's own MCP server, which asks for
-// sign-in, so the grade has to sign in through Byname's OAuth like any MCP
-// client.
 func TestMCPServerGradeSignsIn(t *testing.T) {
 	session := bootstrap(t)
 	server := publicURL + "/mcp"
@@ -162,29 +157,20 @@ func TestMCPServerGradeSignsIn(t *testing.T) {
 
 	var started struct{ URL string }
 	do(t, request{method: "POST", path: "/v1/mcp-server/sign-in", session: session, body: map[string]string{"url": server}}).decodeAs(t, http.StatusOK, &started)
-	noFollow := &http.Client{Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	res, err := noFollow.Get(started.URL)
+	redirect, err := approveRedirect(started.URL, session)
 	if err != nil {
 		t.Fatal(err)
 	}
-	res.Body.Close()
-	consent, err := url.Parse(res.Header.Get("Location"))
-	if err != nil || consent.Query().Get("request") == "" {
-		t.Fatalf("GET %s = %d to %q, want the consent page", started.URL, res.StatusCode, res.Header.Get("Location"))
-	}
-	var approved struct{ Redirect string }
-	do(t, request{method: "POST", path: "/v1/oauth/requests/" + consent.Query().Get("request"), session: session,
-		body: map[string]any{"approve": true, "scopes": []string{"results:read"}}}).decodeAs(t, http.StatusOK, &approved)
-	if !strings.HasPrefix(approved.Redirect, publicURL+"/auth/mcp/callback?") {
-		t.Fatalf("consent sent the browser to %q, want Byname's MCP sign-in callback", approved.Redirect)
+	if !strings.HasPrefix(redirect, publicURL+"/auth/mcp/callback?") {
+		t.Fatalf("consent sent the browser to %q, want Byname's MCP sign-in callback", redirect)
 	}
 
-	cb, err := http.NewRequest(http.MethodGet, strings.Replace(approved.Redirect, publicURL, baseURL, 1), nil)
+	cb, err := http.NewRequest(http.MethodGet, strings.Replace(redirect, publicURL, baseURL, 1), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	cb.AddCookie(&http.Cookie{Name: "byname_session", Value: session})
-	res, err = noFollow.Do(cb)
+	res, err := noFollow.Do(cb)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -211,7 +197,7 @@ func TestMCPServerGradeSignsIn(t *testing.T) {
 	t.Logf("graded %s signed in: partial %q, %d tools", server, after.Latest.Partial, len(after.Latest.Tools))
 }
 
-func TestPasswordAloneIsRefused(t *testing.T) {
+func TestGuessedPasswordDoesNotCreateASession(t *testing.T) {
 	bootstrap(t)
 	res := do(t, request{method: "POST", path: "/auth/password", body: map[string]string{"email": adminEmail, "password": "a-guessed-password"}})
 	for _, c := range res.Cookies() {
@@ -292,17 +278,7 @@ func signIn() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	res, err := send(request{method: "POST", path: "/auth/signup/passkey/finish", body: map[string]any{"handle": begun.Handle, "credential": cred}})
-	if err != nil {
-		return "", err
-	}
-	if err := res.check(http.StatusOK); err != nil {
-		return "", err
-	}
-	if err := savePasskey(pk); err != nil {
-		return "", err
-	}
-	return sessionCookie(res)
+	return finishPasskey("/auth/signup/passkey/finish", begun.Handle, cred, pk)
 }
 
 func passkeySignIn(pk *authtest.Passkey) (string, error) {
@@ -314,7 +290,11 @@ func passkeySignIn(pk *authtest.Passkey) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	res, err := send(request{method: "POST", path: "/auth/passkey/finish", body: map[string]any{"handle": begun.Handle, "credential": cred}})
+	return finishPasskey("/auth/passkey/finish", begun.Handle, cred, pk)
+}
+
+func finishPasskey(path, handle string, cred json.RawMessage, pk *authtest.Passkey) (string, error) {
+	res, err := send(request{method: "POST", path: path, body: map[string]any{"handle": handle, "credential": cred}})
 	if err != nil {
 		return "", err
 	}
@@ -365,7 +345,15 @@ func connectMCPWithOAuth(ctx context.Context, session string) (*mcp.ClientSessio
 			Metadata: &oauthex.ClientRegistrationMetadata{ClientName: "Byname e2e", RedirectURIs: []string{redirect}},
 		},
 		AuthorizationCodeFetcher: func(_ context.Context, args *mcpauth.AuthorizationArgs) (*mcpauth.AuthorizationResult, error) {
-			return approve(args.URL, session)
+			redirect, err := approveRedirect(args.URL, session)
+			if err != nil {
+				return nil, err
+			}
+			back, err := url.Parse(redirect)
+			if err != nil {
+				return nil, err
+			}
+			return &mcpauth.AuthorizationResult{Code: back.Query().Get("code"), State: back.Query().Get("state")}, nil
 		},
 	})
 	if err != nil {
@@ -380,29 +368,24 @@ func connectMCPWithOAuth(ctx context.Context, session string) (*mcp.ClientSessio
 	}, nil)
 }
 
-// approve does what the browser and the person do with an authorization
-// URL: follow it to the consent page and approve as session.
-func approve(authorizeURL, session string) (*mcpauth.AuthorizationResult, error) {
-	noFollow := &http.Client{Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+var noFollow = &http.Client{Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+
+func approveRedirect(authorizeURL, session string) (string, error) {
 	res, err := noFollow.Get(authorizeURL)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 	res.Body.Close()
 	consent, err := url.Parse(res.Header.Get("Location"))
 	if err != nil || consent.Query().Get("request") == "" {
-		return nil, fmt.Errorf("GET %s = %d to %q, want the consent page", authorizeURL, res.StatusCode, res.Header.Get("Location"))
+		return "", fmt.Errorf("GET %s = %d to %q, want the consent page", authorizeURL, res.StatusCode, res.Header.Get("Location"))
 	}
 	var out struct{ Redirect string }
 	if err := call(request{method: "POST", path: "/v1/oauth/requests/" + consent.Query().Get("request"), session: session,
 		body: map[string]any{"approve": true, "scopes": []string{"results:read"}}}, &out); err != nil {
-		return nil, err
+		return "", err
 	}
-	back, err := url.Parse(out.Redirect)
-	if err != nil {
-		return nil, err
-	}
-	return &mcpauth.AuthorizationResult{Code: back.Query().Get("code"), State: back.Query().Get("state")}, nil
+	return out.Redirect, nil
 }
 
 func toolText(res *mcp.CallToolResult) string {
@@ -419,8 +402,7 @@ type request struct {
 	method, path string
 	key          string // sent as a bearer token
 	session      string // sent as the byname_session cookie
-	header       http.Header
-	body         any // []byte is sent as is; anything else as JSON
+	body         any
 }
 
 type response struct {
@@ -442,12 +424,8 @@ func do(t *testing.T, r request) response {
 
 func send(r request) (response, error) {
 	var body io.Reader
-	switch b := r.body.(type) {
-	case nil:
-	case []byte:
-		body = bytes.NewReader(b)
-	default:
-		j, err := json.Marshal(b)
+	if r.body != nil {
+		j, err := json.Marshal(r.body)
 		if err != nil {
 			return response{}, err
 		}
@@ -457,10 +435,7 @@ func send(r request) (response, error) {
 	if err != nil {
 		return response{}, err
 	}
-	for k, v := range r.header {
-		req.Header[k] = v
-	}
-	if r.body != nil && req.Header.Get("Content-Type") == "" {
+	if r.body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
 	if r.key != "" {
