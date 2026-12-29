@@ -21,22 +21,12 @@ const hints: Partial<Record<NumberKey, string>> = {
   timeout_s: "30 to 600. Default 180.",
 };
 
-/**
- * How often checks run and what they may spend. Onboarding step 6 shows
- * both, with the tuning collapsed; Settings splits Schedule and Limits.
- */
 export function RunSettingsForm({
-  schedule,
-  limits,
-  tuningCollapsed,
   extra,
   footer = defaultFooter,
   onSaved,
   submitLabel,
 }: {
-  schedule?: boolean;
-  limits?: boolean;
-  tuningCollapsed?: boolean;
   extra?: ReactNode;
   footer?: Footer;
   onSaved?: (v: SettingsView) => unknown;
@@ -50,9 +40,6 @@ export function RunSettingsForm({
     <Body
       initial={settings.data}
       costs={costs.data}
-      schedule={schedule}
-      limits={limits}
-      tuningCollapsed={tuningCollapsed}
       extra={extra}
       footer={footer}
       onSaved={onSaved}
@@ -64,9 +51,6 @@ export function RunSettingsForm({
 function Body({
   initial,
   costs,
-  schedule,
-  limits,
-  tuningCollapsed,
   extra,
   footer,
   onSaved,
@@ -74,9 +58,6 @@ function Body({
 }: {
   initial: SettingsView;
   costs?: Costs;
-  schedule?: boolean;
-  limits?: boolean;
-  tuningCollapsed?: boolean;
   extra?: ReactNode;
   footer: Footer;
   onSaved?: (v: SettingsView) => unknown;
@@ -84,7 +65,7 @@ function Body({
 }) {
   const formId = useId();
   const canEdit = useCan("config:write");
-  const keysShown = [...(schedule ? scheduleKeys : []), ...(limits ? [...capKeys, ...tuningKeys] : [])];
+  const keysShown = [...scheduleKeys, ...capKeys, ...tuningKeys];
   const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(keysShown.map((k) => [k, formatNumber(initial[k])])));
   const [checkTime, setCheckTime] = useState(initial.check_time || "06:00");
   const [tried, setTried] = useState(false);
@@ -95,7 +76,7 @@ function Body({
     const p = parsed[k];
     return tried && p && "error" in p ? p.error : undefined;
   };
-  const timeError = schedule && !/^([01]\d|2[0-3]):[0-5]\d$/.test(checkTime) ? "Give a time as HH:MM, such as 06:00." : undefined;
+  const timeError = !/^([01]\d|2[0-3]):[0-5]\d$/.test(checkTime) ? "Give a time as HH:MM, such as 06:00." : undefined;
   const tuningError = tuningKeys.some((k) => errorOf(k));
 
   // The estimate beside each cap follows the schedule and samples as they are typed.
@@ -125,7 +106,7 @@ function Body({
     setTried(true);
     if (!canEdit || timeError || Object.values(parsed).some((p) => "error" in p)) return;
     const patch: Partial<Settings> = Object.fromEntries(Object.entries(parsed).map(([k, p]) => [k, "value" in p ? p.value : null]));
-    if (schedule) patch.check_time = checkTime;
+    patch.check_time = checkTime;
     save.mutate(patch);
   };
   const field = (k: NumberKey, placeholder?: string) => (
@@ -149,7 +130,6 @@ function Body({
       {!canEdit && <ReadOnlyNote />}
       <form id={formId} onSubmit={submit} noValidate>
         <fieldset disabled={!canEdit} className="space-y-6">
-        {schedule && (
           <div className="space-y-3">
             {field("check_every_days")}
             <p className="text-sm text-muted">
@@ -168,22 +148,15 @@ function Body({
             </Disclosure>
             {field("samples")}
           </div>
-        )}
-        {limits && (
           <div className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
               {field("spend_cap_run_usd")}
               {field("spend_cap_month_usd", "No cap")}
             </div>
-            {tuningCollapsed ? (
-              <Disclosure summary="Advanced: concurrency, retries and timeout" open={tuningError || undefined}>
-                {tuning}
-              </Disclosure>
-            ) : (
-              tuning
-            )}
+            <Disclosure summary="Advanced: concurrency, retries and timeout" open={tuningError || undefined}>
+              {tuning}
+            </Disclosure>
           </div>
-        )}
         </fieldset>
       </form>
       {extra}

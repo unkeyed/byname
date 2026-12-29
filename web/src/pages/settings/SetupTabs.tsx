@@ -158,7 +158,7 @@ export function ScheduleAndSpending() {
         <MonthSpend />
         <section>
           <SettingsSubhead>Schedule and spend caps</SettingsSubhead>
-          <RunSettingsForm schedule limits tuningCollapsed />
+          <RunSettingsForm />
         </section>
       </div>
     </>

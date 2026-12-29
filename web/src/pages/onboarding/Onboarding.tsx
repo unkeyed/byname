@@ -104,7 +104,7 @@ const views: Record<StepKey, { intro: string; render: (nav: StepNav) => ReactNod
   schedule: {
     intro: "How often Byname checks, and the most a check or a month may spend. Nothing runs until you start the first check on the last step.",
     render: (nav) => (
-      <RunSettingsForm schedule limits tuningCollapsed extra={<NotificationsSlot />} onSaved={nav.done} submitLabel={continueLabel} footer={(submit) => <StepFooter nav={nav}>{submit}</StepFooter>} />
+      <RunSettingsForm extra={<NotificationsSlot />} onSaved={nav.done} submitLabel={continueLabel} footer={(submit) => <StepFooter nav={nav}>{submit}</StepFooter>} />
     ),
   },
   review: {
