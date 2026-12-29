@@ -269,8 +269,20 @@ func redditUser(u *url.URL) string     { return secondSegment(u, "user", "u") }
 func hackerNewsUser(u *url.URL) string { return u.Query().Get("id") }
 func blueskyProfile(u *url.URL) string { return secondSegment(u, "profile") }
 
-// linkedInProfile reads the slug of /in/<slug> or /company/<slug>.
-func linkedInProfile(u *url.URL) string { return secondSegment(u, "in", "company", "school") }
+// Keep organization handles distinct from people with the same slug.
+func linkedInProfile(u *url.URL) string {
+	if slug := secondSegment(u, "company", "school"); slug != "" {
+		return firstSegment(u) + "/" + slug
+	}
+	return secondSegment(u, "in")
+}
+
+func (s spec) profileURL(handle string) string {
+	if s.Network == LinkedIn && (strings.HasPrefix(handle, "company/") || strings.HasPrefix(handle, "school/")) {
+		return strings.TrimSuffix(s.Profile, "in/") + handle
+	}
+	return s.Profile + handle
+}
 
 // youTubeChannel reads /@handle, or the id of /channel/<id> and the name
 // of /c/<name>.
@@ -316,7 +328,13 @@ func normalizeHandle(n Network, raw string) (string, error) {
 		h = s.handle(u)
 	}
 	h = storedHandle(n, h)
-	if !handleShape.MatchString(h) {
+	slug := h
+	if n == LinkedIn {
+		if kind, rest, ok := strings.Cut(h, "/"); ok && (kind == "company" || kind == "school") {
+			slug = rest
+		}
+	}
+	if !handleShape.MatchString(slug) {
 		return "", fmt.Errorf("%q is not a %s handle; give the handle, such as %s, or a link to the profile", raw, s.Title, s.Example)
 	}
 	return h, nil

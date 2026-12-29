@@ -469,7 +469,7 @@ func (s *Service) digest(ctx context.Context, p period) (Digest, error) {
 		var a Author
 		err := r.Scan(&a.Network, &a.Handle, &a.Name, &a.Mentions)
 		if sp, ok := lookup(a.Network); ok {
-			a.Profile = sp.Profile + a.Handle
+			a.Profile = sp.profileURL(a.Handle)
 		}
 		return a, err
 	})

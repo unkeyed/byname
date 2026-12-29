@@ -396,7 +396,7 @@ func leftOutRow(r pgx.CollectableRow) (LeftOut, error) {
 	var l LeftOut
 	err := r.Scan(&l.ID, &l.Network, &l.Handle, &l.Label, &l.Mentions)
 	if sp, ok := lookup(l.Network); ok {
-		l.Profile = sp.Profile + l.Handle
+		l.Profile = sp.profileURL(l.Handle)
 	}
 	return l, err
 }

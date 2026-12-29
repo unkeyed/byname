@@ -165,6 +165,20 @@ func TestYouTubeAges(t *testing.T) {
 	}
 }
 
+func TestLinkedInProfileRoundTrip(t *testing.T) {
+	sp, _ := lookup(LinkedIn)
+	for _, kind := range []string{"company", "school", "in"} {
+		link := "https://www.linkedin.com/" + kind + "/northwind"
+		h, err := normalizeHandle(LinkedIn, link)
+		if err != nil || sp.profileURL(h) != link {
+			t.Fatalf("%s became %q, %v", link, sp.profileURL(h), err)
+		}
+		if got, err := normalizeHandle(LinkedIn, h); err != nil || got != h {
+			t.Fatalf("reusing %q: %q, %v", h, got, err)
+		}
+	}
+}
+
 func TestNormalizeHandle(t *testing.T) {
 	for _, c := range []struct {
 		network Network
@@ -179,7 +193,7 @@ func TestNormalizeHandle(t *testing.T) {
 		{HackerNews, "https://news.ycombinator.com/user?id=adab", "adab"},
 		{HackerNews, " adab ", "adab"},
 		{LinkedIn, "https://www.linkedin.com/in/ada-byron-42/", "ada-byron-42"},
-		{LinkedIn, "www.linkedin.com/company/northwind-cloud", "northwind-cloud"},
+		{LinkedIn, "www.linkedin.com/company/northwind-cloud", "company/northwind-cloud"},
 		{YouTube, "Northwind Cloud", "northwindcloud"},
 		{YouTube, "https://www.youtube.com/@NorthwindCloud", "northwindcloud"},
 		{YouTube, "https://www.youtube.com/channel/UCnorthwind000000000000", "ucnorthwind000000000000"},
