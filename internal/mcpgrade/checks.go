@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 type category struct {
@@ -796,8 +797,8 @@ func docDescription(t *rawTool) mark {
 		return fail("No description")
 	case words(d) == words(t.name) || words(d) == words(t.displayTitle()):
 		return fail("Description only repeats the name")
-	case len(d) < 40:
-		return partial(0.5, fmt.Sprintf("Description is %d characters", len(d)))
+	case utf8.RuneCountInString(d) < 40:
+		return partial(0.5, fmt.Sprintf("Description is %d characters", utf8.RuneCountInString(d)))
 	}
 	return pass("")
 }

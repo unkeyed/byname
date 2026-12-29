@@ -360,6 +360,10 @@ func TestChecks(t *testing.T) {
 		}, "definitions.declared_lists", Partial, 0.5},
 
 		{"title restates the name", func(o *observation) { o.session.tools[0].title = "Search Docs" }, "documentation.title", Partial, 0.5},
+		{"short multibyte description", func(o *observation) {
+			o.session.tools[0].description = strings.Repeat("語", 39)
+			o.session.tools[1].description = strings.Repeat("語", 40)
+		}, "documentation.description", Partial, 0.75},
 		{"short description", func(o *observation) {
 			o.session.tools[0].description, o.session.tools[1].description = "Searches docs.", "Reads a page."
 		}, "documentation.description", Partial, 0.5},
