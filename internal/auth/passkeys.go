@@ -68,10 +68,7 @@ func (p *passkeyUser) WebAuthnID() []byte                         { return p.han
 func (p *passkeyUser) WebAuthnName() string                       { return p.email }
 func (p *passkeyUser) WebAuthnCredentials() []webauthn.Credential { return p.creds }
 func (p *passkeyUser) WebAuthnDisplayName() string {
-	if p.name != "" {
-		return p.name
-	}
-	return p.email
+	return displayName(p.email, p.name)
 }
 
 var errNoPasskeyUser = fmt.Errorf("%w: this passkey is not registered on this Byname", core.ErrInvalid)
@@ -188,7 +185,8 @@ func (u *Users) FinishPasskeyLogin(ctx context.Context, handle string, credentia
 	if err != nil {
 		return SignIn{}, err
 	}
-	return u.signIn(ctx, user.id, MethodPasskey, c)
+	token, err := u.newSession(ctx, u.db, user.id, MethodPasskey, c)
+	return SignIn{Session: token}, err
 }
 
 func (u *Users) BeginSecondFactorPasskey(ctx context.Context, pending string) (string, *protocol.CredentialAssertion, error) {
@@ -215,7 +213,7 @@ func (u *Users) FinishSecondFactorPasskey(ctx context.Context, pending, handle s
 	if cer.UserID != p.UserID {
 		return SignIn{}, errChallenge
 	}
-	return u.completePending(ctx, pending, p, MethodPasskey, c)
+	return u.openSession(ctx, p, pending, MethodPasskey, c)
 }
 
 func (u *Users) BeginReauthPasskey(ctx context.Context, cur Current) (string, *protocol.CredentialAssertion, error) {

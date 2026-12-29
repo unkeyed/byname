@@ -71,7 +71,7 @@ func (u *Users) afterFirstFactor(ctx context.Context, userID int64, first string
 		return SignIn{}, err
 	}
 	if len(need) == 0 {
-		return u.openSession(ctx, p, first, "", c)
+		return u.openSession(ctx, p, "", "", c)
 	}
 	handle, err := putChallenge(ctx, u.db, kindSecondFactor, p)
 	if err != nil {
@@ -104,19 +104,17 @@ func (u *Users) SecondFactorCode(ctx context.Context, handle, code string, c Cli
 	if err != nil {
 		return SignIn{}, err
 	}
-	return u.completePending(ctx, handle, p, second, c)
-}
-
-func (u *Users) completePending(ctx context.Context, handle string, p pendingLogin, second string, c Client) (SignIn, error) {
-	return u.openSession(ctx, p, joinMethods(p.First, second), handle, c)
+	return u.openSession(ctx, p, handle, second, c)
 }
 
 // openSession uses up the pending login behind handle, if any, links its
 // provider login, and opens the session, all in one transaction.
-func (u *Users) openSession(ctx context.Context, p pendingLogin, method, handle string, c Client) (SignIn, error) {
+func (u *Users) openSession(ctx context.Context, p pendingLogin, handle, second string, c Client) (SignIn, error) {
 	var token string
 	err := pgx.BeginFunc(ctx, u.db, func(tx pgx.Tx) error {
+		method := p.First
 		if handle != "" {
+			method += "+" + second
 			if ok, err := dropChallenge(ctx, tx, handle); err != nil || !ok {
 				return errOr(err, errChallenge)
 			}

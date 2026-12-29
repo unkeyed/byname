@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -74,11 +73,6 @@ func (u *Users) newSession(ctx context.Context, q dbtx, userID int64, method str
 		return "", err
 	}
 	return token, nil
-}
-
-func (u *Users) signIn(ctx context.Context, userID int64, method string, c Client) (SignIn, error) {
-	token, err := u.newSession(ctx, u.db, userID, method, c)
-	return SignIn{Session: token}, err
 }
 
 // Session resolves a cookie value to its user, or ErrUnauthorized, and
@@ -171,8 +165,6 @@ func (u *Users) reauthenticated(ctx context.Context, cur Current) error {
 	_, err := u.db.Exec(ctx, `UPDATE sessions SET authenticated_at = now() WHERE id = $1`, cur.SessionID)
 	return err
 }
-
-func joinMethods(m ...string) string { return strings.Join(m, "+") }
 
 func (u *Users) secure() bool { return u.cfg.PublicURL.Scheme == "https" }
 
