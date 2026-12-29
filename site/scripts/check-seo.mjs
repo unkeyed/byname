@@ -42,6 +42,13 @@ function attr(node, name) {
   return node.attrs.find(a => a.name === name)?.value;
 }
 
+function collectIds(node, ids = new Set()) {
+  const id = node.attrs && attr(node, "id");
+  if (id) ids.add(id);
+  for (const child of node.childNodes ?? []) collectIds(child, ids);
+  return ids;
+}
+
 function one(node, tag, key, value) {
   const found = elements(node, tag).filter(n => !key || attr(n, key) === value);
   assert.equal(found.length, 1, `Expected one ${value ?? tag}`);
@@ -163,7 +170,7 @@ async function checkPage(path, robots, index) {
     assert.equal(res.status, 301);
     assert.equal(res.headers.get("location"), path + "?ref=test");
   }
-  pages.set(path, html);
+  pages.set(path, { html, ids: collectIds(doc) });
   for (const link of elements(doc, "a")) addLink(attr(link, "href"), url);
 }
 
@@ -186,7 +193,7 @@ try {
   for (const target of links) {
     const [path, hash] = target.split("#");
     if (pages.has(path)) {
-      if (hash) assert.ok(pages.get(path).includes(`id="${decodeURIComponent(hash)}"`), `Broken anchor: ${target}`);
+      if (hash) assert.ok(pages.get(path).ids.has(decodeURIComponent(hash)), `Broken anchor: ${target}`);
     } else {
       const res = await request(path);
       assert.equal(res.status, 200, `Broken link: ${target}`);
@@ -197,7 +204,7 @@ try {
   for (const agent of bots) {
     const res = await request("/", agent);
     assert.equal(res.status, 200, agent);
-    assert.equal(await res.text(), pages.get("/"), agent + " received different HTML");
+    assert.equal(await res.text(), pages.get("/").html, agent + " received different HTML");
   }
   // Use a real Host header over loopback without resolving the public domain.
   const host = "www." + new URL(origin).hostname;
