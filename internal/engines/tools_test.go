@@ -32,7 +32,10 @@ func TestSplitForLLMKeepsWithinTheToolsLimits(t *testing.T) {
 		}
 	}
 	accents := strings.Repeat("é", 1200)
-	parts, _ = SplitForLLM(accents)
+	parts, cut = SplitForLLM(accents)
+	if cut || strings.Join(parts, "") != accents {
+		t.Fatalf("accented text lost or truncated across %d parts", len(parts))
+	}
 	for _, p := range parts {
 		if !utf8.ValidString(p) || utf8.RuneCountInString(p) > LLMFieldChars {
 			t.Errorf("a part of %d characters is cut inside a character or too long", utf8.RuneCountInString(p))
