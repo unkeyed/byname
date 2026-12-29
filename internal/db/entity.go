@@ -94,7 +94,12 @@ func scanEntity(row pgx.Row) (Entity, error) {
 	if err := row.Scan(&w.ID, &w.Slug, &w.Name, &schema, &w.CreatedAt); err != nil {
 		return Entity{}, err
 	}
-	w.Schema = parseSchema(schema)
+	// 019_entities creates the identity and inserts the original entity
+	// first in the same transaction. Its installation schema can itself
+	// be named entity_1, which otherwise looks like a generated one.
+	if w.ID != 1 {
+		w.Schema = parseSchema(schema)
+	}
 	return w, nil
 }
 
@@ -215,7 +220,7 @@ func CurrentEntity(ctx context.Context, pool Pool) (Entity, error) {
 func NameFirstEntity(ctx context.Context, pool Pool, name string) error {
 	_, err := pool.Exec(ctx, `UPDATE entity w SET name = $1,
 			slug = CASE WHEN EXISTS (SELECT 1 FROM entity o WHERE o.slug = $2 AND o.deleted_at IS NULL) THEN w.slug ELSE $2 END
-		WHERE w.schema_name = current_schema() AND w.schema_name !~ '^entity_[0-9]+$' AND w.slug = 'default' AND w.name = 'Default'`, name, Slug(name))
+		WHERE w.schema_name = current_schema() AND w.id = 1 AND w.slug = 'default' AND w.name = 'Default'`, name, Slug(name))
 	return err
 }
 

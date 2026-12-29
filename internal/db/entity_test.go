@@ -536,3 +536,21 @@ func TestDeleteThenDropAnEntity(t *testing.T) {
 		t.Fatalf("the first entity's competitors = %v %v, want Fabrikam only", brands, err)
 	}
 }
+
+func TestInstallationInAnEntityNamedSchema(t *testing.T) {
+	ctx := t.Context()
+	pool := testdb.ThroughIn(t, "", "entity_1")
+	if err := db.NameFirstEntity(ctx, pool, "Unkey"); err != nil {
+		t.Fatal(err)
+	}
+	if w, err := db.CurrentEntity(ctx, pool); err != nil || w.Schema != db.Home || w.Slug != "unkey" {
+		t.Fatalf("CurrentEntity = %+v, %v; want the renamed first entity", w, err)
+	}
+	if _, err := db.DeleteEntity(ctx, pool, "unkey"); !errors.Is(err, db.ErrFirstEntity) {
+		t.Fatalf("delete first entity = %v", err)
+	}
+	conflict := testdb.ThroughIn(t, "018_samples.sql", "entity_2")
+	if err := db.Migrate(ctx, conflict); err == nil || !strings.Contains(err.Error(), "reserved entity_<id>") {
+		t.Fatalf("upgrade with a conflicting schema = %v", err)
+	}
+}

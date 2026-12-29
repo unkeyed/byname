@@ -207,6 +207,15 @@ func apply(ctx context.Context, tx pgx.Tx, name, sql string) error {
 	if applied {
 		return nil
 	}
+	if name == "migrations/019_entities.sql" {
+		var schema string
+		if err := tx.QueryRow(ctx, "SELECT current_schema()").Scan(&schema); err != nil {
+			return err
+		}
+		if entitySchema.MatchString(schema) && schema != "entity_1" {
+			return fmt.Errorf("installation schema %q conflicts with the reserved entity_<id> namespace; rename it and update search_path before upgrading", schema)
+		}
+	}
 	if _, err := tx.Exec(ctx, sql); err != nil {
 		return err
 	}
