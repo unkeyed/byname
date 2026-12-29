@@ -1,9 +1,6 @@
 package sources
 
-import (
-	"bufio"
-	"strings"
-)
+import "strings"
 
 // robots is the part of a robots.txt (RFC 9309) that applies to Byname:
 // the rules of the groups naming its product token, or of the * groups
@@ -27,10 +24,8 @@ func parseRobots(body, agent string) robots {
 	var mine, star []robotsRule
 	var matchesMe, matchesStar, sawMine bool
 	inAgents := false
-	sc := bufio.NewScanner(strings.NewReader(body))
-	sc.Buffer(make([]byte, 64*1024), 64*1024)
-	for sc.Scan() {
-		line, _, _ := strings.Cut(sc.Text(), "#")
+	for raw := range strings.Lines(body) {
+		line, _, _ := strings.Cut(raw, "#")
 		key, value, ok := strings.Cut(line, ":")
 		if !ok {
 			continue

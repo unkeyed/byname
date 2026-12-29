@@ -2,8 +2,16 @@ package sources
 
 import (
 	"net/netip"
+	"strings"
 	"testing"
 )
+
+func TestRobotsAfterLongLine(t *testing.T) {
+	body := "User-agent: *\n#" + strings.Repeat("x", 70<<10) + "\nDisallow: /private"
+	if parseRobots(body, robotsToken).allowed("/private") {
+		t.Fatal("lost restriction after a long comment")
+	}
+}
 
 func TestRobots(t *testing.T) {
 	const txt = `# comment
