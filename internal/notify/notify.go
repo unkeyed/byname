@@ -283,7 +283,7 @@ func (s *Service) DeliverDue(ctx context.Context) (int, error) {
 			continue
 		}
 		n++
-		sendErr := s.deliver(ctx, id, alertID, channelID)
+		sendErr := s.deliver(ctx, alertID, channelID)
 		if ctx.Err() != nil {
 			return n, ctx.Err()
 		}
@@ -293,7 +293,7 @@ func (s *Service) DeliverDue(ctx context.Context) (int, error) {
 	}
 }
 
-func (s *Service) deliver(ctx context.Context, id, alertID, channelID int64) error {
+func (s *Service) deliver(ctx context.Context, alertID, channelID int64) error {
 	var k Kind
 	var payload json.RawMessage
 	var created time.Time
@@ -343,9 +343,6 @@ func (s *Service) envelope(ctx context.Context, id string, p Payload, channel st
 	m := p.message()
 	if m.Lines == nil {
 		m.Lines = []string{}
-	}
-	if m.Action == "" {
-		m.Action = "Open in Byname"
 	}
 	w, err := db.CurrentEntity(ctx, s.db)
 	if err != nil {
