@@ -177,7 +177,8 @@ func (s *Service) QueueCosts(b *pgx.Batch) func() Costs {
 		c.pairs, err = pgx.CollectRows(rows, scanPair)
 		return err
 	})
-	b.Queue(`SELECT endpoint, avg(cost_usd)::float8, count(*) FROM answer WHERE cost_usd IS NOT NULL GROUP BY endpoint`).Query(func(rows pgx.Rows) (err error) {
+	b.Queue(`SELECT endpoint, (sum(cost_usd) / sum(cost_calls))::float8, sum(cost_calls)
+		FROM run_line_now WHERE cost_calls > 0 GROUP BY endpoint`).Query(func(rows pgx.Rows) (err error) {
 		c.calls, err = collectCallCosts(rows)
 		return err
 	})

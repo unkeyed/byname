@@ -116,8 +116,8 @@ func describe(t *testing.T, pool *pgxpool.Pool, schema string, only []string, no
 		SELECT format('index %s', pg_get_indexdef(i.indexrelid))
 		FROM rel JOIN pg_index i ON i.indrelid = rel.oid
 		UNION ALL
-		SELECT format('trigger %s', pg_get_triggerdef(tg.oid))
-		FROM rel JOIN pg_trigger tg ON tg.tgrelid = rel.oid AND NOT tg.tgisinternal
+		SELECT format('trigger %s %s', pg_get_triggerdef(tg.oid), p.prosrc)
+		FROM rel JOIN pg_trigger tg ON tg.tgrelid = rel.oid AND NOT tg.tgisinternal JOIN pg_proc p ON p.oid = tg.tgfoid
 		UNION ALL
 		SELECT format('view %s %s', rel.relname, pg_get_viewdef(rel.oid))
 		FROM rel WHERE rel.relkind IN ('v', 'm')`, schema, only)

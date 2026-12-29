@@ -187,6 +187,15 @@ func (s *Service) QuestionSets(ctx context.Context) ([]QuestionSetSummary, error
 
 var questionsLock = db.EntityLock("byname.questions")
 
+// lockQuestions makes changes to the question set, to the brands and to
+// what counts in scores take turns. A change that can clear many runs'
+// stored lines takes it first: two that cleared the same runs in a
+// different order would deadlock.
+func lockQuestions(ctx context.Context, q querier) error {
+	_, err := q.Exec(ctx, `SELECT pg_advisory_xact_lock(`+questionsLock+`)`)
+	return err
+}
+
 // PutQuestions makes in the current question set. Sending the current set
 // again changes nothing; any other change creates the next version and
 // records how it carries on the current one.
@@ -196,7 +205,7 @@ func (s *Service) PutQuestions(ctx context.Context, in QuestionsInput) (Question
 	}
 	var out QuestionSet
 	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(`+questionsLock+`)`); err != nil {
+		if err := lockQuestions(ctx, tx); err != nil {
 			return err
 		}
 		cur, err := questionSet(ctx, tx, `(SELECT max(version) FROM question_set)`)

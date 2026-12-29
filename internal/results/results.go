@@ -37,9 +37,11 @@ type Service struct {
 	runs        reads[RunsQuery, []Run]
 	gaps        reads[runKey, Gaps]
 	questions   reads[runKey, QuestionTable]
+
+	uncounted chan struct{}
 }
 
-func New(db db.Pool) *Service { return &Service{db: db} }
+func New(db db.Pool) *Service { return &Service{db: db, uncounted: make(chan struct{}, 1)} }
 
 // Run is one check with what it cost and how each endpoint did.
 type Run struct {
@@ -87,17 +89,13 @@ type RunsQuery struct {
 }
 
 const runSelect = `SELECT r.id, r.status, r.trigger, r.question_set_id, qs.version, r.queued_at, r.started_at, r.finished_at,
-		r.spend_usd::float8, r.spend_missing_calls, coalesce(r.error, ''), coalesce(r.refusal_code, ''),
-		count(a.id), count(a.id) FILTER (WHERE a.status <> 'failed'),
-		count(a.id) FILTER (WHERE a.status <> 'failed' AND q.counts_in_scores),
-		count(a.id) FILTER (WHERE a.mentioned AND q.counts_in_scores), count(a.id) FILTER (WHERE a.cited AND q.counts_in_scores)
-	FROM run r JOIN question_set qs ON qs.id = r.question_set_id LEFT JOIN answer a ON a.run_id = r.id
-	LEFT JOIN question q ON q.id = a.question_id`
+		r.spend_usd::float8, r.spend_missing_calls, coalesce(r.error, ''), coalesce(r.refusal_code, '')
+	FROM run r JOIN question_set qs ON qs.id = r.question_set_id`
 
 func scanRun(row pgx.CollectableRow) (Run, error) {
 	var r Run
 	err := row.Scan(&r.ID, &r.Status, &r.Trigger, &r.QuestionSetID, &r.QuestionSetVersion, &r.QueuedAt, &r.StartedAt, &r.FinishedAt,
-		&r.SpendUSD, &r.SpendMissingCalls, &r.Error, &r.RefusalCode, &r.Calls, &r.Succeeded, &r.Scored, &r.Mentioned, &r.Cited)
+		&r.SpendUSD, &r.SpendMissingCalls, &r.Error, &r.RefusalCode)
 	r.Endpoints = []EndpointStats{}
 	return r, err
 }
@@ -116,11 +114,7 @@ func (s *Service) readRuns(ctx context.Context, q RunsQuery) ([]Run, error) {
 	if q.Limit < 1 || q.Limit > 200 {
 		return nil, fmt.Errorf("%w: limit must be 1 to 200", core.ErrInvalid)
 	}
-	// Page the runs before aggregating their answers. The dashboard polls
-	// this list while a check is in progress.
-	rows, err := s.db.Query(ctx, runSelect+` WHERE r.id IN (
-		SELECT id FROM run WHERE $1::bigint = 0 OR id < $1 ORDER BY id DESC LIMIT $2
-	) GROUP BY r.id, qs.version ORDER BY r.id DESC`, q.Before, q.Limit)
+	rows, err := s.db.Query(ctx, runSelect+` WHERE $1::bigint = 0 OR r.id < $1 ORDER BY r.id DESC LIMIT $2`, q.Before, q.Limit)
 	if err != nil {
 		return nil, err
 	}
@@ -133,7 +127,7 @@ func (s *Service) readRuns(ctx context.Context, q RunsQuery) ([]Run, error) {
 
 // Run is one run by id.
 func (s *Service) Run(ctx context.Context, id int64) (Run, error) {
-	rows, err := s.db.Query(ctx, runSelect+` WHERE r.id = $1 GROUP BY r.id, qs.version`, id)
+	rows, err := s.db.Query(ctx, runSelect+` WHERE r.id = $1`, id)
 	if err != nil {
 		return Run{}, err
 	}
@@ -156,6 +150,8 @@ func (s *Service) runSet(ctx context.Context, id int64) (set int64, version int,
 	return set, version, err
 }
 
+// addEndpoints adds what each run's answers add up to, per endpoint and in
+// all.
 func (s *Service) addEndpoints(ctx context.Context, runs []Run) error {
 	if len(runs) == 0 {
 		return nil
@@ -166,21 +162,24 @@ func (s *Service) addEndpoints(ctx context.Context, runs []Run) error {
 		ids[i] = runs[i].ID
 		byID[runs[i].ID] = &runs[i]
 	}
-	rows, err := s.db.Query(ctx, `SELECT run_id, endpoint, count(*), count(*) FILTER (WHERE status <> 'failed'),
-			coalesce(sum(cost_usd), 0)::float8, count(*) FILTER (WHERE cost_usd IS NULL AND status <> 'failed'),
-			(sum(cost_usd) / nullif(count(cost_usd), 0))::float8
-		FROM answer WHERE run_id = ANY($1) GROUP BY run_id, endpoint ORDER BY run_id, endpoint`, ids)
+	rows, err := s.db.Query(ctx, `SELECT run_id, endpoint, sum(all_calls), sum(all_answered), sum(answered), sum(mentioned), sum(cited),
+			coalesce(sum(cost_usd), 0)::float8, sum(missing_cost), (sum(cost_usd) / nullif(sum(cost_calls), 0))::float8
+		FROM run_line_now WHERE run_id = ANY($1) GROUP BY run_id, endpoint ORDER BY run_id, endpoint`, ids)
 	if err != nil {
 		return err
 	}
 	for rows.Next() {
 		var id int64
 		var e EndpointStats
-		if err := rows.Scan(&id, &e.Endpoint, &e.Calls, &e.Succeeded, &e.CostUSD, &e.MissingCost, &e.CostPerCall); err != nil {
+		var scored, mentioned, cited int
+		if err := rows.Scan(&id, &e.Endpoint, &e.Calls, &e.Succeeded, &scored, &mentioned, &cited, &e.CostUSD, &e.MissingCost, &e.CostPerCall); err != nil {
 			return err
 		}
 		e.SuccessRate = float64(e.Succeeded) / float64(e.Calls)
-		byID[id].Endpoints = append(byID[id].Endpoints, e)
+		r := byID[id]
+		r.Calls, r.Succeeded = r.Calls+e.Calls, r.Succeeded+e.Succeeded
+		r.Scored, r.Mentioned, r.Cited = r.Scored+scored, r.Mentioned+mentioned, r.Cited+cited
+		r.Endpoints = append(r.Endpoints, e)
 	}
 	return rows.Err()
 }

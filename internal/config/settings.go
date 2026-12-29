@@ -246,6 +246,9 @@ func (s *Service) PutSettings(ctx context.Context, in Settings) (SettingsView, e
 		out, err = s.settingsView(ctx, tx)
 		return err
 	})
+	if err == nil {
+		s.rescored()
+	}
 	return out, err
 }
 

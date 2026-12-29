@@ -31,6 +31,7 @@ type Service struct {
 	baseURLs map[engines.CredentialKind]string
 	now      func() time.Time
 	alerts   Alerts
+	rescored func()
 }
 
 // Alerts hears when a model leaves its surface's live list and its pair is
@@ -53,17 +54,23 @@ type Options struct {
 	Now     func() time.Time
 	// Alerts, when set, hears about each pair the model refresh pauses.
 	Alerts Alerts
+	// Rescored, when set, is called after a change to what past answers
+	// count for is committed. It must not block.
+	Rescored func()
 }
 
 func New(db db.Pool, o Options) *Service {
 	if o.Now == nil {
 		o.Now = time.Now
 	}
+	if o.Rescored == nil {
+		o.Rescored = func() {}
+	}
 	urls := map[engines.CredentialKind]string{engines.CredentialTreg: o.TregBaseURL}
 	for k, v := range o.BaseURLs {
 		urls[k] = v
 	}
-	return &Service{db: db, secrets: o.Secrets, client: o.HTTPClient, resolve: o.Resolve, baseURLs: urls, now: o.Now, alerts: o.Alerts}
+	return &Service{db: db, secrets: o.Secrets, client: o.HTTPClient, resolve: o.Resolve, baseURLs: urls, now: o.Now, alerts: o.Alerts, rescored: o.Rescored}
 }
 
 // Ready says what is missing before a check can run: everything

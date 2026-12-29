@@ -69,8 +69,8 @@ func (s *Service) Competitors(ctx context.Context, since *time.Time, sc Scope, b
 
 func (s *Service) readCompetitors(ctx context.Context, since *time.Time, sc Scope, by Grouping) (Competitors, error) {
 	args := scopeArgs(since, sc, by)
-	rows, err := s.db.Query(ctx, `SELECT `+lineKey+`, min(m.id), `+lineModels+`, count(*) FILTER (WHERE a.status <> 'failed'),
-			array_agg(DISTINCT a.run_id)`+scopedFrom+scopedWhere+counted+`GROUP BY 1, 2, 3, 4, 5`, args...)
+	rows, err := s.db.Query(ctx, `SELECT `+lineKey+`, min(m.id), `+lineModels+`, sum(a.answered),
+			array_agg(DISTINCT a.run_id)`+linesFrom+linesWhere+`GROUP BY 1, 2, 3, 4, 5`, args...)
 	if err != nil {
 		return Competitors{}, err
 	}
@@ -110,9 +110,8 @@ func (s *Service) readCompetitors(ctx context.Context, since *time.Time, sc Scop
 	case !errors.Is(err, pgx.ErrNoRows):
 		return Competitors{}, err
 	}
-	rows, err = s.db.Query(ctx, `SELECT `+lineKey+`, b.id, b.name, b.kind, count(*)`+scopedFrom+`
-			JOIN brand_mention bm ON bm.answer_id = a.id JOIN brand b ON b.id = bm.brand_id AND b.kind <> 'technology'`+
-		scopedWhere+counted+`AND a.status <> 'failed' GROUP BY 1, 2, 3, 4, 5, 6, 7, 8`, args...)
+	rows, err = s.db.Query(ctx, `SELECT `+lineKey+`, b.id, b.name, b.kind, sum(a.answered_mentions)`+brandLinesFrom+
+		inLines+`AND a.answered_mentions > 0 GROUP BY 1, 2, 3, 4, 5, 6, 7, 8`, args...)
 	if err != nil {
 		return Competitors{}, err
 	}

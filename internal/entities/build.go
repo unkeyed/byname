@@ -78,7 +78,7 @@ func Build(w db.Entity, pool db.Pool, o Options) (app.Services, func(context.Con
 	})
 	settings := config.New(pool, config.Options{
 		Secrets: o.Secrets, TregBaseURL: o.TregBaseURL, BaseURLs: o.ProviderURLs,
-		HTTPClient: &http.Client{}, Resolve: o.Resolve, Alerts: alerts,
+		HTTPClient: &http.Client{}, Resolve: o.Resolve, Alerts: alerts, Rescored: res.Rescored,
 	})
 	brands := discovery.New(pool, settings, discovery.Options{Log: log})
 	logoLookups := logos.New(pool, settings, logos.Options{Log: log, Client: sources.PublicClient(o.AllowPrivateNetworks)})
@@ -107,6 +107,7 @@ func Build(w db.Entity, pool db.Pool, o Options) (app.Services, func(context.Con
 		})
 		jobs.Go(func() { alerts.Run(ctx) })
 		jobs.Go(func() { res.KeepSources(ctx, log) })
+		jobs.Go(func() { res.KeepLines(ctx, log) })
 		jobs.Wait()
 	}
 	return svc, run
