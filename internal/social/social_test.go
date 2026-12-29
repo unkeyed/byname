@@ -596,8 +596,10 @@ func TestSettingsValidate(t *testing.T) {
 	if st.CustomTerms || !slices.Equal(st.Terms, []string{"Northwind", "northwind.example"}) {
 		t.Fatalf("default terms = %v, want the brand's name and domain", st.Terms)
 	}
+	terms := []string{"alpha", "bravo", "charlie", "delta", "echo", "foxtrot"}
+	e.put(social.SettingsInput{Terms: terms[:5]})
 	for _, bad := range []social.SettingsInput{
-		{Terms: []string{"a", "b", "c", "d", "e", "f"}, FetchEveryHours: 6, DigestCadence: social.Weekly},
+		{Terms: terms, FetchEveryHours: 6, DigestCadence: social.Weekly},
 		{Terms: []string{"x"}, FetchEveryHours: 6, DigestCadence: social.Weekly},
 		{FetchEveryHours: 5, DigestCadence: social.Weekly},
 		{FetchEveryHours: 6, DigestCadence: "monthly"},
