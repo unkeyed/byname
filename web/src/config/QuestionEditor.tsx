@@ -41,7 +41,7 @@ const modes = [
 type Mode = (typeof modes)[number]["id"];
 
 /**
- * The question set: onboarding step 3 and Settings > Questions. Saving
+ * Saving
  * makes a new version; when current questions changed or went, a dialog
  * maps each to the question that carries it on, or retires it.
  */

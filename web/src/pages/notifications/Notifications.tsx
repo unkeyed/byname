@@ -53,7 +53,6 @@ function useMarkRead() {
   });
 }
 
-/** Every notification this person may see, newest first, grouped by day, as cards built from each one's data. */
 export function Notifications() {
   const admin = useIsAdmin();
   const { current } = useEntity();
