@@ -1,11 +1,9 @@
 package social
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -221,15 +219,7 @@ func (s *Service) send(ctx context.Context, treg engines.Treg, n spec, q search,
 	if len(req.Query) > 0 {
 		target += "?" + req.Query.Encode()
 	}
-	var body io.Reader
-	if req.Body != nil {
-		b, err := json.Marshal(req.Body)
-		if err != nil {
-			return free, err
-		}
-		body = bytes.NewReader(b)
-	}
-	hreq, err := http.NewRequestWithContext(ctx, n.Method, target, body)
+	hreq, err := http.NewRequestWithContext(ctx, n.Method, target, nil)
 	if err != nil {
 		return free, err
 	}
