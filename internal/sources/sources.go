@@ -133,7 +133,7 @@ func New(db db.Pool, cfg *config.Service, o Options) *Service {
 		o.Log = slog.Default()
 	}
 	return &Service{db: db, config: cfg, o: o,
-		fetch: &fetcher{client: newClient(o.AllowPrivate), agent: o.UserAgent, timeout: o.Timeout, maxBody: o.MaxBody}}
+		fetch: &fetcher{client: PublicClient(o.AllowPrivate), agent: o.UserAgent, timeout: o.Timeout, maxBody: o.MaxBody}}
 }
 
 // Run is one round: it fetches the pages cited but never fetched, then

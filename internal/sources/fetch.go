@@ -55,17 +55,10 @@ var nonPublic = []netip.Prefix{
 	netip.MustParsePrefix("2001:db8::/32"),
 }
 
-// newClient is the HTTP client every fetch uses. It never goes through an
-// environment proxy, follows at most five redirects and only to http(s),
-// and, unless allowPrivate, refuses to connect to a non-public address.
-// The check runs on the address being dialled, after DNS, so a name that
-// resolves to 127.0.0.1 or rebinds between lookups is refused too.
-// PublicClient is the client cited sources are fetched with, which other
-// fetches of addresses Byname did not choose share, such as logo images:
-// it refuses private and loopback addresses unless allowPrivate is set.
-func PublicClient(allowPrivate bool) *http.Client { return newClient(allowPrivate) }
-
-func newClient(allowPrivate bool) *http.Client {
+// PublicClient fetches untrusted URLs without an environment proxy. Unless
+// allowPrivate is set, it checks the actual dial address after DNS resolution
+// so redirects and rebinding cannot reach private hosts.
+func PublicClient(allowPrivate bool) *http.Client {
 	dialer := &net.Dialer{Timeout: 10 * time.Second}
 	if !allowPrivate {
 		dialer.Control = func(_, address string, _ syscall.RawConn) error {
