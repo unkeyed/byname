@@ -189,7 +189,7 @@ function BrandFormBody({ initial, retention, footer, onSaved, submitLabel }: { i
               className={inputClass}
               value={others}
               onChange={(e) => setOthers(e.target.value)}
-              onBlur={() => "hosts" in othersParse && setOthers(otherHosts.join(", "))}
+              onBlur={() => "hosts" in othersParse && "host" in primaryParse && setOthers(otherHosts.join(", "))}
               placeholder="northwind.dev"
               autoCapitalize="none"
               spellCheck={false}
