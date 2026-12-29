@@ -96,7 +96,7 @@ func (s *Service) UpsertBrand(ctx context.Context, in BrandInput) (Brand, error)
 		return Brand{}, err
 	}
 	var b Brand
-	err := s.brandChange(ctx, func(tx pgx.Tx) (err error) {
+	err := s.BrandChange(ctx, func(tx pgx.Tx) (err error) {
 		b, err = scanBrand(tx.QueryRow(ctx, `INSERT INTO brand (name, aliases, domains, kind) VALUES ($1, $2, $3, $4)
 			ON CONFLICT (lower(name)) DO UPDATE SET name = excluded.name, aliases = excluded.aliases,
 				domains = excluded.domains, kind = excluded.kind, key = NULL, updated_at = now()
@@ -114,11 +114,11 @@ func (s *Service) UpsertBrand(ctx context.Context, in BrandInput) (Brand, error)
 	return b, err
 }
 
-// brandChange runs a change to the tracked brands and brings what they
+// BrandChange runs a change to the tracked brands and brings what they
 // decide up to date: the questions that name you, since another brand's
 // longer name can hide yours in a question, and every stored answer's
 // score.
-func (s *Service) brandChange(ctx context.Context, f func(pgx.Tx) error) error {
+func (s *Service) BrandChange(ctx context.Context, f func(pgx.Tx) error) error {
 	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		if err := lockQuestions(ctx, tx); err != nil {
 			return err
@@ -134,19 +134,13 @@ func (s *Service) brandChange(ctx context.Context, f func(pgx.Tx) error) error {
 	return err
 }
 
-// BrandChange is brandChange for internal/discovery, which turns a found
-// brand into a competitor.
-func (s *Service) BrandChange(ctx context.Context, f func(pgx.Tx) error) error {
-	return s.brandChange(ctx, f)
-}
-
 // UpdateBrand replaces a competitor or technology by id, which can rename it.
 func (s *Service) UpdateBrand(ctx context.Context, id int64, in BrandInput) (Brand, error) {
 	if err := in.validate(); err != nil {
 		return Brand{}, err
 	}
 	var b Brand
-	err := s.brandChange(ctx, func(tx pgx.Tx) (err error) {
+	err := s.BrandChange(ctx, func(tx pgx.Tx) (err error) {
 		if err := freeName(ctx, tx, in.Name); err != nil {
 			return err
 		}
@@ -162,7 +156,7 @@ func (s *Service) UpdateBrand(ctx context.Context, id int64, in BrandInput) (Bra
 
 // DeleteBrand removes a competitor or technology and its recorded mentions.
 func (s *Service) DeleteBrand(ctx context.Context, id int64) error {
-	return s.brandChange(ctx, func(tx pgx.Tx) error {
+	return s.BrandChange(ctx, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `DELETE FROM brand WHERE id = $1 AND kind IN ('competitor', 'technology')`, id)
 		if err == nil && tag.RowsAffected() == 0 {
 			return fmt.Errorf("%w: no such competitor or technology; your own brand is edited with PUT /v1/settings", core.ErrNotFound)
