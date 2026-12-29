@@ -162,6 +162,7 @@ func TestChangeToolsOverMCP(t *testing.T) {
 		res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: name, Arguments: args})
 		if err != nil || res.IsError {
 			t.Errorf("%s: %v %+v", name, err, res)
+			continue
 		}
 		if b, _ := res.StructuredContent.(map[string]any); name == "repo_status" && b["connected"] != true {
 			t.Errorf("repo_status = %v", res.StructuredContent)

@@ -191,6 +191,7 @@ func TestSocialToolsOverMCP(t *testing.T) {
 		res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: name, Arguments: args})
 		if err != nil || res.IsError {
 			t.Errorf("%s: %v %+v", name, err, res)
+			continue
 		}
 		if b, _ := res.StructuredContent.(map[string]any); name == "list_social_mentions" && b["total"] != float64(2) {
 			t.Errorf("list_social_mentions = %v, want the two Bluesky posts", res.StructuredContent)
