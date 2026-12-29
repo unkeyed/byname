@@ -616,7 +616,10 @@ func readJSON(r *http.Request, v any) error {
 		}
 		return fmt.Errorf("%w: bad JSON body: %v", core.ErrInvalid, err)
 	}
-	if dec.More() {
+	if err := dec.Decode(new(json.RawMessage)); err != io.EOF {
+		if err != nil {
+			return fmt.Errorf("%w: bad JSON body: %v", core.ErrInvalid, err)
+		}
 		return fmt.Errorf("%w: request body holds more than one JSON value", core.ErrInvalid)
 	}
 	return nil

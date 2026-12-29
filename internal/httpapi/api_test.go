@@ -267,6 +267,20 @@ func login(t *testing.T, c client) (person, agent client) {
 	return person, agent
 }
 
+func TestReadJSONRequiresEOF(t *testing.T) {
+	for name, tail := range map[string]string{
+		"second value": " {}",
+		"object end":   "}",
+		"array end":    "]",
+		"over limit":   strings.Repeat(" ", 1<<20),
+	} {
+		r := httptest.NewRequest("POST", "/", strings.NewReader("{}"+tail))
+		if err := readJSON(r, &struct{}{}); !errors.Is(err, core.ErrInvalid) {
+			t.Errorf("%s: got %v, want invalid body", name, err)
+		}
+	}
+}
+
 func TestErrorStatuses(t *testing.T) {
 	c := newServer(t)
 	person, agent := login(t, c)
