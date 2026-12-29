@@ -108,24 +108,18 @@ type PairChange struct {
 	After   *Tally
 }
 
-type Comparison struct {
-	Pairs  []PairChange
-	Counts map[Outcome]int
-}
-
-// Net is gained minus lost.
-func (c Comparison) Net() int { return c.Counts[Gained] - c.Counts[Lost] }
+type Comparison struct{ Pairs []PairChange }
 
 // Compare classifies every cell across two runs by what most of its
 // answers say: gained when most did not name you before and most do now,
 // moved when most named you both times at a different best position.
 // Cells only compare across question set versions through m.
 func Compare(before, after Run, m QuestionMap) Comparison {
-	c := Comparison{Counts: map[Outcome]int{}}
+	var c Comparison
 	add := func(k Key, b, a *Tally) {
 		o := outcome(b, a)
 		c.Pairs = append(c.Pairs, PairChange{Key: k, Outcome: o, Before: b, After: a})
-		c.Counts[o]++
+
 	}
 
 	mapped := map[Key]*Tally{}

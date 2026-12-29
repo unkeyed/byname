@@ -67,15 +67,10 @@ func TestCompareClassifiesEachPair(t *testing.T) {
 		if p.Outcome != want[p.Key] {
 			t.Errorf("%v: %s, want %s", p.Key, p.Outcome, want[p.Key])
 		}
+		delete(want, p.Key)
 	}
-	counts := map[Outcome]int{Gained: 2, Lost: 1, Moved: 1, Unchanged: 2, NotComparable: 3}
-	for o, n := range counts {
-		if c.Counts[o] != n {
-			t.Errorf("%s: %d, want %d", o, c.Counts[o], n)
-		}
-	}
-	if c.Net() != 1 {
-		t.Errorf("net %d, want 1", c.Net())
+	if len(want) > 0 {
+		t.Errorf("missing pairs: %v", want)
 	}
 	for i := 1; i < len(c.Pairs); i++ {
 		a, b := c.Pairs[i-1].Key, c.Pairs[i].Key
@@ -119,9 +114,7 @@ func TestCompareAcrossQuestionSetVersions(t *testing.T) {
 	if len(got[k(9, 1)]) != 2 {
 		t.Errorf("unmapped question 9: %v, want two not-comparable pairs", got[k(9, 1)])
 	}
-	if c.Net() != 1 {
-		t.Errorf("net %d, want 1", c.Net())
-	}
+
 }
 
 func TestSummarize(t *testing.T) {
@@ -226,5 +219,9 @@ func TestCompareWeighsMostOfACellsAnswers(t *testing.T) {
 		if p.Outcome != want[p.Key] {
 			t.Errorf("%v: %s, want %s", p.Key, p.Outcome, want[p.Key])
 		}
+		delete(want, p.Key)
+	}
+	if len(want) > 0 {
+		t.Errorf("missing pairs: %v", want)
 	}
 }
