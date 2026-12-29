@@ -336,7 +336,7 @@ function ChangeList({ changes, zone }: { changes: Change[]; zone: Zone }) {
 /** What each result word means, since a badge in a table can't carry its own explanation. */
 function ResultKey() {
   const rows: { label: string; tone: Tone; detail: string }[] = [
-    ...(["improved", "worsened", "no_change", "insufficient_data"] as const).map((o) => outcomeInfo[o]),
+    ...Object.values(outcomeInfo),
     { ...stageInfo.awaiting_crawl, detail: "Google hasn't looked at the page since the change." },
     { ...stageInfo.awaiting_interim, detail: "Google saw the change. A faded word next to the first result's date is early: the final result can differ." },
     { ...stageInfo.awaiting_verdict, detail: "The first result is in. The final result is still to come." },

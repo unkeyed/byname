@@ -27,7 +27,7 @@ export const stageInfo: Record<ChangeStage, { label: string; tone: Tone; detail:
 };
 
 export const changeStatus = (c: Change) => {
-  if (c.verdict) return { label: outcomeInfo[c.verdict].label, tone: outcomeInfo[c.verdict].tone, detail: outcomeInfo[c.verdict].detail };
+  if (c.verdict) return outcomeInfo[c.verdict];
   const s = stageInfo[c.stage];
   return { label: s.label, tone: s.tone, detail: s.detail(c) };
 };
