@@ -26,3 +26,11 @@ export function initials(label: string): string {
   const words = label.replace(/@.*/, "").split(/[\s._-]+/).filter(Boolean);
   return ((words[0]?.[0] ?? "?") + (words[1]?.[0] ?? "")).toUpperCase();
 }
+
+/** First day of an inclusive calendar window in the instance time zone. */
+export function sinceDay(days: number, timeZone: string, now = new Date()) {
+  const day = new Intl.DateTimeFormat("sv-SE", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+  const first = new Date(day + "T00:00:00Z");
+  first.setUTCDate(first.getUTCDate() + 1 - days);
+  return first.toISOString().slice(0, 10);
+}

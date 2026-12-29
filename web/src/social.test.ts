@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { api, syncEntity } from "./api.ts";
+import { sinceDay } from "./format.ts";
 import { splitTopics, topicError } from "./pages/social/topics.ts";
+
+test("seven days includes today in the instance calendar through DST", () => {
+  const now = new Date("2026-03-10T01:00:00Z");
+  assert.equal(sinceDay(7, "America/New_York", now), "2026-03-03");
+  assert.equal(sinceDay(7, "Asia/Tokyo", now), "2026-03-04");
+});
 
 test("topics preserve spelling, deduplicate, and support multiline phrases and Unicode", () => {
   const topics = splitTopics("  API   keys, C++, api KEYS\n rate limiting\r\n API  keys,認証, C++ ,, ");
