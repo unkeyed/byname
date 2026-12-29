@@ -168,3 +168,26 @@ func TestBriefExcerptWithAndWithoutCitations(t *testing.T) {
 	}
 	check(reviewPage, other)
 }
+
+func TestBriefOmitsExcerptWhenNoSampleMatches(t *testing.T) {
+	e := setup(t)
+	run := e.check(t)
+	var question int64
+	if err := e.db.QueryRow(ctx, `UPDATE answer SET cited = false, text = 'Northwind wins.'
+		WHERE run_id = $1 AND surface_model_id = $2 AND question_id = (SELECT id FROM question WHERE text = $3)
+		RETURNING question_id`, run, e.pairID(t, engines.ClaudeCode), checkstest.Questions[0].Text).Scan(&question); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.db.Exec(ctx, `INSERT INTO answer (run_id, question_id, surface_model_id, sample, endpoint, fidelity, status, attempts, mentioned, cited, text)
+		SELECT run_id, question_id, surface_model_id, 2, endpoint, fidelity, status, 1, false, true, 'Linked only.'
+		FROM answer WHERE run_id = $1 AND question_id = $2 AND surface_model_id = $3`, run, question, e.pairID(t, engines.ClaudeCode)); err != nil {
+		t.Fatal(err)
+	}
+	b, err := e.results.Brief(ctx, question, run, results.Scope{Surface: engines.ClaudeCode})
+	if err != nil || len(b.Lines) != 1 {
+		t.Fatalf("brief lines = %+v, %v", b.Lines, err)
+	}
+	if l := b.Lines[0]; l.Answered != 2 || l.Named != 1 || l.Linked != 1 || l.State != results.LineMissed || l.Excerpt != "" || strings.Contains(b.Prompt, "## What the answers said") {
+		t.Fatalf("want a split vote with no excerpt, got %+v\n%s", l, b.Prompt)
+	}
+}

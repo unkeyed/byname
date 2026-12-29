@@ -226,10 +226,14 @@ func (s *Service) Brief(ctx context.Context, questionID, runID int64, sc Scope) 
 			l.FanOut = appendNew(l.FanOut, a.fanOut...)
 			l.Links = appendNew(l.Links, links[a.id]...)
 		}
-		// The excerpt is an answer that did what the line says, so a missed
-		// line never quotes the one answer that named you.
-		typical := max(0, slices.IndexFunc(cell, func(a scoredAnswer) bool { return lineState(a.scored.Mentioned, a.scored.Cited) == l.State }))
-		l.Excerpt = opening(texts[cell[typical].id], excerptRunes)
+		// Split votes can leave no sample matching both majorities.
+		// Omit the quote in that case.
+		for _, a := range cell {
+			if lineState(a.scored.Mentioned, a.scored.Cited) == l.State {
+				l.Excerpt = opening(texts[a.id], excerptRunes)
+				break
+			}
+		}
 		for _, m := range t.Mentions {
 			if b := byID[m.Brand]; b.Kind != panel.KindTechnology {
 				l.Brands = append(l.Brands, b.Name)
