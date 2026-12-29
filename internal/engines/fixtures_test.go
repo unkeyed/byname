@@ -43,9 +43,7 @@ func fixtureOwners(t *testing.T) []fixtureOwner {
 	}
 	for _, api := range directAPIs(t) {
 		o := fixtureOwner{id: api.id, family: api.family, decode: func(raw []byte) Result {
-			r := api.parse(raw)
-			r.Raw = raw
-			return r
+			return api.decode(200, raw)
 		}}
 		if api.models.path != "" {
 			o.models, o.parseModels = api.models.id, api.models.parse

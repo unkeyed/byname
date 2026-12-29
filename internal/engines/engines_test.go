@@ -1,8 +1,6 @@
 package engines
 
 import (
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -145,14 +143,6 @@ func TestUnwrapRedirect(t *testing.T) {
 }
 
 func TestDecodeEdgeCases(t *testing.T) {
-	read := func(t *testing.T, family, name string) []byte {
-		t.Helper()
-		b, err := os.ReadFile(filepath.Join("testdata", family, name))
-		if err != nil {
-			t.Fatal(err)
-		}
-		return b
-	}
 	for _, tc := range []struct {
 		name  string
 		e     Endpoint
@@ -163,7 +153,7 @@ func TestDecodeEdgeCases(t *testing.T) {
 			name: "gpt-5 reasoning item is dropped from the text",
 			e:    chatGPTAPI,
 			body: func(t *testing.T) []byte {
-				return read(t, "dataforseo", chatGPTAPI.ID+".reasoning.synthetic.json")
+				return fixture(t, "dataforseo", chatGPTAPI.ID+".reasoning.synthetic.json")
 			},
 			check: func(t *testing.T, r Result) {
 				if strings.Contains(r.Text, "Contoso") || !strings.Contains(r.Text, "Northwind Cloud") {
@@ -178,7 +168,7 @@ func TestDecodeEdgeCases(t *testing.T) {
 			name: "gemini-2.5-pro reasoning is dropped and redirect links resolve",
 			e:    geminiAPI,
 			body: func(t *testing.T) []byte {
-				return read(t, "dataforseo", geminiAPI.ID+".reasoning-redirects.synthetic.json")
+				return fixture(t, "dataforseo", geminiAPI.ID+".reasoning-redirects.synthetic.json")
 			},
 			check: func(t *testing.T, r Result) {
 				if strings.Contains(r.Text, "Contoso") {
@@ -197,7 +187,7 @@ func TestDecodeEdgeCases(t *testing.T) {
 		{
 			name: "a Google search without an AI Overview is a no-answer result",
 			e:    googleOrganic,
-			body: func(t *testing.T) []byte { return read(t, "cloro", googleOrganic.ID+".json") },
+			body: func(t *testing.T) []byte { return fixture(t, "cloro", googleOrganic.ID+".json") },
 			check: func(t *testing.T, r Result) {
 				if r.Status != StatusNoAnswer || r.Text != "" || len(r.Citations) != 0 {
 					t.Errorf("got %+v", r)
@@ -208,7 +198,7 @@ func TestDecodeEdgeCases(t *testing.T) {
 			name: "a refused forced search is a failure with DataForSEO's reason",
 			e:    chatGPTAPI,
 			body: func(t *testing.T) []byte {
-				return read(t, "dataforseo", chatGPTAPI.ID+".force-refused.synthetic.json")
+				return fixture(t, "dataforseo", chatGPTAPI.ID+".force-refused.synthetic.json")
 			},
 			check: func(t *testing.T, r Result) {
 				if r.Status != StatusFailed || !strings.Contains(r.Error, "40501") {

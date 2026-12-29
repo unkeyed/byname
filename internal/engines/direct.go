@@ -72,19 +72,24 @@ func (a apiAdapter) Call(ctx context.Context, req Request) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	res := a.api.parse(body)
+	res := a.api.decode(status, body)
+	if a.conn.Resolve != nil {
+		res.Citations = resolveLinks(ctx, res.Citations, a.conn.Resolve)
+	}
+	return res, nil
+}
+
+func (api providerAPI) decode(status int, body []byte) Result {
+	res := api.parse(body)
 	if status/100 == 2 {
-		if a.api.cost != nil {
-			res.CostUSD = a.api.cost(body)
+		if api.cost != nil {
+			res.CostUSD = api.cost(body)
 		}
 	} else {
 		res = Result{Status: StatusFailed, Error: httpFailure(status, res)}
 	}
 	res.Raw = body
-	if a.conn.Resolve != nil {
-		res.Citations = resolveLinks(ctx, res.Citations, a.conn.Resolve)
-	}
-	return res, nil
+	return res
 }
 
 // ListModels reads the models the route accepts for the bound surface.
