@@ -40,7 +40,7 @@ Byname exits with an error that names the variable when one of these rules fails
 - `PORT` is not a port number from 1 to 65535.
 - Only one of `UNKEY_ROOT_KEY` and `UNKEY_API_ID` is set.
 - Only one of `GSC_GOOGLE_CLIENT_ID` and `GSC_GOOGLE_CLIENT_SECRET` is set.
-- `PUBLIC_URL` is not an origin, or uses `http` with a host other than `localhost` or `127.0.0.1`.
+- `PUBLIC_URL` is not an origin, uses an IP address instead of a domain, or uses `http` with a host other than `localhost`.
 - `PASSWORD_LOGIN` is not `true` or `false`.
 - `ALLOWED_EMAIL_DOMAINS` lists an email address instead of a domain.
 - `ALLOWED_EMAIL_DOMAINS_ROLE` is not `viewer` or `editor`.

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -315,7 +316,10 @@ func loadAuthConfig(port string) (auth.Config, error) {
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Hostname() == "" || u.User != nil || (u.Path != "" && u.Path != "/") || u.RawPath != "" || u.RawQuery != "" || u.ForceQuery || strings.Contains(raw, "#") {
 		return c, fmt.Errorf("PUBLIC_URL must be an origin such as https://byname.example.com")
 	}
-	if u.Scheme == "http" && u.Hostname() != "localhost" && u.Hostname() != "127.0.0.1" {
+	if net.ParseIP(u.Hostname()) != nil {
+		return c, errors.New("PUBLIC_URL needs a domain for passkeys; use localhost for local development")
+	}
+	if u.Scheme == "http" && u.Hostname() != "localhost" {
 		return c, fmt.Errorf("PUBLIC_URL must use https unless its host is localhost: passkeys need a secure origin and session cookies must not travel in the clear, got %q", raw)
 	}
 	u.Path = ""
