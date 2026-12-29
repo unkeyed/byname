@@ -9299,6 +9299,11 @@ components:
           description: The annotation hints the tool declares true, such as read_only.
           items:
             type: string
+        false_hints:
+          type: array
+          description: The annotation hints the tool explicitly declares false.
+          items:
+            type: string
         has_output_schema:
           type: boolean
         score:

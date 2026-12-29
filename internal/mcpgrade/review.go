@@ -184,10 +184,14 @@ func render(t Tool) string {
 			fmt.Fprintf(&b, "- %s (%s, %s): %s\n", p.Name, cmp.Or(p.Type, "no type"), need, none(p.Description))
 		}
 	}
-	hints := "none"
-	if len(t.Hints) > 0 {
-		hints = strings.Join(t.Hints, ", ")
+	var declared []string
+	for _, h := range t.Hints {
+		declared = append(declared, h+"=true")
 	}
+	for _, h := range t.FalseHints {
+		declared = append(declared, h+"=false")
+	}
+	hints := cmp.Or(strings.Join(declared, ", "), "none")
 	output := "no"
 	if t.HasOutput {
 		output = "yes"

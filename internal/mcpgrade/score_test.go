@@ -127,6 +127,37 @@ func TestCatalog(t *testing.T) {
 	}
 }
 
+func TestReviewDefinition(t *testing.T) {
+	raw := goodTool("search", "Search docs")
+	base := describe(raw)
+	if !strings.Contains(render(base), "destructive=false") || !strings.Contains(render(base), "read_only=true") {
+		t.Fatal("review must distinguish false and true hints")
+	}
+	raw.output = json.RawMessage(`{"properties":{"pages":{"type":"array"}}, "type":"object"}`)
+	if describe(raw).Key != base.Key {
+		t.Fatal("reordering schema fields invalidated a review")
+	}
+	for name, change := range map[string]func(*rawTool){
+		"missing hint": func(r *rawTool) { delete(r.hints, "destructive") },
+		"output":       func(r *rawTool) { r.output = json.RawMessage(`{"type":"object"}`) },
+		"input": func(r *rawTool) {
+			r.input = json.RawMessage(strings.Replace(string(r.input), `"type":"string"`, `"type":"string","minLength":1`, 1))
+		},
+	} {
+		r := goodTool("search", "Search docs")
+		change(r)
+		if describe(r).Key == base.Key {
+			t.Errorf("%s change reused the review", name)
+		}
+	}
+	raw.description = strings.Repeat("a", maxDescription)
+	before := describe(raw)
+	raw.description += "b"
+	if describe(raw).Key == before.Key {
+		t.Fatal("change beyond the display limit reused the review")
+	}
+}
+
 func TestGoodServerScoresFull(t *testing.T) {
 	r := score(good())
 	for _, c := range r.Categories {

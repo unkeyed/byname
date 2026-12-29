@@ -140,10 +140,11 @@ type Tool struct {
 	Description string     `json:"description" jsonschema:"as listed, cut at 8 KB"`
 	Params      []Param    `json:"params"`
 	Hints       []string   `json:"hints" jsonschema:"the annotation hints it declares true, such as read_only"`
+	FalseHints  []string   `json:"false_hints,omitempty" jsonschema:"the annotation hints it explicitly declares false"`
 	HasOutput   bool       `json:"has_output_schema"`
 	Score       int        `json:"score" jsonschema:"documentation score by the rules, 0 to 100"`
 	Marks       []ToolMark `json:"marks"`
-	// Key is a hash of the definition above, so a later review can skip a
+	// Key hashes the full definition before display truncation, so a later review can skip a
 	// tool that did not change.
 	Key    string      `json:"key"`
 	Review *ToolReview `json:"review" jsonschema:"the model's review of this definition; null before one"`

@@ -1,6 +1,7 @@
 package mcpgrade
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -174,17 +175,33 @@ func describe(t *rawTool) Tool {
 		out.Params = append(out.Params, p.Param)
 	}
 	for _, h := range hintNames {
-		if t.hints[h] {
+		if value, declared := t.hints[h]; value {
 			out.Hints = append(out.Hints, h)
+		} else if declared {
+			out.FalseHints = append(out.FalseHints, h)
 		}
 	}
+	// Preserve schema constraints and explicit false hints. Decode with
+	// UseNumber so object order is immaterial and large integers stay exact.
 	def, _ := json.Marshal(struct {
-		Name, Title, Description string
-		Params                   []Param
-		Hints                    []string
-		HasOutput                bool
-	}{out.Name, out.Title, out.Description, out.Params, out.Hints, out.HasOutput})
+		Name, Title, AnnotationTitle, Description string
+		Hints                                     map[string]bool
+		Input, Output                             any
+	}{t.name, t.title, t.annotTitle, t.description, t.hints, schemaValue(t.input), schemaValue(t.output)})
 	sum := sha256.Sum256(def)
 	out.Key = hex.EncodeToString(sum[:])
 	return out
+}
+
+func schemaValue(raw json.RawMessage) any {
+	if len(raw) == 0 {
+		return nil
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	var v any
+	if dec.Decode(&v) != nil {
+		return string(raw)
+	}
+	return v
 }
