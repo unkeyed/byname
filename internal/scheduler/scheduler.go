@@ -24,28 +24,23 @@ import (
 var modelWait = 5 * time.Second
 
 type Scheduler struct {
-	checks    *checks.Service
-	config    *config.Service
-	search    SearchSync
-	searching sync.WaitGroup
-	busy      atomic.Bool
-	log       *slog.Logger
-	ticks     <-chan time.Time
-	now       func() time.Time
-	sources   Sources
-	changes   SiteChanges
-	social    Social
-	socialing sync.WaitGroup
-	fetching  atomic.Bool
-	brands    []Ticker
-	branding  sync.WaitGroup
-	finding   atomic.Bool
-	review    Ticker
-	crawlers  Pruner
-	reviews   sync.WaitGroup
-	reviewing atomic.Bool
-	// upkeep waits for the model list refresh, pruning and cited sources.
-	upkeep     sync.WaitGroup
+	checks     *checks.Service
+	config     *config.Service
+	search     SearchSync
+	busy       atomic.Bool
+	log        *slog.Logger
+	ticks      <-chan time.Time
+	now        func() time.Time
+	sources    Sources
+	changes    Ticker
+	social     Ticker
+	fetching   atomic.Bool
+	brands     []Ticker
+	finding    atomic.Bool
+	review     Ticker
+	crawlers   Pruner
+	reviewing  atomic.Bool
+	jobs       sync.WaitGroup
 	refreshing atomic.Bool
 	pruning    atomic.Bool
 	// lastPrune belongs to whoever set pruning.
@@ -66,10 +61,10 @@ type Options struct {
 	Sources Sources
 	// Search is the daily search engine sync, nil when not wired.
 	Search SearchSync
-	// Changes is site changes, nil when not wired.
-	Changes SiteChanges
-	// Social is social mentions, nil when not wired.
-	Social Social
+	// Changes polls GitHub hourly and checks verdicts after Google sync.
+	Changes Ticker
+	// Social fetches mentions and sends each period’s digest.
+	Social Ticker
 	// OtherBrands reads past answers for other brands and looks up
 	// logos, in order; empty when not wired.
 	OtherBrands []Ticker
@@ -99,20 +94,6 @@ type SearchSync interface {
 	SyncIfDue(ctx context.Context) error
 }
 
-// SiteChanges is internal/changes: the hourly GitHub poll, and recrawl
-// watch and verdicts once a Google sync has completed. It decides
-// itself what is due and holds its own advisory locks.
-type SiteChanges interface {
-	Tick(ctx context.Context) error
-}
-
-// Social is internal/social: the fetch every few hours and the digest
-// when a period ends. It decides itself what is due and holds its own
-// advisory lock.
-type Social interface {
-	Tick(ctx context.Context) error
-}
-
 func New(c *checks.Service, cfg *config.Service, o Options) *Scheduler {
 	if o.Now == nil {
 		o.Now = time.Now
@@ -129,11 +110,7 @@ func New(c *checks.Service, cfg *config.Service, o Options) *Scheduler {
 // progress when ctx ends stays running for the next start to resume, and
 // Run returns once every job in flight has stopped.
 func (s *Scheduler) Run(ctx context.Context) {
-	defer s.searching.Wait()
-	defer s.socialing.Wait()
-	defer s.branding.Wait()
-	defer s.reviews.Wait()
-	defer s.upkeep.Wait()
+	defer s.jobs.Wait()
 	ticks := s.ticks
 	if ticks == nil {
 		t := time.NewTicker(time.Minute)
@@ -157,7 +134,7 @@ func (s *Scheduler) Run(ctx context.Context) {
 func (s *Scheduler) Tick(ctx context.Context) {
 	s.refreshModels(ctx)
 	if s.pruning.CompareAndSwap(false, true) {
-		s.upkeep.Go(func() {
+		s.jobs.Go(func() {
 			defer s.pruning.Store(false)
 			s.prune(ctx)
 		})
@@ -165,7 +142,7 @@ func (s *Scheduler) Tick(ctx context.Context) {
 	// Search engines: the daily sync, then site changes, which follow it,
 	// on their own goroutine so a long backfill never holds up checks.
 	if (s.search != nil || s.changes != nil) && s.busy.CompareAndSwap(false, true) {
-		s.searching.Go(func() {
+		s.jobs.Go(func() {
 			defer s.busy.Store(false)
 			if s.search != nil {
 				if err := s.search.SyncIfDue(ctx); err != nil && ctx.Err() == nil {
@@ -182,7 +159,7 @@ func (s *Scheduler) Tick(ctx context.Context) {
 	// Social mentions: a fetch calls slow search APIs, so it too runs on
 	// its own goroutine.
 	if s.social != nil && s.fetching.CompareAndSwap(false, true) {
-		s.socialing.Go(func() {
+		s.jobs.Go(func() {
 			defer s.fetching.Store(false)
 			if err := s.social.Tick(ctx); err != nil && ctx.Err() == nil {
 				s.log.Warn("social mentions failed", "err", err)
@@ -192,7 +169,7 @@ func (s *Scheduler) Tick(ctx context.Context) {
 	// Other brands: reading past answers and looking up logos call slow
 	// paid tools, so they too run on their own goroutine.
 	if len(s.brands) > 0 && s.finding.CompareAndSwap(false, true) {
-		s.branding.Go(func() {
+		s.jobs.Go(func() {
 			defer s.finding.Store(false)
 			for _, t := range s.brands {
 				if err := t.Tick(ctx); err != nil && ctx.Err() == nil {
@@ -202,7 +179,7 @@ func (s *Scheduler) Tick(ctx context.Context) {
 		})
 	}
 	if s.review != nil && s.reviewing.CompareAndSwap(false, true) {
-		s.reviews.Go(func() {
+		s.jobs.Go(func() {
 			defer s.reviewing.Store(false)
 			if err := s.review.Tick(ctx); err != nil && ctx.Err() == nil {
 				s.log.Warn("MCP tool review failed", "err", err)
@@ -235,7 +212,7 @@ func (s *Scheduler) refreshModels(ctx context.Context) {
 		return
 	}
 	done := make(chan struct{})
-	s.upkeep.Go(func() {
+	s.jobs.Go(func() {
 		defer close(done)
 		defer s.refreshing.Store(false)
 		if err := s.config.RefreshModelsIfDue(ctx); err != nil && ctx.Err() == nil {
@@ -286,7 +263,7 @@ func (s *Scheduler) fetchSources(ctx context.Context, checked bool) {
 	if !s.sourcing.CompareAndSwap(false, true) {
 		return
 	}
-	s.upkeep.Go(func() {
+	s.jobs.Go(func() {
 		for {
 			s.refetch.Store(false)
 			s.fetchRound(ctx)
