@@ -191,6 +191,21 @@ func TestChangedBrandGetsAFreshLookup(t *testing.T) {
 	}
 }
 
+func TestHTTPRateLimitIsNotACachedMiss(t *testing.T) {
+	e := setup(t)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	defer server.Close()
+	cfg := config.New(e.db, config.Options{Secrets: secretbox.ForTest(), TregBaseURL: server.URL})
+	if err := logos.New(e.db, cfg, logos.Options{}).Tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.count(t, `SELECT count(*) FROM brand_call WHERE purpose = 'lookup' AND status = 'failed' AND error LIKE '%HTTP 429%'`); got != 4 {
+		t.Fatalf("failed lookups = %d, want all 4 rate limited", got)
+	}
+}
+
 func TestProviderErrorsRetryAfterBackoff(t *testing.T) {
 	e := setup(t)
 	e.treg.SetBody(engines.BrandByDomain.ID, []byte(`{"status":"error","code":429}`))
