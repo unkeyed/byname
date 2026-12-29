@@ -102,7 +102,7 @@ export const runTime = (r: Run) => r.started_at ?? r.queued_at;
  * The results filter the header's controls describe. ready is false until
  * the latest run is known, which the Latest run preset needs.
  */
-export function useFilter(): { filter: ResultsFilter; by: Grouping; ready: boolean; range: RangeID } {
+export function useFilter(): { filter: ResultsFilter; by: Grouping; ready: boolean; range: RangeID; latestError: Error | null; retry: () => void } {
   const view = useView();
   const runs = useAnsweredRuns();
   const range = (ranges.find((r) => r.id === view.get("range"))?.id ?? "30d") as RangeID;
@@ -112,11 +112,11 @@ export function useFilter(): { filter: ResultsFilter; by: Grouping; ready: boole
   if (range === "latest") {
     const latest = runs.data?.[0];
     since = latest ? runTime(latest) : undefined;
-    ready = !runs.isPending;
+    ready = runs.data !== undefined;
   } else if ("days" in preset) {
     since = isoDay(Date.now() - preset.days * dayMs);
   }
   const model = view.get("model");
   const filter: ResultsFilter = { since, surface: view.get("surface") || undefined, model: model || undefined };
-  return { filter, by: view.get("by") === "model" || model ? "pair" : "surface", ready, range };
+  return { latestError: range === "latest" ? runs.error : null, retry: runs.refetch, filter, by: view.get("by") === "model" || model ? "pair" : "surface", ready, range };
 }

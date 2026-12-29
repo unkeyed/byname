@@ -30,7 +30,7 @@ export function Missed() {
   useLoading(settings.isPending);
 
   let body;
-  if (runs.isPending || !ready) body = <Pending />;
+  if (runs.isPending || (!ready && !runs.isError)) body = <Pending />;
   else if (runs.isError) body = <ErrorNote error={runs.error} retry={runs.refetch} />;
   else if (!runs.data?.length)
     body = (
@@ -65,12 +65,12 @@ export function Missed() {
 }
 
 export function SourcesPage() {
-  const { filter, ready } = useFilter();
+  const { filter, ready, latestError, retry } = useFilter();
   return (
     <>
       <ViewHeader title="Sources" />
       <div className={reportBody}>
-        <div className="report-width">{ready ? <LinkedPages filter={filter} /> : <Pending />}</div>
+        <div className="report-width">{latestError ? <ErrorNote error={latestError} retry={retry} /> : ready ? <LinkedPages filter={filter} /> : <Pending />}</div>
       </div>
     </>
   );

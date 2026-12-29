@@ -791,13 +791,13 @@ function RatesCard({ filter, by, compact = false, through }: { filter: ResultsFi
 }
 
 export function Visibility() {
-  const { filter, by, ready } = useFilter();
+  const { filter, by, ready, latestError, retry } = useFilter();
   return (
     <>
       <ViewHeader title="Visibility" grouping />
       <div className={reportBody}>
         <div className="report-width space-y-4">
-          {ready ? <><RatesCard filter={filter} by={by} /><ShareCard filter={filter} /></> : <Pending />}
+          {latestError ? <ErrorNote error={latestError} retry={retry} /> : ready ? <><RatesCard filter={filter} by={by} /><ShareCard filter={filter} /></> : <Pending />}
         </div>
       </div>
     </>

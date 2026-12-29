@@ -24,8 +24,8 @@ export function Competitors() {
   useLoading(settings.isPending);
 
   let body;
-  if (!ready || comp.isPending || runs.isPending) body = <Pending />;
-  else if (runs.isError) body = <ErrorNote error={runs.error} retry={runs.refetch} />;
+  if (runs.isError) body = <ErrorNote error={runs.error} retry={runs.refetch} />;
+  else if (!ready || comp.isPending || runs.isPending) body = <Pending />;
   else if (comp.isError) body = <ErrorNote error={comp.error} retry={comp.refetch} />;
   else if (!runs.data?.length)
     body = (

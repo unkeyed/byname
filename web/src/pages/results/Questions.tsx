@@ -27,7 +27,7 @@ export function Questions() {
 
   const selectedRun = runs.data?.find((r) => r.id === Number(view.get("run"))) ?? runs.data?.[0];
   let body;
-  if (runs.isPending || (tab === "questions" && !ready)) body = <Pending />;
+  if (runs.isPending || (tab === "questions" && !ready && !runs.isError)) body = <Pending />;
   else if (runs.isError) body = <ErrorNote error={runs.error} retry={runs.refetch} />;
   else if (!runs.data?.length || !selectedRun)
     body = (
