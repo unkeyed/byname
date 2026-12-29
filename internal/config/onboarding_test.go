@@ -402,3 +402,47 @@ func TestFinishingOnboardingNeedsOneConnectionAtATime(t *testing.T) {
 		t.Fatalf("FinishOnboarding on one connection = %+v, %v; want finished within 10s", st, err)
 	}
 }
+
+func TestPairCannotApproveChangedSettings(t *testing.T) {
+	for _, change := range []string{"key", "route"} {
+		t.Run(change, func(t *testing.T) {
+			svc, treg := newService(t, time.Now())
+			for _, kind := range []string{"treg", "gateway"} {
+				if _, err := svc.SetCredential(ctx, kind, "original", ""); err != nil {
+					t.Fatal(err)
+				}
+			}
+			app, err := svc.PutSurface(ctx, engines.ChatGPTApp, config.SurfaceInput{Enabled: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			treg.Before(func(tregtest.Call) *tregtest.Refusal {
+				var err error
+				if change == "key" {
+					_, err = svc.SetCredential(ctx, "treg", "replacement", "")
+				} else {
+					_, err = svc.PutSurface(ctx, app.Key, config.SurfaceInput{
+						Route: engines.RouteGateway, BaseURL: "https://gateway.example", Models: []config.PairInput{},
+					})
+				}
+				if err != nil {
+					t.Error(err)
+				}
+				return nil
+			})
+			_, err = svc.TestPair(ctx, app.Pairs[0].ID)
+			is(t, err, core.ErrConflict)
+			apps, err := svc.Surfaces(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, a := range apps {
+				for _, p := range a.Pairs {
+					if p.LastTestedAt != nil || p.TestStatus != "" {
+						t.Fatalf("stale test recorded: %+v", p)
+					}
+				}
+			}
+		})
+	}
+}

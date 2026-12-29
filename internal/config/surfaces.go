@@ -222,7 +222,8 @@ type Binding struct {
 	Adapter engines.Adapter
 	// Endpoint is stored on each answer: a change of route, provider or
 	// gateway starts a new series.
-	Endpoint string
+	Endpoint           string
+	credentialRevision time.Time
 }
 
 // Bindings returns every enabled surface bound to its route's key.
@@ -250,14 +251,14 @@ func (s *Service) bind(ctx context.Context, key engines.Surface, route engines.R
 	if err != nil {
 		return Binding{}, fmt.Errorf("%w: %v", core.ErrInvalid, err)
 	}
-	conn, _, err := s.conn(ctx, rs.Credential())
+	conn, revision, err := s.conn(ctx, rs.Credential())
 	if err != nil {
 		return Binding{}, err
 	}
 	if route == engines.RouteGateway {
 		conn.BaseURL = baseURL
 	}
-	return Binding{Route: rs, Adapter: rs.Bind(conn), Endpoint: rs.EndpointID(baseURL)}, nil
+	return Binding{Route: rs, Adapter: rs.Bind(conn), Endpoint: rs.EndpointID(baseURL), credentialRevision: revision}, nil
 }
 
 func gatewayURL(raw string) (string, error) {
@@ -530,11 +531,12 @@ func (s *Service) TestPair(ctx context.Context, id int64) (PairTest, error) {
 	if err != nil {
 		return PairTest{}, err
 	}
-	states, err := s.surfaceStates(ctx, s.db)
-	if err != nil {
+	var st surfaceState
+	var revision time.Time
+	if err := s.db.QueryRow(ctx, `SELECT route, coalesce(base_url, ''), updated_at FROM surface WHERE key = $1`, pair.Surface).
+		Scan(&st.route, &st.baseURL, &revision); err != nil {
 		return PairTest{}, err
 	}
-	st := states[pair.Surface]
 	b, err := s.bind(ctx, pair.Surface, st.route, st.baseURL)
 	if err != nil {
 		return PairTest{}, err
@@ -578,11 +580,24 @@ func (s *Service) TestPair(ctx context.Context, id int64) (PairTest, error) {
 		status, fidelity = "ok", engines.PairFidelity(b.Route, &outcome)
 	}
 	searched := outcome.Searched
-	if _, err := s.db.Exec(context.WithoutCancel(ctx), `UPDATE surface_model SET last_tested_at = $2, test_status = $3, test_searched = $4, fidelity = $5 WHERE id = $1`,
-		id, s.now(), status, searched, fidelity); err != nil {
+	// Lock only for the write, never while waiting for a provider. A route
+	// edit locks the surface before it resets the pairs, in that order.
+	tested := s.now()
+	tag, err := s.db.Exec(context.WithoutCancel(ctx), `WITH current_config AS MATERIALIZED (
+			SELECT s.key FROM surface s CROSS JOIN credential c
+			WHERE s.key = $6 AND s.updated_at = $7 AND c.kind = $8 AND c.updated_at = $9
+			FOR SHARE OF s, c
+		)
+		UPDATE surface_model SET last_tested_at = $2, test_status = $3, test_searched = $4, fidelity = $5
+		FROM current_config WHERE id = $1 AND surface_key = current_config.key AND force_web_search = $10`,
+		id, tested, status, searched, fidelity, pair.Surface, revision, b.Route.Credential(), b.credentialRevision, pair.ForceWebSearch)
+	if err != nil {
 		return PairTest{}, err
 	}
-	pair.LastTestedAt, pair.TestStatus, pair.TestSearched, pair.Fidelity = new(s.now()), status, &searched, fidelity
+	if tag.RowsAffected() == 0 {
+		return PairTest{}, fmt.Errorf("%w: the surface or key changed during the test; test again", core.ErrConflict)
+	}
+	pair.LastTestedAt, pair.TestStatus, pair.TestSearched, pair.Fidelity = &tested, status, &searched, fidelity
 	return PairTest{
 		Pair: pair, Status: res.Status, Error: res.Error, CostUSD: res.CostUSD, CostReported: res.CostUSD != nil,
 		Searched: outcome.Searched, Cited: len(res.Citations) > 0, Citations: len(res.Citations), ReportedModel: res.ReportedModel,
