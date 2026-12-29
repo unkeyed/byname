@@ -253,15 +253,23 @@ func (s *Service) DeliverDue(ctx context.Context) (int, error) {
 	for {
 		var id, alertID, channelID int64
 		var attempts int
-		err := s.db.QueryRow(ctx, `UPDATE alert_delivery SET attempts = attempts + 1, next_attempt_at = $2
+		var exhausted bool
+		err := s.db.QueryRow(ctx, `UPDATE alert_delivery SET
+				status = CASE WHEN attempts >= $3 THEN 'failed' ELSE 'pending' END,
+				error = CASE WHEN attempts >= $3 THEN 'final delivery attempt interrupted' ELSE error END,
+				attempts = CASE WHEN attempts >= $3 THEN attempts ELSE attempts + 1 END,
+				next_attempt_at = $2
 			WHERE id = (SELECT id FROM alert_delivery WHERE status = 'pending' AND next_attempt_at <= $1
 				ORDER BY next_attempt_at, id LIMIT 1 FOR UPDATE SKIP LOCKED)
-			RETURNING id, alert_id, channel_id, attempts`, s.now(), s.now().Add(lease)).Scan(&id, &alertID, &channelID, &attempts)
+			RETURNING id, alert_id, channel_id, attempts, status = 'failed'`, s.now(), s.now().Add(lease), MaxAttempts).Scan(&id, &alertID, &channelID, &attempts, &exhausted)
 		if err == pgx.ErrNoRows {
 			return n, nil
 		}
 		if err != nil {
 			return n, err
+		}
+		if exhausted {
+			continue
 		}
 		n++
 		sendErr := s.deliver(ctx, id, alertID, channelID)
@@ -309,14 +317,14 @@ func (s *Service) deliver(ctx context.Context, id, alertID, channelID int64) err
 func (s *Service) record(ctx context.Context, id int64, attempts int, sendErr error) error {
 	now := s.now()
 	if sendErr == nil {
-		_, err := s.db.Exec(ctx, `UPDATE alert_delivery SET status = 'sent', sent_at = $2, error = NULL WHERE id = $1`, id, now)
+		_, err := s.db.Exec(ctx, `UPDATE alert_delivery SET status = 'sent', sent_at = $2, error = NULL WHERE id = $1 AND attempts = $3 AND status = 'pending'`, id, now, attempts)
 		return err
 	}
 	if attempts >= MaxAttempts {
-		_, err := s.db.Exec(ctx, `UPDATE alert_delivery SET status = 'failed', error = $2 WHERE id = $1`, id, sendErr.Error())
+		_, err := s.db.Exec(ctx, `UPDATE alert_delivery SET status = 'failed', error = $2 WHERE id = $1 AND attempts = $3 AND status = 'pending'`, id, sendErr.Error(), attempts)
 		return err
 	}
-	_, err := s.db.Exec(ctx, `UPDATE alert_delivery SET next_attempt_at = $2, error = $3 WHERE id = $1`, id, now.Add(backoff(attempts)), sendErr.Error())
+	_, err := s.db.Exec(ctx, `UPDATE alert_delivery SET next_attempt_at = $2, error = $3 WHERE id = $1 AND attempts = $4 AND status = 'pending'`, id, now.Add(backoff(attempts)), sendErr.Error(), attempts)
 	return err
 }
 

@@ -175,6 +175,25 @@ func TestWebhookSignatureVerifiesAndATamperedBodyFails(t *testing.T) {
 	}
 }
 
+func TestInterruptedFinalAttemptIsNotSentAgain(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t, notify.Options{})
+	rec, srv := notifytest.NewReceiver(t)
+	e.channel(t, webhook("Down", srv.URL, notify.CheckFailed))
+	if err := e.notify.Emit(ctx, failed(5)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.db.Exec(ctx, `UPDATE alert_delivery SET attempts = $1`, notify.MaxAttempts); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := e.notify.DeliverDue(ctx); err != nil || n != 0 || len(rec.Requests()) != 0 {
+		t.Fatalf("retried an exhausted delivery: %d, %v", n, err)
+	}
+	if d := e.deliveries(t)[0]; d.Status != "failed" || d.Attempts != notify.MaxAttempts || d.Error == "" {
+		t.Fatalf("interrupted delivery = %+v", d)
+	}
+}
+
 func TestRetriesAreBoundedWithBackoff(t *testing.T) {
 	ctx := context.Background()
 	e := setup(t, notify.Options{})
