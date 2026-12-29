@@ -101,6 +101,12 @@ func New(db db.Pool, res *results.Service, o Options) *Service {
 // It returns once the alert and its deliveries are stored; sending happens
 // in Run.
 func (s *Service) Emit(ctx context.Context, e Event) error {
+	return s.EmitWith(ctx, e, nil)
+}
+
+// EmitWith commits a state change and its event together. If apply reports
+// no change, there is no event to queue.
+func (s *Service) EmitWith(ctx context.Context, e Event, apply func(pgx.Tx) (bool, error)) error {
 	if e.Payload == nil || e.Subject == "" {
 		return errors.New("notify: an event needs a subject and a payload")
 	}
@@ -114,6 +120,11 @@ func (s *Service) Emit(ctx context.Context, e Event) error {
 	}
 	queued := false
 	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		if apply != nil {
+			if changed, err := apply(tx); err != nil || !changed {
+				return err
+			}
+		}
 		var id int64
 		err := tx.QueryRow(ctx, `INSERT INTO alert (kind, subject, payload, created_at) VALUES ($1, $2, $3, $4)
 			ON CONFLICT (kind, subject) DO NOTHING RETURNING id`, k, e.Subject, payload, s.now()).Scan(&id)

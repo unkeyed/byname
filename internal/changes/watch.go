@@ -217,15 +217,17 @@ func (s *Service) storeRead(ctx context.Context, c Change, r Read) error {
 		_, err := s.db.Exec(ctx, `UPDATE change SET interim = $2 WHERE id = $1 AND interim IS NULL`, c.ID, raw)
 		return err
 	}
-	if _, err := s.db.Exec(ctx, `UPDATE change SET final = $2, verdict = $3 WHERE id = $1 AND final IS NULL`, c.ID, raw, r.Outcome); err != nil {
+	const save = `UPDATE change SET final = $2, verdict = $3 WHERE id = $1 AND final IS NULL`
+	if s.alerts == nil {
+		_, err := s.db.Exec(ctx, save, c.ID, raw, r.Outcome)
 		return err
 	}
-	if s.alerts == nil {
-		return nil
-	}
-	return s.alerts.Emit(ctx, notify.Event{
+	return s.alerts.EmitWith(ctx, notify.Event{
 		Subject: fmt.Sprintf("change/%d/final", c.ID),
 		Payload: notify.ChangeVerdictPayload{ChangeID: c.ID, URL: c.URL, Verdict: string(r.Outcome), Detail: verdictDetail(r)},
+	}, func(tx pgx.Tx) (bool, error) {
+		tag, err := tx.Exec(ctx, save, c.ID, raw, r.Outcome)
+		return tag.RowsAffected() > 0, err
 	})
 }
 

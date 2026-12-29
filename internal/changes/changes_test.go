@@ -333,6 +333,17 @@ func TestVerdictsAgainstTheControlsStillHeld(t *testing.T) {
 		t.Fatalf("controls = %+v, %v; want about inactive and docs active", controls, err)
 	}
 
+	if _, err := e.db.Exec(e.ctx, `ALTER TABLE alert ADD CONSTRAINT block_verdict CHECK (kind <> 'change_verdict')`); err != nil {
+		t.Fatal(err)
+	}
+	e.syncCompleted()
+	if err := e.svc.Tick(e.ctx); err == nil || e.count("SELECT count(*) FROM change WHERE final IS NOT NULL OR verdict IS NOT NULL") != 0 {
+		t.Fatalf("failed alert must roll back the verdict, got %v", err)
+	}
+	if _, err := e.db.Exec(e.ctx, `ALTER TABLE alert DROP CONSTRAINT block_verdict`); err != nil {
+		t.Fatal(err)
+	}
+	e.now = e.now.Add(time.Hour)
 	e.syncCompleted()
 	if err := e.svc.Tick(e.ctx); err != nil {
 		t.Fatal(err)
@@ -367,8 +378,8 @@ func TestVerdictsAgainstTheControlsStillHeld(t *testing.T) {
 	if err := json.Unmarshal(payload, &p); err != nil || p.ChangeID != id || p.Verdict != "improved" {
 		t.Fatalf("change_verdict payload %s", payload)
 	}
-	if n := e.count(`SELECT count(*) FROM job_run WHERE job IN ('recrawl_watch', 'verdicts') AND status = 'completed'`); n != 4 {
-		t.Fatalf("%d completed recrawl_watch and verdicts jobs, want 4", n)
+	if n := e.count(`SELECT count(*) FROM job_run WHERE job IN ('recrawl_watch', 'verdicts') AND status = 'completed'`); n != 5 {
+		t.Fatalf("%d completed recrawl_watch and verdicts jobs, want 5", n)
 	}
 }
 

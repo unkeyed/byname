@@ -40,6 +40,7 @@ type Search interface {
 // the event's kind and subject.
 type Alerts interface {
 	Emit(ctx context.Context, e notify.Event) error
+	EmitWith(ctx context.Context, e notify.Event, apply func(pgx.Tx) (bool, error)) error
 }
 
 type Service struct {
