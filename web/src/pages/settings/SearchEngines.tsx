@@ -155,21 +155,26 @@ function GoogleButton({ available, primary, label = "Sign in with Google", retur
   );
 }
 
-function ServiceAccountForm({ s, label = "Connect service account" }: { s: SearchStatus; label?: string }) {
+function usePastedKey(s: SearchStatus) {
   const qc = useQueryClient();
   const [key, setKey] = useState("");
-  const account = useReauthMutation({
+  const connect = useReauthMutation({
     mutationFn: (k: string) => api.search.connectKey(s.provider, k),
     onSuccess: (st) => {
       setKey("");
       storeEngine(qc, st);
     },
   });
-  const email = clientEmail(key);
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (key.trim()) account.mutate(key.trim());
+    if (key.trim()) connect.mutate(key.trim());
   };
+  return { key, setKey, connect, submit };
+}
+
+function ServiceAccountForm({ s, label = "Connect service account" }: { s: SearchStatus; label?: string }) {
+  const { key, setKey, connect, submit } = usePastedKey(s);
+  const email = clientEmail(key);
   return (
     <form onSubmit={submit} className="space-y-3">
       <Field
@@ -190,8 +195,8 @@ function ServiceAccountForm({ s, label = "Connect service account" }: { s: Searc
           onChange={(e) => setKey(e.target.value)}
         />
       </Field>
-      <ErrorNote error={account.error} />
-      <Button type="submit" disabled={!key.trim() || account.isPending}>
+      <ErrorNote error={connect.error} />
+      <Button type="submit" disabled={!key.trim() || connect.isPending}>
         <Icon name="key" className="size-3.5" />
         {label}
       </Button>
@@ -211,19 +216,7 @@ function clientEmail(key: string): string {
 
 /** A pasted key, such as Bing's API key, with the engine's own steps for getting one. */
 function KeyForm({ s, m, label }: { s: SearchStatus; m: SearchMethodInfo; label?: string }) {
-  const qc = useQueryClient();
-  const [key, setKey] = useState("");
-  const connect = useReauthMutation({
-    mutationFn: (k: string) => api.search.connectKey(s.provider, k),
-    onSuccess: (st) => {
-      setKey("");
-      storeEngine(qc, st);
-    },
-  });
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    if (key.trim()) connect.mutate(key.trim());
-  };
+  const { key, setKey, connect, submit } = usePastedKey(s);
   return (
     <form onSubmit={submit} className="space-y-3">
       {m.steps && m.steps.length > 0 && (
