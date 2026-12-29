@@ -415,6 +415,9 @@ func TestAnAnswerTregNoLongerHasIsAskedAgainWithANewKey(t *testing.T) {
 	for _, c := range e.treg.Calls() {
 		keys[c.IdempotencyKey]++
 	}
+	if len(refused) != len(codes) {
+		t.Fatalf("exercised %d of %d lost-answer refusals", len(refused), len(codes))
+	}
 	for cell, code := range refused {
 		if keys[cell+"/1"] != 1 || keys[cell+"/2"] != 1 {
 			t.Errorf("%s: %d calls with the first key and %d with a second, want one each", code, keys[cell+"/1"], keys[cell+"/2"])
