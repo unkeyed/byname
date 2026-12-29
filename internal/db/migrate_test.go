@@ -19,12 +19,11 @@ import (
 	"github.com/unkeyed/byname/internal/testdb"
 )
 
-// testdb.New already migrated the database, so these runs find every file
-// recorded. Running them concurrently also exercises the advisory lock the
-// way replicas booting together do.
+// Start together before the entity migration, then repeat once all
+// global and per-entity files have been recorded.
 func TestMigrateIsIdempotent(t *testing.T) {
-	ctx := context.Background()
-	pool := testdb.New(t)
+	ctx := t.Context()
+	pool := testdb.Through(t, "018_samples.sql")
 
 	var wg sync.WaitGroup
 	errs := make(chan error, 3)
@@ -39,6 +38,9 @@ func TestMigrateIsIdempotent(t *testing.T) {
 		}
 	}
 
+	if err := db.Migrate(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
 	files, err := fs.Glob(os.DirFS("migrations"), "*.sql")
 	if err != nil {
 		t.Fatal(err)
