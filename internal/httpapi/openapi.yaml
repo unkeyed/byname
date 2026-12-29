@@ -5373,6 +5373,7 @@ components:
                 type: integer
     CheckRefusedPayload:
       type: object
+      additionalProperties: false
       description: check_refused. Treg refused a request and the check stopped.
       required: [run_id, code, message]
       properties:
@@ -5385,6 +5386,7 @@ components:
           type: string
     CheckFailedPayload:
       type: object
+      additionalProperties: false
       description: check_failed.
       required: [run_id, message]
       properties:
@@ -5394,6 +5396,7 @@ components:
           type: string
     SpendCapReachedPayload:
       type: object
+      additionalProperties: false
       description: spend_cap_reached.
       required: [run_id, spend_usd, message]
       properties:
