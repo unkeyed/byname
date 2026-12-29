@@ -15,6 +15,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 type category struct {
@@ -90,15 +92,15 @@ var checks = []check{
 		fix: "Support Client ID Metadata Documents or dynamic client registration (registration_endpoint).", eval: serverCheck(checkRegistration)},
 
 	{id: "metadata.name", weight: 10, title: "Server name",
-		fix: "Set serverInfo.name.", eval: serverCheck(infoCheck("name", func(i info) bool { return i.Name != "" }))},
+		fix: "Set serverInfo.name.", eval: serverCheck(infoCheck("name", func(i *mcp.Implementation) bool { return i.Name != "" }))},
 	{id: "metadata.title", weight: 10, title: "Server title",
-		fix: "Set serverInfo.title to the name people should see.", eval: serverCheck(infoCheck("title", func(i info) bool { return i.Title != "" }))},
+		fix: "Set serverInfo.title to the name people should see.", eval: serverCheck(infoCheck("title", func(i *mcp.Implementation) bool { return i.Title != "" }))},
 	{id: "metadata.description", weight: 20, title: "Server description",
-		fix: "Set serverInfo.description to one sentence on what the server does.", eval: serverCheck(infoCheck("description", func(i info) bool { return i.Description != "" }))},
+		fix: "Set serverInfo.description to one sentence on what the server does.", eval: serverCheck(infoCheck("description", func(i *mcp.Implementation) bool { return i.Description != "" }))},
 	{id: "metadata.version", weight: 10, title: "Server version",
-		fix: "Set serverInfo.version.", eval: serverCheck(infoCheck("version", func(i info) bool { return i.Version != "" }))},
+		fix: "Set serverInfo.version.", eval: serverCheck(infoCheck("version", func(i *mcp.Implementation) bool { return i.Version != "" }))},
 	{id: "metadata.website", weight: 10, title: "Website",
-		fix: "Set serverInfo.websiteUrl to the server's home page.", eval: serverCheck(infoCheck("websiteUrl", func(i info) bool { return isWebURL(i.WebsiteURL) }))},
+		fix: "Set serverInfo.websiteUrl to the server's home page.", eval: serverCheck(infoCheck("websiteUrl", func(i *mcp.Implementation) bool { return isWebURL(i.WebsiteURL) }))},
 	{id: "metadata.icon", weight: 10, title: "Icon",
 		fix: "Add serverInfo.icons with an SVG, or an image with sizes of at least 64x64.", eval: serverCheck(checkIcon)},
 	{id: "metadata.instructions", weight: 20, title: "Instructions",
@@ -356,10 +358,8 @@ func checkASMetadata(o *observation) mark {
 			return pass("Found for " + a.asURL)
 		case a.asURL == "":
 			return fail("No authorization server named to look up")
-		case a.asErr != nil:
-			return fail(errLine(a.asErr))
 		}
-		return fail("No metadata for " + a.asURL)
+		return fail(errLine(a.asErr))
 	})
 }
 
@@ -391,18 +391,10 @@ func checkRegistration(o *observation) mark {
 	})
 }
 
-type info struct {
-	Name, Title, Description, Version, WebsiteURL string
-}
-
-func infoCheck(field string, ok func(info) bool) func(o *observation) mark {
+func infoCheck(field string, ok func(*mcp.Implementation) bool) func(o *observation) mark {
 	return func(o *observation) mark {
 		return withSession(o, func(s *sessionSeen) mark {
-			var i info
-			if si := s.init.ServerInfo; si != nil {
-				i = info{si.Name, si.Title, si.Description, si.Version, si.WebsiteURL}
-			}
-			if ok(i) {
+			if si := s.init.ServerInfo; si != nil && ok(si) {
 				return pass("serverInfo." + field + " is set")
 			}
 			return fail("No serverInfo." + field)
