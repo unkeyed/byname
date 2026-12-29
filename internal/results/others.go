@@ -2,7 +2,6 @@ package results
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -154,12 +153,8 @@ func (s *Service) HiddenBrands(ctx context.Context) ([]HiddenBrand, error) {
 	if err != nil {
 		return nil, err
 	}
-	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (HiddenBrand, error) {
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (HiddenBrand, error) {
 		var h HiddenBrand
 		return h, r.Scan(&h.BrandID, &h.Name, &h.Domain, &h.Named)
 	})
-	if errors.Is(err, pgx.ErrNoRows) || out == nil {
-		out = []HiddenBrand{}
-	}
-	return out, err
 }
