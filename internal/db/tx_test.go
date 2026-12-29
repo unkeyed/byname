@@ -69,8 +69,6 @@ func checkTransactionsInRoot(t *testing.T, root string) []string {
 }
 
 type pkgFunc struct {
-	file       string
-	name       string
 	recvVar    string
 	recvTyp    string
 	txParam    string
@@ -108,7 +106,6 @@ func checkTransactionsInDir(t *testing.T, root, dir string) []string {
 	poolFields := map[string]map[string]bool{}
 	funcs := map[string]*pkgFunc{}
 	for _, f := range files {
-		rel, _ := filepath.Rel(root, fset.File(f.Pos()).Name())
 		for _, decl := range f.Decls {
 			switch d := decl.(type) {
 			case *ast.GenDecl:
@@ -136,7 +133,7 @@ func checkTransactionsInDir(t *testing.T, root, dir string) []string {
 				if d.Body == nil {
 					continue
 				}
-				pf := &pkgFunc{file: rel, name: d.Name.Name, body: d.Body}
+				pf := &pkgFunc{body: d.Body}
 				if d.Recv != nil && len(d.Recv.List) > 0 {
 					if len(d.Recv.List[0].Names) > 0 {
 						pf.recvVar = d.Recv.List[0].Names[0].Name
@@ -145,7 +142,7 @@ func checkTransactionsInDir(t *testing.T, root, dir string) []string {
 				}
 				pf.txParam = txParamName(d.Type.Params)
 				pf.poolParams = poolParamNames(d.Type.Params)
-				funcs[funcKey(pf.recvTyp, pf.name)] = pf
+				funcs[funcKey(pf.recvTyp, d.Name.Name)] = pf
 			}
 		}
 	}
@@ -158,15 +155,12 @@ func checkTransactionsInDir(t *testing.T, root, dir string) []string {
 			if !ok || fd.Body == nil {
 				continue
 			}
-			var recvVar, recvTyp string
-			if fd.Recv != nil && len(fd.Recv.List) > 0 {
-				if len(fd.Recv.List[0].Names) > 0 {
-					recvVar = fd.Recv.List[0].Names[0].Name
-				}
+			var recvTyp string
+			if fd.Recv != nil {
 				recvTyp = typeName(fd.Recv.List[0].Type)
 			}
 			caller := funcKey(recvTyp, fd.Name.Name)
-			callerPools := poolParamNames(fd.Type.Params)
+			pf := funcs[caller]
 
 			// 1. pgx.BeginFunc(ctx, poolExpr, func(tx pgx.Tx) error { ... })
 			ast.Inspect(fd.Body, func(n ast.Node) bool {
@@ -175,18 +169,18 @@ func checkTransactionsInDir(t *testing.T, root, dir string) []string {
 					return true
 				}
 				fn, ok := call.Args[2].(*ast.FuncLit)
-				if !ok || fn.Body == nil {
+				if !ok {
 					return true
 				}
 				poolExpr := exprString(call.Args[1])
 				txVar := txParamName(fn.Type.Params)
 				pos := fset.Position(call.Pos())
-				findings = append(findings, scanTxScope(fset, rel, pos.Line, caller, recvVar, recvTyp, poolExpr, callerPools, txVar, fn.Body, poolFields, funcs)...)
+				findings = append(findings, scanTxScope(fset, rel, pos.Line, caller, pf.recvVar, pf.recvTyp, poolExpr, pf.poolParams, txVar, fn.Body, poolFields, funcs)...)
 				return true
 			})
 
 			// 2. tx, err := pool.Begin(ctx) or rows, err := pool.Query(ctx, ...)
-			findings = append(findings, scanHeldConnections(fset, rel, caller, recvVar, recvTyp, callerPools, fd.Body, poolFields, funcs)...)
+			findings = append(findings, scanHeldConnections(fset, rel, caller, pf.recvVar, pf.recvTyp, pf.poolParams, fd.Body, poolFields, funcs)...)
 		}
 	}
 	return findings
@@ -241,7 +235,7 @@ func scanHeldConnections(fset *token.FileSet, rel, caller, recvVar, recvTyp stri
 	var walkBlock func(b *ast.BlockStmt)
 	walkBlock = func(b *ast.BlockStmt) {
 		for i, stmt := range b.List {
-			if as, ok := stmt.(*ast.AssignStmt); ok && len(as.Rhs) == 1 && len(as.Lhs) >= 1 {
+			if as, ok := stmt.(*ast.AssignStmt); ok && len(as.Rhs) == 1 {
 				if call, ok := as.Rhs[0].(*ast.CallExpr); ok {
 					if sel, ok := call.Fun.(*ast.SelectorExpr); ok && (sel.Sel.Name == "Begin" || sel.Sel.Name == "Query" && len(call.Args) >= 2) {
 						txVar := exprString(as.Lhs[0])
@@ -257,7 +251,7 @@ func scanHeldConnections(fset *token.FileSet, rel, caller, recvVar, recvTyp stri
 				}
 			}
 			ast.Inspect(stmt, func(n ast.Node) bool {
-				if inner, ok := n.(*ast.BlockStmt); ok && inner != b {
+				if inner, ok := n.(*ast.BlockStmt); ok {
 					walkBlock(inner)
 					return false
 				}
@@ -332,6 +326,7 @@ func scanTxScope(
 			pos := fset.Position(call.Pos())
 			callRel := filepath.Base(pos.Filename)
 
+			var key string
 			// Calling a method on a selector: x.Method(...)
 			if sel, ok := call.Fun.(*ast.SelectorExpr); ok {
 				if pName, ok := isPoolExpr(cur, sel.X); ok {
@@ -351,51 +346,30 @@ func scanTxScope(
 					}
 				}
 
-				// Passing a pool as an argument to another call (e.g. db.NameFirstEntity(ctx, s.db, ...)).
-				for _, arg := range call.Args {
-					if pName, ok := isPoolExpr(cur, arg); ok {
-						findings = append(findings, fmt.Sprintf("%s: passes %s to %s while holding a connection (%s:%d); consume open rows first or pass tx",
-							strings.Join(cur.path, " -> "), pName, exprString(call.Fun), callRel, pos.Line))
-					}
-				}
-
-				// Same-package method call on the same receiver: follow into the helper.
 				if cur.recvVar != "" && exprString(sel.X) == cur.recvVar {
-					key := funcKey(cur.recvTyp, sel.Sel.Name)
-					if pf, ok := funcs[key]; ok && !visited[key] {
-						visited[key] = true
-						queue = append(queue, frame{
-							node:       pf.body,
-							recvVar:    pf.recvVar,
-							recvTyp:    pf.recvTyp,
-							txVar:      pf.txParam,
-							poolParams: pf.poolParams,
-							path:       append(slices.Clone(cur.path), key),
-						})
-					}
+					key = funcKey(cur.recvTyp, sel.Sel.Name)
 				}
+			} else if id, ok := call.Fun.(*ast.Ident); ok {
+				key = id.Name
+			} else {
 				return true
 			}
-
-			// Same-package package-level function call: check args and follow.
-			if id, ok := call.Fun.(*ast.Ident); ok {
-				for _, arg := range call.Args {
-					if pName, ok := isPoolExpr(cur, arg); ok {
-						findings = append(findings, fmt.Sprintf("%s: passes %s to %s while holding a connection (%s:%d); consume open rows first or pass tx",
-							strings.Join(cur.path, " -> "), pName, id.Name, callRel, pos.Line))
-					}
+			for _, arg := range call.Args {
+				if pName, ok := isPoolExpr(cur, arg); ok {
+					findings = append(findings, fmt.Sprintf("%s: passes %s to %s while holding a connection (%s:%d); consume open rows first or pass tx",
+						strings.Join(cur.path, " -> "), pName, exprString(call.Fun), callRel, pos.Line))
 				}
-				if pf, ok := funcs[id.Name]; ok && !visited[id.Name] {
-					visited[id.Name] = true
-					queue = append(queue, frame{
-						node:       pf.body,
-						recvVar:    "",
-						recvTyp:    "",
-						txVar:      pf.txParam,
-						poolParams: pf.poolParams,
-						path:       append(slices.Clone(cur.path), id.Name),
-					})
-				}
+			}
+			if pf, ok := funcs[key]; ok && !visited[key] {
+				visited[key] = true
+				queue = append(queue, frame{
+					node:       pf.body,
+					recvVar:    pf.recvVar,
+					recvTyp:    pf.recvTyp,
+					txVar:      pf.txParam,
+					poolParams: pf.poolParams,
+					path:       append(slices.Clone(cur.path), key),
+				})
 			}
 			return true
 		})
@@ -409,9 +383,6 @@ func isPoolType(e ast.Expr) bool {
 }
 
 func poolParamNames(params *ast.FieldList) map[string]bool {
-	if params == nil {
-		return nil
-	}
 	var out map[string]bool
 	for _, f := range params.List {
 		if isPoolType(f.Type) {
@@ -427,9 +398,6 @@ func poolParamNames(params *ast.FieldList) map[string]bool {
 }
 
 func txParamName(params *ast.FieldList) string {
-	if params == nil {
-		return ""
-	}
 	for _, f := range params.List {
 		s := strings.TrimPrefix(exprString(f.Type), "*")
 		if s == "pgx.Tx" || s == "querier" || s == "dbtx" {
