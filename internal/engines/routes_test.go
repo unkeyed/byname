@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/unkeyed/byname/internal/engines"
 	"github.com/unkeyed/byname/internal/engines/providertest"
@@ -463,5 +464,39 @@ func TestProbeRejectsSuccessfulHTTPWithInvalidModelList(t *testing.T) {
 				t.Errorf("%s accepted %s", kind, body)
 			}
 		}
+	}
+}
+
+func TestConcurrentTregReplay(t *testing.T) {
+	srv := tregtest.New(t)
+	arrived := make(chan struct{}, 2)
+	release := make(chan struct{})
+	srv.Before(func(tregtest.Call) *tregtest.Refusal {
+		arrived <- struct{}{}
+		<-release
+		return nil
+	})
+	results := make(chan engines.ToolResponse, 2)
+	for range 2 {
+		go func() {
+			r, err := (engines.Treg{BaseURL: srv.URL, Token: "token"}).CallTool(t.Context(), engines.ToolCall{Method: http.MethodPost, Tool: engines.BrandFinder.ID, IdempotencyKey: "same"})
+			if err != nil {
+				t.Error(err)
+			}
+			results <- r
+		}()
+	}
+	for range 2 {
+		select {
+		case <-arrived:
+		case <-time.After(5 * time.Second):
+			close(release)
+			t.Fatal("requests did not reach the fake")
+		}
+	}
+	close(release)
+	a, b := <-results, <-results
+	if a.CallID == "" || b.CallID == "" || a.CallID == b.CallID || srv.Answers() != 1 {
+		t.Errorf("call IDs %q, %q, calls %+v", a.CallID, b.CallID, srv.Calls())
 	}
 }

@@ -79,13 +79,14 @@ type Refusal struct {
 type Server struct {
 	*httptest.Server
 
-	mu     sync.Mutex
-	calls  []Call
-	cost   map[string]*int64
-	paid   map[string]int64
-	bodies map[string][]byte
-	find   []byte
-	reply  func(Call) []byte
+	mu       sync.Mutex
+	calls    []Call
+	sequence int
+	cost     map[string]*int64
+	paid     map[string]int64
+	bodies   map[string][]byte
+	find     []byte
+	reply    func(Call) []byte
 	// Before runs for each call before it is answered. A non-nil Refusal
 	// refuses it.
 	before func(Call) *Refusal
@@ -228,6 +229,8 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	price, priced := s.cost[tool]
 	original, replay := s.paid[c.IdempotencyKey]
 	c.Replay = replay && c.IdempotencyKey != ""
+	s.sequence++
+	id := s.sequence
 	s.calls = append(s.calls, c)
 	s.mu.Unlock()
 	if reply != nil {
@@ -257,9 +260,22 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	case strings.HasSuffix(tool, "-models"):
 		cost = 0
 	}
+	// Another request can finish while the hooks run. Only accepted calls
+	// claim the key, and only the first one is charged.
+	if c.IdempotencyKey != "" && !c.Replay {
+		s.mu.Lock()
+		original, c.Replay = s.paid[c.IdempotencyKey]
+		if !c.Replay {
+			s.paid[c.IdempotencyKey] = cost
+		} else if index := len(s.calls) - 1 - (s.sequence - id); index >= 0 {
+			// Reset may have cleared the log during the hooks.
+			s.calls[index].Replay = true
+		}
+		s.mu.Unlock()
+	}
 	h := w.Header()
 	h.Set("Content-Type", "application/json")
-	h.Set("X-Treg-Call-Id", fmt.Sprintf("call_%d", len(s.Calls())))
+	h.Set("X-Treg-Call-Id", fmt.Sprintf("call_%d", id))
 	switch {
 	case c.Replay:
 		h.Set("X-Treg-Idempotent-Replay", "true")
@@ -269,11 +285,6 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		}
 	case cost >= 0:
 		h.Set("X-Treg-Cost-Micro", fmt.Sprint(cost))
-	}
-	if c.IdempotencyKey != "" && !c.Replay {
-		s.mu.Lock()
-		s.paid[c.IdempotencyKey] = cost
-		s.mu.Unlock()
 	}
 	if lose != nil && lose(c) {
 		_, _ = w.Write(body[:len(body)/2])
