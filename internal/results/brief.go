@@ -163,16 +163,12 @@ func (s *Service) Brief(ctx context.Context, questionID, runID int64, sc Scope) 
 		}
 	}
 
-	ids := make([]int64, len(answers))
-	for i, a := range answers {
-		ids[i] = a.id
-	}
 	rows, err := s.db.Query(ctx, `SELECT a.id,
 			CASE WHEN row_number() OVER (PARTITION BY a.id ORDER BY c.ord) = 1 THEN a.text END,
 			c.url, c.domain, c.is_self,
 			p.status, p.fetched_at, p.self_present, coalesce(p.brands_present, '{}'), coalesce(p.error, ''), p.read_by
 		FROM answer a LEFT JOIN citation c ON c.answer_id = a.id LEFT JOIN source_page p ON p.url = c.url
-		WHERE a.id = ANY($1) ORDER BY a.id, c.ord`, ids)
+		WHERE a.id = ANY($1) ORDER BY a.id, c.ord`, idsOf(answers))
 	if err != nil {
 		return Brief{}, err
 	}
