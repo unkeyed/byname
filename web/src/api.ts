@@ -2099,6 +2099,8 @@ export function retryRead(count: number, err: unknown) {
 
 const shared = ["me", "account", "keys", "apps", "users", "invites", "credentials", "entities", "oauth"];
 
+export const entityOf = (path: string) => /^\/e\/([^/]+)/.exec(path)?.[1] ?? "";
+
 let entity = { slug: "", left: new AbortController() };
 
 /**
@@ -2109,7 +2111,7 @@ let entity = { slug: "", left: new AbortController() };
  * this on every navigation, and each request before it is sent.
  */
 export function syncEntity() {
-  const slug = /^\/e\/([^/]+)/.exec(location.pathname)?.[1] ?? "";
+  const slug = entityOf(location.pathname);
   if (slug !== entity.slug) {
     entity.left.abort(new DOMException(`left /e/${entity.slug}`, "AbortError"));
     entity = { slug, left: new AbortController() };

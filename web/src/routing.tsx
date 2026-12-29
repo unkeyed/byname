@@ -30,9 +30,6 @@ export const rootRouter = createBrowserRouter([
 // leaving an entity ends its requests at once.
 rootRouter.subscribe(() => void syncEntity());
 
-/** The entity a path is in, or "" for a page outside them. */
-export const entityOf = (path: string) => /^\/e\/([^/]+)/.exec(path)?.[1] ?? "";
-
 /** Opens a path outside the current entity: another entity's page, or one with no entity. */
 export const go = (to: string, opts?: { replace?: boolean }) => void rootRouter.navigate(to, opts);
 
