@@ -306,12 +306,7 @@ func TestOnlyAnAdminSessionManagesChannels(t *testing.T) {
 	var ch channelReply
 	admin.call("POST", "/v1/notification-channels", map[string]any{"name": "Hook", "kind": "webhook", "events": []string{"check_failed"},
 		"settings": map[string]string{"url": "https://hooks.northwind.example/byname"}}, http.StatusCreated, &ch)
-	join := func(email string, role core.Role) client {
-		var inv struct{ Token string }
-		admin.call("POST", "/v1/invites", map[string]string{"email": email, "role": string(role)}, http.StatusCreated, &inv)
-		return c.signup(map[string]string{"invite_token": inv.Token, "name": email})
-	}
-	viewer, editor := join("vi@example.com", core.Viewer), join("ed@example.com", core.Editor)
+	viewer, editor := c.join(admin, "vi@example.com", core.Viewer), c.join(admin, "ed@example.com", core.Editor)
 	viewerKey := agent.withKey(t, admin, core.ResultsRead)
 	for _, who := range []client{viewer, editor, agent, viewerKey} {
 		for _, tc := range []struct {

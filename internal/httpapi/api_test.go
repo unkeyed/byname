@@ -267,6 +267,13 @@ func login(t *testing.T, c client) (person, agent client) {
 	return person, agent
 }
 
+func (c client) join(admin client, email string, role core.Role) client {
+	c.t.Helper()
+	var inv struct{ Token string }
+	admin.call("POST", "/v1/invites", map[string]string{"email": email, "role": string(role)}, http.StatusCreated, &inv)
+	return c.signup(map[string]string{"invite_token": inv.Token, "name": email})
+}
+
 func TestReadJSONRequiresEOF(t *testing.T) {
 	for name, tail := range map[string]string{
 		"second value": " {}",

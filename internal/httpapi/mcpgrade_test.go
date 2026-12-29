@@ -109,12 +109,7 @@ func TestMCPServerGradeOverHTTP(t *testing.T) {
 	c := newServer(t)
 	person, agent := login(t, c)
 	reader := c.withKey(t, person, core.ResultsRead)
-	join := func(email string, role core.Role) client {
-		var inv struct{ Token string }
-		person.call("POST", "/v1/invites", map[string]string{"email": email, "role": string(role)}, http.StatusCreated, &inv)
-		return c.signup(map[string]string{"invite_token": inv.Token, "name": email})
-	}
-	editor, viewer := join("ed@example.com", core.Editor), join("vi@example.com", core.Viewer)
+	editor, viewer := c.join(person, "ed@example.com", core.Editor), c.join(person, "vi@example.com", core.Viewer)
 	var bodies []string
 	keep := func(r reply) reply { bodies = append(bodies, string(r.body)); return r }
 	srv := mcpgradetest.New(t, true)

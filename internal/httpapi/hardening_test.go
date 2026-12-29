@@ -57,12 +57,7 @@ func TestScopedKeys(t *testing.T) {
 func TestAdminRoutesNeedAnAdmin(t *testing.T) {
 	c := newServer(t)
 	admin, _ := login(t, c)
-	join := func(email string, role core.Role) client {
-		var inv struct{ Token string }
-		admin.call("POST", "/v1/invites", map[string]string{"email": email, "role": string(role)}, http.StatusCreated, &inv)
-		return c.signup(map[string]string{"invite_token": inv.Token, "name": email})
-	}
-	editor, viewer := join("ed@example.com", core.Editor), join("vi@example.com", core.Viewer)
+	editor, viewer := c.join(admin, "ed@example.com", core.Editor), c.join(admin, "vi@example.com", core.Viewer)
 
 	for _, p := range []client{editor, viewer} {
 		var me core.Actor
