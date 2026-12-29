@@ -81,7 +81,7 @@ func Build(w db.Entity, pool db.Pool, o Options) (app.Services, func(context.Con
 		HTTPClient: &http.Client{}, Resolve: o.Resolve, Alerts: alerts, Rescored: res.Rescored,
 	})
 	brands := discovery.New(pool, settings, discovery.Options{Log: log})
-	logoLookups := logos.New(pool, settings, logos.Options{Log: log, Client: sources.PublicClient(o.AllowPrivateNetworks)})
+	logoLookups := logos.New(pool, settings, logos.Options{Client: sources.PublicClient(o.AllowPrivateNetworks)})
 	runs := checks.New(pool, settings, checks.Options{Log: log, Alerts: alerts, Finder: brands})
 	traffic := search.New(pool, search.Options{
 		Secrets: o.Secrets, BaseURLs: map[search.Provider]string{search.Google: o.GSCBaseURL, search.Bing: o.BingBaseURL}, GoogleClient: o.GSCClient,

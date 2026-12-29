@@ -11,9 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/unkeyed/byname/internal/db"
 	"io"
-	"log/slog"
 	"mime"
 	"net/http"
 	"net/url"
@@ -25,6 +23,7 @@ import (
 
 	"github.com/unkeyed/byname/internal/config"
 	"github.com/unkeyed/byname/internal/core"
+	"github.com/unkeyed/byname/internal/db"
 	"github.com/unkeyed/byname/internal/engines"
 	"github.com/unkeyed/byname/internal/money"
 )
@@ -40,7 +39,6 @@ type Service struct {
 	config Config
 	client *http.Client
 	now    func() time.Time
-	log    *slog.Logger
 }
 
 type Options struct {
@@ -48,7 +46,6 @@ type Options struct {
 	// timeout.
 	Client *http.Client
 	Now    func() time.Time
-	Log    *slog.Logger
 }
 
 func New(db db.Pool, cfg Config, o Options) *Service {
@@ -58,10 +55,7 @@ func New(db db.Pool, cfg Config, o Options) *Service {
 	if o.Now == nil {
 		o.Now = time.Now
 	}
-	if o.Log == nil {
-		o.Log = slog.Default()
-	}
-	return &Service{db: db, config: cfg, client: o.Client, now: o.Now, log: o.Log}
+	return &Service{db: db, config: cfg, client: o.Client, now: o.Now}
 }
 
 // maxImage is the largest logo stored, which 011_other_brands.sql checks.
