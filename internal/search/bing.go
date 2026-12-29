@@ -286,9 +286,6 @@ func (b *bing) call(ctx context.Context, key, method, site string, out any) erro
 	if err := json.Unmarshal(raw, &body); err != nil || len(body.D) == 0 {
 		return fmt.Errorf("%w: Bing sent something that is not the expected JSON from %s", core.ErrUpstream, method)
 	}
-	if string(body.D) == "null" {
-		return nil
-	}
 	if err := json.Unmarshal(body.D, out); err != nil {
 		return fmt.Errorf("%w: Bing sent rows Byname could not read from %s: %v", core.ErrUpstream, method, err)
 	}
