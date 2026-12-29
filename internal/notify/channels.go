@@ -63,11 +63,9 @@ var channelKinds = map[ChannelKind]channelKind{
 	SlackWebhook: {parse: parseInto[slackChannel]},
 	Webhook: {parse: parseInto[webhookChannel], generated: func(t transport) string {
 		w := t.(*webhookChannel)
-		if w.Secrets.SigningSecret == "" {
-			b := make([]byte, 24)
-			_, _ = rand.Read(b)
-			w.Secrets.SigningSecret = "whsec_" + hex.EncodeToString(b)
-		}
+		b := make([]byte, 24)
+		_, _ = rand.Read(b)
+		w.Secrets.SigningSecret = "whsec_" + hex.EncodeToString(b)
 		return w.Secrets.SigningSecret
 	}},
 }
@@ -77,13 +75,12 @@ var channelKinds = map[ChannelKind]channelKind{
 type configurable[T any] interface {
 	*T
 	transport
-	fields() (settings, secrets any)
 	validate() error
 }
 
 func parseInto[T any, P configurable[T]](settings json.RawMessage, secrets ...json.RawMessage) (transport, error) {
 	t := P(new(T))
-	set, sec := t.fields()
+	set, sec := t.parts()
 	if err := strict(settings, set); err != nil {
 		return nil, fmt.Errorf("%w: settings: %v", core.ErrInvalid, err)
 	}
@@ -153,8 +150,7 @@ type smtpChannel struct {
 	}
 }
 
-func (c *smtpChannel) fields() (any, any) { return &c.Settings, &c.Secrets }
-func (c *smtpChannel) parts() (any, any)  { return c.Settings, c.Secrets }
+func (c *smtpChannel) parts() (any, any) { return &c.Settings, &c.Secrets }
 
 var smtpTLSModes = []string{"starttls", "tls", "none"}
 
@@ -272,8 +268,7 @@ type resendChannel struct {
 	}
 }
 
-func (c *resendChannel) fields() (any, any) { return &c.Settings, &c.Secrets }
-func (c *resendChannel) parts() (any, any)  { return c.Settings, c.Secrets }
+func (c *resendChannel) parts() (any, any) { return &c.Settings, &c.Secrets }
 
 func (c *resendChannel) validate() error {
 	c.Secrets.APIKey = strings.TrimSpace(c.Secrets.APIKey)
@@ -306,8 +301,7 @@ type slackChannel struct {
 	}
 }
 
-func (c *slackChannel) fields() (any, any) { return &c.Settings, &c.Secrets }
-func (c *slackChannel) parts() (any, any)  { return c.Settings, c.Secrets }
+func (c *slackChannel) parts() (any, any) { return &c.Settings, &c.Secrets }
 
 func (c *slackChannel) validate() error {
 	var err error
@@ -324,8 +318,7 @@ type webhookChannel struct {
 	}
 }
 
-func (c *webhookChannel) fields() (any, any) { return &c.Settings, &c.Secrets }
-func (c *webhookChannel) parts() (any, any)  { return c.Settings, c.Secrets }
+func (c *webhookChannel) parts() (any, any) { return &c.Settings, &c.Secrets }
 
 func (c *webhookChannel) validate() error {
 	var err error
