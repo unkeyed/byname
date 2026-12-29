@@ -197,7 +197,7 @@ type repo struct {
 	token               string
 	rules               []compiled
 	polledThrough       *time.Time
-	connectedAt         time.Time
+	version             string // xmin changes on every connection or rule edit
 }
 
 func (r repo) fullName() string { return r.owner + "/" + r.name }
@@ -207,8 +207,8 @@ func (s *Service) connection(ctx context.Context) (repo, bool, error) {
 	var r repo
 	var sealed *string
 	var rules []byte
-	err := s.db.QueryRow(ctx, `SELECT owner, name, default_branch, ciphertext, path_rules, polled_through, connected_at FROM repo_connection`).
-		Scan(&r.owner, &r.name, &r.branch, &sealed, &rules, &r.polledThrough, &r.connectedAt)
+	err := s.db.QueryRow(ctx, `SELECT owner, name, default_branch, ciphertext, path_rules, polled_through, xmin::text FROM repo_connection`).
+		Scan(&r.owner, &r.name, &r.branch, &sealed, &rules, &r.polledThrough, &r.version)
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && sealed == nil) {
 		return r, false, nil
 	}
@@ -241,8 +241,12 @@ func (s *Service) TestRepo(ctx context.Context) (RepoStatus, error) {
 	if err := g.get(ctx, repoPath(r.owner, r.name), &info); err != nil {
 		return RepoStatus{}, err
 	}
-	if _, err := s.db.Exec(ctx, `UPDATE repo_connection SET default_branch = $1, token_expires_at = $2`, info.DefaultBranch, g.expires); err != nil {
+	tag, err := s.db.Exec(ctx, `UPDATE repo_connection SET default_branch = $1, token_expires_at = $2 WHERE xmin::text = $3`, info.DefaultBranch, g.expires, r.version)
+	if err != nil {
 		return RepoStatus{}, err
+	}
+	if tag.RowsAffected() == 0 {
+		return s.RepoStatus(ctx)
 	}
 	if err := s.warnExpiry(ctx, r, g.expires); err != nil {
 		return RepoStatus{}, err
@@ -347,7 +351,7 @@ const (
 // sorted by last update, newest first, so it stops at the first one older
 // than polled_through. Pull requests at that boundary are read again,
 // which the upsert makes harmless.
-func (s *Service) poll(ctx context.Context, r repo) (*time.Time, error) {
+func (s *Service) poll(ctx context.Context, r repo) (*time.Time, *time.Time, error) {
 	g := s.gitHub(r.token)
 	since := s.now().Add(-firstLookback)
 	if r.polledThrough != nil {
@@ -358,11 +362,11 @@ func (s *Service) poll(ctx context.Context, r repo) (*time.Time, error) {
 		var pulls []pull
 		q := url.Values{"state": {"closed"}, "base": {r.branch}, "sort": {"updated"}, "direction": {"desc"}, "per_page": {"100"}, "page": {fmt.Sprint(page)}}
 		if err := g.get(ctx, repoPath(r.owner, r.name)+"/pulls?"+q.Encode(), &pulls); err != nil {
-			return g.expires, err
+			return g.expires, nil, err
 		}
 		for _, p := range pulls {
 			if p.Updated.Before(since) {
-				return g.expires, s.advance(ctx, newest)
+				return g.expires, &newest, nil
 			}
 			if p.Updated.After(newest) {
 				newest = p.Updated
@@ -371,19 +375,14 @@ func (s *Service) poll(ctx context.Context, r repo) (*time.Time, error) {
 				continue
 			}
 			if err := s.storePull(ctx, g, r, p); err != nil {
-				return g.expires, err
+				return g.expires, nil, err
 			}
 		}
 		if len(pulls) < 100 {
 			break
 		}
 	}
-	return g.expires, s.advance(ctx, newest)
-}
-
-func (s *Service) advance(ctx context.Context, through time.Time) error {
-	_, err := s.db.Exec(ctx, `UPDATE repo_connection SET polled_through = greatest(polled_through, $1)`, through)
-	return err
+	return g.expires, &newest, nil
 }
 
 // fileKinds is what a pull request did to a page, from GitHub's file status.

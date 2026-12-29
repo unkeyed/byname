@@ -68,14 +68,16 @@ func (s *Service) pollNow(ctx context.Context) error {
 		return err
 	}
 	return s.job(ctx, "site_changes", func() error {
-		expires, err := s.poll(ctx, r)
+		expires, through, err := s.poll(ctx, r)
 		var msg *string
 		if err != nil {
 			msg = new(err.Error())
 		}
-		if _, uerr := s.db.Exec(ctx, `UPDATE repo_connection SET last_poll_at = $1, last_poll_error = $2,
-				token_expires_at = CASE WHEN $3::timestamptz IS NOT NULL OR $2::text IS NULL THEN $3 ELSE token_expires_at END`,
-			s.now(), msg, expires); uerr != nil {
+		tag, uerr := s.db.Exec(ctx, `UPDATE repo_connection SET last_poll_at = $1, last_poll_error = $2,
+				token_expires_at = CASE WHEN $3::timestamptz IS NOT NULL OR $2::text IS NULL THEN $3 ELSE token_expires_at END,
+				polled_through = greatest(polled_through, $4)
+			WHERE xmin::text = $5`, s.now(), msg, expires, through, r.version)
+		if uerr != nil || tag.RowsAffected() == 0 {
 			return errors.Join(err, uerr)
 		}
 		return errors.Join(err, s.warnExpiry(ctx, r, expires))

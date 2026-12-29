@@ -3,6 +3,8 @@ package changes_test
 import (
 	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"testing"
 	"time"
@@ -153,6 +155,26 @@ func TestPollStoresOneChangePerPullAndPageAndRepollsWithoutDuplicates(t *testing
 	}
 	if n := e.count(`SELECT count(*) FROM job_run WHERE job = 'site_changes' AND status = 'completed'`); n != 2 {
 		t.Fatalf("%d completed site_changes jobs, want 2", n)
+	}
+}
+
+func TestPollCannotUpdateReconnectedRepo(t *testing.T) {
+	e := newEnv(t, "UTC")
+	e.connect()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, err := e.svc.ConnectRepo(e.ctx, changes.RepoInput{Repo: "northwind/site", Token: token}); err != nil {
+			t.Error(err)
+		}
+		w.Header().Set("GitHub-Authentication-Token-Expiration", e.now.Add(time.Hour).Format(time.RFC3339))
+		_, _ = w.Write([]byte("[]"))
+	}))
+	defer server.Close()
+	s := changes.New(e.db, e.search, changes.Options{Secrets: secretbox.ForTest(), GitHubBaseURL: server.URL, Now: func() time.Time { return e.now }})
+	if err := s.Tick(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if e.count(`SELECT count(*) FROM repo_connection WHERE last_poll_at IS NULL AND polled_through IS NULL AND token_expires_at IS NULL`) != 1 {
+		t.Fatal("old poll changed the new connection")
 	}
 }
 
