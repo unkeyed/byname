@@ -865,7 +865,7 @@ export interface BrandBackfill {
   cost_per_answer_usd: number;
   cost_usd: number;
   ready: boolean;
-  latest: { job_id: number; status: RunStatus | "queued"; started_at: Timestamp; finished_at: Timestamp | null; read: number; spent_usd: number; error: string } | null;
+  latest: { job_id: number; status: RunStatus; started_at: Timestamp; finished_at: Timestamp | null; read: number; spent_usd: number; error: string } | null;
 }
 
 /** A brand with a stored logo. Draw it from logoURL. */
