@@ -158,7 +158,7 @@ function EditorBody({
     if (rows.length === 0 || invalid.length > 0) return;
     if (unmapped.length === 0) return send({});
     // An edited question carries on the one it was loaded from, unless that row is gone.
-    setCarry(Object.fromEntries(unmapped.map((q) => [q.id, rows.find((r) => r.from === q.id)?.key ?? "retire"])));
+    setCarry(Object.fromEntries(unmapped.map((q) => [q.id, rows.find((r) => r.from === q.id && !auto.some((a) => normalizeQuestion(a.text) === normalizeQuestion(r.text)))?.key ?? "retire"])));
   };
 
   const add = (incoming: DraftQuestion[]) => {
@@ -605,8 +605,8 @@ function CarryDialog({
   error: unknown;
 }) {
   const autoKeys = new Set(auto.map((q) => normalizeQuestion(q.text)));
-  // A changed question most likely went to a new one, not to one that already carries an old question on by its text.
-  const targets = [...rows].sort((a, b) => Number(autoKeys.has(normalizeQuestion(a.text))) - Number(autoKeys.has(normalizeQuestion(b.text))));
+  const targets = rows.filter((r) => !autoKeys.has(normalizeQuestion(r.text)));
+  const assigned = new Set(Object.values(carry));
   return (
     <DialogBody>
       <div className="space-y-4">
@@ -627,7 +627,7 @@ function CarryDialog({
               >
                 <option value="retire">Retire it. Its history ends with this version.</option>
                 {targets.map((r) => (
-                  <option key={r.key} value={r.key}>
+                  <option key={r.key} value={r.key} disabled={assigned.has(r.key) && carry[q.id] !== r.key}>
                     Carried on by: {r.text.length > 90 ? `${r.text.slice(0, 90)}…` : r.text}
                   </option>
                 ))}
