@@ -19,39 +19,10 @@ import (
 	"github.com/unkeyed/byname/internal/testdb"
 )
 
-// Start together before the entity migration, then repeat once all
-// global and per-entity files have been recorded.
 func TestMigrateIsIdempotent(t *testing.T) {
-	ctx := t.Context()
-	pool := testdb.Through(t, "018_samples.sql")
-
-	var wg sync.WaitGroup
-	errs := make(chan error, 3)
-	for range 3 {
-		wg.Go(func() { errs <- db.Migrate(ctx, pool) })
-	}
-	wg.Wait()
-	close(errs)
-	for err := range errs {
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	if err := db.Migrate(ctx, pool); err != nil {
-		t.Fatal(err)
-	}
-	files, err := fs.Glob(os.DirFS("migrations"), "*.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var recorded int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM schema_migrations`).Scan(&recorded); err != nil {
-		t.Fatal(err)
-	}
-	if recorded != len(files) {
-		t.Fatalf("schema_migrations has %d rows, want one per file (%d)", recorded, len(files))
-	}
+	pool := testdb.New(t)
+	migrateTogether(t, pool)
+	requireAllRecorded(t, pool)
 }
 
 // A role that can only read and write data, like PlanetScale Postgres's
