@@ -146,9 +146,9 @@ var lock = db.EntityLock("byname.logos")
 var due = fmt.Sprintf(`SELECT b.id, b.name, coalesce(b.domains[1], '') FROM brand b
 	WHERE b.kind IN ('self', 'competitor', 'untracked')
 	AND NOT EXISTS (SELECT 1 FROM brand_logo l WHERE l.brand_id = b.id)
-	AND NOT EXISTS (SELECT 1 FROM brand_call c WHERE c.purpose = 'lookup' AND c.brand_id = b.id
+	AND NOT EXISTS (SELECT 1 FROM brand_call c WHERE c.purpose = 'lookup' AND c.brand_id = b.id AND NOT c.superseded
 		AND (c.status IN ('ok', 'not_found') OR c.called_at >= $1))
-	AND (SELECT count(*) FROM brand_call c WHERE c.purpose = 'lookup' AND c.brand_id = b.id AND c.status = 'failed') < %d
+	AND (SELECT count(*) FROM brand_call c WHERE c.purpose = 'lookup' AND c.brand_id = b.id AND NOT c.superseded AND c.status = 'failed') < %d
 	AND (b.domains[1] IS NOT NULL OR char_length(b.name) >= 3)
 	ORDER BY b.kind = 'self' DESC, b.kind = 'competitor' DESC,
 		(SELECT count(*) FROM discovered_mention d WHERE d.brand_id = b.id) DESC, b.id
@@ -310,20 +310,38 @@ func (s *Service) lookUp(ctx context.Context, treg engines.Treg, job int64, b br
 		}
 	}
 	return refusal, pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		// A brand may change while the provider or image host responds.
+		// Lock only while recording the result, and still account for stale calls.
+		var current bool
+		err := tx.QueryRow(ctx, `SELECT name = $2 AND coalesce(domains[1], '') = $3 FROM brand WHERE id = $1 FOR UPDATE`, b.id, b.name, b.domain).Scan(&current)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		var id *int64
+		if current {
+			id = &b.id
+		}
+		domain := hostOnly(rec.Brand.Domain)
+		if domain == "" {
+			domain = b.domain
+		}
+		// Enrich discovered brands before storing the new result so the
+		// identity trigger only invalidates earlier lookups.
+		if current && status == "ok" && b.domain == "" && domain != "" {
+			if _, err := tx.Exec(ctx, `UPDATE brand SET domains = ARRAY[$2::text] WHERE id = $1 AND key IS NOT NULL`, b.id, domain); err != nil {
+				return err
+			}
+		}
 		var msg *string
 		if status == "failed" || status == "refused" {
 			msg = &reason
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO brand_call (purpose, brand_id, job_run_id, tool, status, cost_usd, treg_call_id, error, called_at)
-			VALUES ('lookup', $1, $2, $3, $4, $5, $6, $7, $8)`, b.id, job, tool.ID, status, resp.CostUSD, resp.CallID, msg, s.now()); err != nil {
+			VALUES ('lookup', $1, $2, $3, $4, $5, $6, $7, $8)`, id, job, tool.ID, status, resp.CostUSD, resp.CallID, msg, s.now()); err != nil {
 			return err
 		}
-		if status != "ok" {
+		if !current || status != "ok" {
 			return nil
-		}
-		domain := hostOnly(rec.Brand.Domain)
-		if domain == "" {
-			domain = b.domain
 		}
 		var color *string
 		if len(rec.Brand.Colors) > 0 {
@@ -331,15 +349,9 @@ func (s *Service) lookUp(ctx context.Context, treg engines.Treg, job int64, b br
 				color = &c
 			}
 		}
-		_, err := tx.Exec(ctx, `INSERT INTO brand_logo (brand_id, domain, color, image, mime, looked_up_at) VALUES ($1, $2, $3, $4, $5, $6)
+		_, err = tx.Exec(ctx, `INSERT INTO brand_logo (brand_id, domain, color, image, mime, looked_up_at) VALUES ($1, $2, $3, $4, $5, $6)
 			ON CONFLICT (brand_id) DO UPDATE SET domain = excluded.domain, color = excluded.color, image = excluded.image,
 				mime = excluded.mime, looked_up_at = excluded.looked_up_at`, b.id, domain, color, img.Bytes, img.MIME, s.now())
-		if err != nil {
-			return err
-		}
-		// Only a found brand takes Context.dev's domain: a name can match
-		// the wrong company, and a tracked brand's domains decide scores.
-		_, err = tx.Exec(ctx, `UPDATE brand SET domains = ARRAY[$2::text] WHERE id = $1 AND key IS NOT NULL AND cardinality(domains) = 0 AND $2 <> ''`, b.id, domain)
 		return err
 	})
 }

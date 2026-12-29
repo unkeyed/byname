@@ -170,6 +170,27 @@ func TestEachBrandIsLookedUpOnceWithinTheMonthlyLimit(t *testing.T) {
 
 // A brand Context.dev has nothing for is never asked about again; a lookup
 // whose image would not download is tried again a day later.
+func TestChangedBrandGetsAFreshLookup(t *testing.T) {
+	e := setup(t)
+	if err := e.logos.Tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.db.Exec(ctx, `UPDATE brand SET name = 'Renamed' WHERE name = 'Northwind';
+		UPDATE brand SET domains = ARRAY['changed.example'] WHERE name = 'Contoso'`); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.count(t, `SELECT count(*) FROM brand_logo`); got != 2 {
+		t.Fatalf("logos before refresh = %d, want only the two unchanged brands", got)
+	}
+	e.treg.Reset()
+	if err := e.logos.Tick(ctx); err != nil || len(e.treg.Calls()) != 2 {
+		t.Fatalf("after edit: %d calls, %v", len(e.treg.Calls()), err)
+	}
+	if got := e.count(t, `SELECT count(*) FROM brand_logo`); got != 4 {
+		t.Fatalf("logos after refresh = %d, want 4", got)
+	}
+}
+
 func TestProviderErrorsRetryAfterBackoff(t *testing.T) {
 	e := setup(t)
 	e.treg.SetBody(engines.BrandByDomain.ID, []byte(`{"status":"error","code":429}`))
