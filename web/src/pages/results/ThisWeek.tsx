@@ -369,7 +369,7 @@ const todoRules: ((d: WeekData) => NextAction[])[] = [
   (d) => {
     const n = d.sources?.pages.filter((p) => p.outreach).length ?? 0;
     if (!n) return [];
-    return [{ key: "pitch", icon: "mail", text: `${n} cited ${n === 1 ? "page mentions" : "pages mention"} a competitor but leave${n === 1 ? "s" : ""} you out.`, to: "/ai/sources?only=outreach", action: "See pages to pitch" }];
+    return [{ key: "pitch", icon: "mail", text: `${d.sources && d.sources.pages.length < d.sources.page_count ? `Among the top ${d.sources.pages.length} cited pages, ` : ""}${n} cited ${n === 1 ? "page mentions" : "pages mention"} a competitor but leave${n === 1 ? "s" : ""} you out.`, to: "/ai/sources?only=outreach", action: "See pages to pitch" }];
   },
   (d) => d.competitorGains,
   (d) => {

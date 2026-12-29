@@ -383,12 +383,12 @@ function LinkedPages({ filter }: { filter: ResultsFilter }) {
         <div className="flex flex-wrap items-center justify-between gap-x-4 border-t border-line bg-header px-4 py-2 text-xs">
           <label className="inline-flex min-h-11 items-center gap-2 font-medium md:min-h-7">
             <input type="checkbox" checked={pitchOnly} onChange={(e) => view.set({ only: e.target.checked ? "outreach" : null })} className="size-4 accent-accent" />
-            Pages to pitch only ({pitchCount})
+            Pages to pitch only ({pitchCount}{s.pages.length < s.page_count ? ` in the top ${s.pages.length}` : ""})
           </label>
           <span className="max-w-xl text-muted">Byname checks who each page names. It can miss brands on pages that load their text with JavaScript.</span>
         </div>
         {pages.length === 0 ? (
-          <p className="border-t border-line px-4 py-8 text-center text-sm text-muted">No linked page names a competitor without naming you.</p>
+          <p className="border-t border-line px-4 py-8 text-center text-sm text-muted">No page in this list names a competitor without naming you.</p>
         ) : (
           <ul className="divide-y divide-line border-t border-line">
             {(all ? pages : pages.slice(0, firstPages)).map((p) => (
