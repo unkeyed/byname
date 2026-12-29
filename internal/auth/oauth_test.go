@@ -452,3 +452,14 @@ func TestSocialSetupInviteLinkAndReauth(t *testing.T) {
 		t.Fatal("re-verifying did not make the session recent")
 	}
 }
+
+func TestReauthIdentityPreservesLookupError(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	ctx, cancel := context.WithCancel(f.ctx)
+	cancel()
+	err := f.users.reauthIdentity(ctx, Current{UserID: 1}, ExternalIdentity{Provider: "oidc", Subject: "ada"})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled identity lookup returned %v", err)
+	}
+}

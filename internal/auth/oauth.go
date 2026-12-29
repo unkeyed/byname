@@ -609,11 +609,11 @@ func (u *Users) insertIdentity(ctx context.Context, tx pgx.Tx, userID int64, ide
 func (u *Users) reauthIdentity(ctx context.Context, cur Current, ident ExternalIdentity) error {
 	var owner int64
 	err := u.db.QueryRow(ctx, `SELECT user_id FROM user_identities WHERE provider = $1 AND subject = $2`, ident.Provider, ident.Subject).Scan(&owner)
-	if errors.Is(err, pgx.ErrNoRows) || owner != cur.UserID {
-		return fmt.Errorf("%w: that %s account is not linked to you", core.ErrInvalid, u.providerName(ident.Provider))
-	}
-	if err != nil {
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return err
+	}
+	if err != nil || owner != cur.UserID {
+		return fmt.Errorf("%w: that %s account is not linked to you", core.ErrInvalid, u.providerName(ident.Provider))
 	}
 	return u.reauthenticated(ctx, cur)
 }
