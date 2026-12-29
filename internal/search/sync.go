@@ -213,7 +213,7 @@ func (s *Service) put(ctx context.Context, p Provider, site string, r report) er
 			WHERE NOT ` + t.table + `.is_final OR excluded.is_final`
 	}
 	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, del, p, site, r.span.from.date(), r.span.to.date()); err != nil {
+		if _, err := tx.Exec(ctx, del, p, site, r.span.from.t, r.span.to.t); err != nil {
 			return err
 		}
 		seen := map[string]bool{}
@@ -229,7 +229,7 @@ func (s *Service) put(ctx context.Context, p Provider, site string, r report) er
 					continue
 				}
 				seen[id] = true
-				firsts, lasts, keys = append(firsts, w.first.date()), append(lasts, w.last.date()), append(keys, w.key)
+				firsts, lasts, keys = append(firsts, w.first.t), append(lasts, w.last.t), append(keys, w.key)
 				clicks, impressions = append(clicks, w.clicks), append(impressions, w.impressions)
 				positions, final = append(positions, w.position), append(final, w.final)
 			}

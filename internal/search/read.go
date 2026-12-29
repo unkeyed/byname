@@ -118,7 +118,7 @@ func (s *Service) scope(ctx context.Context, p Provider) (scope, bool, error) {
 		if err := s.db.QueryRow(ctx, `SELECT max(last_day) FROM (
 				SELECT last_day FROM search_query_stats WHERE provider = $1 AND site = $2 AND is_final AND last_day <= $3
 				UNION ALL SELECT last_day FROM search_page_stats WHERE provider = $1 AND site = $2 AND is_final AND last_day <= $3) x`,
-			p, sc.site, sc.final.date()).Scan(&week); err != nil {
+			p, sc.site, sc.final.t).Scan(&week); err != nil {
 			return sc, false, err
 		}
 		if week != nil {
@@ -163,7 +163,7 @@ func (s *Service) period(ctx context.Context, sc scope, w span, terms []string) 
 		SELECT coalesce(sum(clicks), 0), coalesce(sum(impressions), 0), `+avgPosition+`, count(*),
 			(SELECT coalesce(sum(brand), 0) FROM q), (SELECT coalesce(sum(non_brand), 0) FROM q)
 		FROM search_site_daily WHERE provider = $1 AND site = $2 AND day BETWEEN $3 AND $4`,
-		sc.spec.Provider, sc.site, w.from.date(), w.to.date(), terms).Scan(&p.Clicks, &p.Impressions, &p.Position, &p.DaysWithData, &p.BrandClicks, &p.NonBrandClicks)
+		sc.spec.Provider, sc.site, w.from.t, w.to.t, terms).Scan(&p.Clicks, &p.Impressions, &p.Position, &p.DaysWithData, &p.BrandClicks, &p.NonBrandClicks)
 	p.CTR = ctr(p.Clicks, p.Impressions)
 	p.UnlistedClicks = max(0, p.Clicks-p.BrandClicks-p.NonBrandClicks)
 	return p, err
@@ -184,14 +184,14 @@ type Range struct {
 
 // resolve parses the range, defaulting to the 90 days ending on last.
 func (r Range) resolve(last day) (day, day, error) {
-	to, from := last, last.add(-89)
+	to := last
 	var err error
 	if r.To != "" {
 		if to, err = parseDay("to", r.To); err != nil {
 			return day{}, day{}, err
 		}
-		from = to.add(-89)
 	}
+	from := to.add(-89)
 	if r.From != "" {
 		if from, err = parseDay("from", r.From); err != nil {
 			return day{}, day{}, err
@@ -239,7 +239,7 @@ func (s *Service) Daily(ctx context.Context, p Provider, r Range) (DailySeries, 
 		return out, err
 	}
 	out.Days, err = s.days(ctx, `SELECT to_char(day, 'YYYY-MM-DD'), clicks, impressions, position, is_final
-		FROM search_site_daily WHERE provider = $1 AND site = $2 AND day BETWEEN $3 AND $4 ORDER BY day`, p, sc.site, from.date(), to.date())
+		FROM search_site_daily WHERE provider = $1 AND site = $2 AND day BETWEEN $3 AND $4 ORDER BY day`, p, sc.site, from.t, to.t)
 	return out, err
 }
 
@@ -275,7 +275,7 @@ func (s *Service) GooglePageDaily(ctx context.Context, page string, from, to tim
 	}
 	return s.days(ctx, `SELECT to_char(first_day, 'YYYY-MM-DD'), clicks, impressions, position, is_final
 		FROM search_page_stats WHERE provider = $1 AND site = $2 AND page = $3 AND first_day BETWEEN $4 AND $5 ORDER BY first_day`,
-		Google, site, page, dayOf(from).date(), dayOf(to).date())
+		Google, site, page, dayOf(from).t, dayOf(to).t)
 }
 
 // GooglePagesDaily returns GooglePageDaily rows oldest first for each
@@ -288,7 +288,7 @@ func (s *Service) GooglePagesDaily(ctx context.Context, pages []string, from, to
 	}
 	rows, err := s.db.Query(ctx, `SELECT page, to_char(first_day, 'YYYY-MM-DD'), clicks, impressions, position, is_final
 		FROM search_page_stats WHERE provider = $1 AND site = $2 AND page = ANY($3) AND first_day BETWEEN $4 AND $5 ORDER BY first_day`,
-		Google, site, pages, dayOf(from).date(), dayOf(to).date())
+		Google, site, pages, dayOf(from).t, dayOf(to).t)
 	if err != nil {
 		return nil, err
 	}
@@ -362,7 +362,7 @@ func (s *Service) Brand(ctx context.Context, p Provider, r Range) (BrandSeries, 
 	rows, err := s.db.Query(ctx, `SELECT day, day, clicks, 0::bigint, 0::bigint FROM search_site_daily
 			WHERE provider = $1 AND site = $2 AND day BETWEEN $3 AND $4
 		UNION ALL SELECT first_day, last_day, 0, brand, non_brand FROM (`+brandSplit+`) q`,
-		p, sc.site, first.add(1-length).date(), last.date(), terms)
+		p, sc.site, first.add(1-length).t, last.t, terms)
 	if err != nil {
 		return out, err
 	}
@@ -461,7 +461,7 @@ func (s *Service) TopPages(ctx context.Context, p Provider, t Top) (PageList, er
 	)
 	SELECT c.page, c.clicks, c.impressions, c.position, p.clicks
 	FROM current c LEFT JOIN previous p USING (page) ORDER BY c.clicks DESC, c.impressions DESC, c.page`,
-		p, sc.site, w.from.date(), w.to.date(), limit, !prev.from.before(sc.first), prev.from.date())
+		p, sc.site, w.from.t, w.to.t, limit, !prev.from.before(sc.first), prev.from.t)
 	if err != nil {
 		return out, err
 	}
@@ -526,7 +526,7 @@ func (s *Service) TopQueries(ctx context.Context, p Provider, t Top) (QueryList,
 	)
 	SELECT c.query, c.branded, c.clicks, c.impressions, c.position, p.clicks
 	FROM current c LEFT JOIN previous p USING (query) ORDER BY c.clicks DESC, c.impressions DESC, c.query`,
-		p, sc.site, w.from.date(), w.to.date(), terms, limit, t.NonBrand, !prev.from.before(sc.first), prev.from.date())
+		p, sc.site, w.from.t, w.to.t, terms, limit, t.NonBrand, !prev.from.before(sc.first), prev.from.t)
 	if err != nil {
 		return out, err
 	}

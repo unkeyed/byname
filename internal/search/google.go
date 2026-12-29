@@ -291,11 +291,10 @@ func googleRows(in []queryRow, finalBefore string) []row {
 		if len(r.Keys) == 0 {
 			continue
 		}
-		t, err := time.Parse(time.DateOnly, r.Keys[0])
+		d, err := parseDay("date", r.Keys[0])
 		if err != nil {
 			continue
 		}
-		d := day{t}
 		var key string
 		if len(r.Keys) > 1 {
 			key = r.Keys[1]

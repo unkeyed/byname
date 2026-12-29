@@ -172,7 +172,6 @@ func parseDay(field, s string) (day, error) {
 func (d day) String() string    { return d.t.Format(time.DateOnly) }
 func (d day) add(n int) day     { return day{d.t.AddDate(0, 0, n)} }
 func (d day) before(o day) bool { return d.t.Before(o.t) }
-func (d day) date() time.Time   { return d.t }
 
 // sub is the days from o to d.
 func (d day) sub(o day) int { return int(d.t.Sub(o.t).Hours() / 24) }
