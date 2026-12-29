@@ -65,7 +65,7 @@ func (p *Post) addLink(raw string) {
 func parseX(raw []byte, _ time.Time) (Page, error) {
 	var data struct {
 		Items      []json.RawMessage `json:"items"`
-		NextCursor *string           `json:"nextCursor"`
+		NextCursor string            `json:"nextCursor"`
 	}
 	if err := anyAPIData(raw, &data); err != nil {
 		return Page{}, err
@@ -93,16 +93,14 @@ func parseX(raw []byte, _ time.Time) (Page, error) {
 		p.Posts = append(p.Posts, Post{ID: r.ID, URL: r.URL, AuthorHandle: r.Username, AuthorName: r.Name, Text: r.Text, PostedAt: unixTime(r.CreatedUTC),
 			Engagement: Engagement{Likes: r.LikeCount, Replies: r.ReplyCount, Reposts: r.RetweetCount, Views: r.ViewCount}})
 	}
-	if data.NextCursor != nil {
-		p.Next = *data.NextCursor
-	}
+	p.Next = data.NextCursor
 	return p, nil
 }
 
 func parseLinkedIn(raw []byte, _ time.Time) (Page, error) {
 	var data struct {
 		Posts      []json.RawMessage `json:"posts"`
-		NextCursor *string           `json:"nextCursor"`
+		NextCursor string            `json:"nextCursor"`
 	}
 	if err := anyAPIData(raw, &data); err != nil {
 		return Page{}, err
@@ -129,9 +127,7 @@ func parseLinkedIn(raw []byte, _ time.Time) (Page, error) {
 		p.Posts = append(p.Posts, Post{ID: r.ID, URL: r.URL, AuthorHandle: handle, AuthorName: r.AuthorName, Text: r.Text, PostedAt: unixTime(r.CreatedUTC),
 			Engagement: Engagement{Likes: r.ReactionCount, Replies: r.CommentCount}})
 	}
-	if data.NextCursor != nil {
-		p.Next = *data.NextCursor
-	}
+	p.Next = data.NextCursor
 	return p, nil
 }
 
@@ -310,7 +306,7 @@ func parseThreads(raw []byte, _ time.Time) (Page, error) {
 			SearchResults *struct {
 				Edges    []json.RawMessage `json:"edges"`
 				PageInfo struct {
-					EndCursor   *string `json:"end_cursor"`
+					EndCursor   string  `json:"end_cursor"`
 					HasNextPage bool    `json:"has_next_page"`
 				} `json:"page_info"`
 			} `json:"searchResults"`
@@ -377,8 +373,8 @@ func parseThreads(raw []byte, _ time.Time) (Page, error) {
 		}
 		p.Posts = append(p.Posts, out)
 	}
-	if res.PageInfo.HasNextPage && res.PageInfo.EndCursor != nil {
-		p.Next = *res.PageInfo.EndCursor
+	if res.PageInfo.HasNextPage {
+		p.Next = res.PageInfo.EndCursor
 	}
 	return p, nil
 }
