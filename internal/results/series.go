@@ -245,6 +245,11 @@ func (s *Service) compare(ctx context.Context, before, after int64, answers []sa
 	return out, nil
 }
 
+// Older sets allowed multiple questions to merge. Stop at those edits
+// rather than mixing unrelated samples or picking an arbitrary predecessor.
+const questionLinks = `(SELECT min(old_question_id) AS old_question_id, new_question_id
+	FROM question_map GROUP BY new_question_id HAVING count(*) = 1)`
+
 // questionMap maps each question of set older to the question of set newer
 // that carries it on, following question_map through every version
 // between them.
@@ -252,7 +257,7 @@ func (s *Service) questionMap(ctx context.Context, older, newer int64) (panel.Qu
 	rows, err := s.db.Query(ctx, `WITH RECURSIVE lineage (origin, qid) AS (
 			SELECT id, id FROM question WHERE set_id = $2
 			UNION
-			SELECT l.origin, m.old_question_id FROM lineage l JOIN question_map m ON m.new_question_id = l.qid
+			SELECT l.origin, m.old_question_id FROM lineage l JOIN `+questionLinks+` m ON m.new_question_id = l.qid
 		)
 		SELECT l.qid, l.origin FROM lineage l JOIN question q ON q.id = l.qid WHERE q.set_id = $1`, older, newer)
 	if err != nil {
@@ -327,7 +332,7 @@ func (s *Service) QuestionHistory(ctx context.Context, questionID int64, since *
 			WITH RECURSIVE lineage (qid) AS (
 				SELECT $1::bigint
 				UNION
-				SELECT m.old_question_id FROM lineage l JOIN question_map m ON m.new_question_id = l.qid
+				SELECT m.old_question_id FROM lineage l JOIN `+questionLinks+` m ON m.new_question_id = l.qid
 			) SELECT qid FROM lineage)
 		AND ($2::timestamptz IS NULL OR coalesce(r.started_at, r.queued_at) >= $2)`, questionID, since)
 	if err != nil {

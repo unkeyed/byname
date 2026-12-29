@@ -150,7 +150,7 @@ func (s *Service) promptHistory(ctx context.Context, since *time.Time, sc Scope,
 	rows, err := s.db.Query(ctx, `WITH RECURSIVE lineage (origin, qid) AS (
 			SELECT id, id FROM question WHERE id = ANY($4)
 			UNION
-			SELECT l.origin, m.old_question_id FROM lineage l JOIN question_map m ON m.new_question_id = l.qid
+			SELECT l.origin, m.old_question_id FROM lineage l JOIN `+questionLinks+` m ON m.new_question_id = l.qid
 		)
 		SELECT a.run_id, coalesce(r.started_at, r.queued_at), coalesce(l.origin, 0),
 			count(*) FILTER (WHERE a.status <> 'failed'),

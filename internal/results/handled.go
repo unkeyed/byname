@@ -62,13 +62,13 @@ type HandledPages struct {
 const pageFamily = `WITH RECURSIVE ahead (page_id, qid, depth) AS (
 		SELECT id, question_id, 0 FROM question_page
 		UNION ALL
-		SELECT a.page_id, m.new_question_id, a.depth + 1 FROM ahead a JOIN question_map m ON m.old_question_id = a.qid
+		SELECT a.page_id, m.new_question_id, a.depth + 1 FROM ahead a JOIN ` + questionLinks + ` m ON m.old_question_id = a.qid
 	), current AS (
 		SELECT DISTINCT ON (page_id) page_id, qid FROM ahead ORDER BY page_id, depth DESC
 	), family (page_id, qid) AS (
 		SELECT page_id, qid FROM current
 		UNION
-		SELECT f.page_id, m.old_question_id FROM family f JOIN question_map m ON m.new_question_id = f.qid
+		SELECT f.page_id, m.old_question_id FROM family f JOIN ` + questionLinks + ` m ON m.new_question_id = f.qid
 	) `
 
 // pageLink is one answer that links to a marked page.

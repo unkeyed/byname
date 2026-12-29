@@ -702,3 +702,57 @@ func TestACellOfSeveralAnswersReadsAsMostOfThem(t *testing.T) {
 		t.Errorf("brief on 2 of 2 does not say %q: %v\n%s", want, err, b.Prompt)
 	}
 }
+
+func TestLegacyMergedQuestionsKeepSeparateEvidence(t *testing.T) {
+	e := setup(t)
+	before := e.check(t)
+	old, err := e.config.CurrentQuestions(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, b := old.Questions[0].ID, old.Questions[1].ID
+	set, err := e.config.PutQuestions(ctx, config.QuestionsInput{
+		Retired:   []int64{b},
+		Questions: []config.QuestionInput{{Group: "Hosting", Text: "Where should I host my API?", Replaces: []int64{a}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := set.Questions[0].ID
+	if _, err := e.db.Exec(ctx, `INSERT INTO question_map (old_question_id, new_question_id) VALUES ($1, $2)`, b, q); err != nil {
+		t.Fatal(err)
+	}
+	after := e.check(t)
+	c, err := e.results.Compare(ctx, before, after)
+	if err != nil || len(c.Pairs) != 18 || c.Counts[panel.NotComparable] != 18 || c.Move.Cells != 0 {
+		t.Fatalf("merged comparison = %+v, %v", c, err)
+	}
+	seen := map[int64]bool{}
+	for _, p := range c.Pairs {
+		standing := p.Before
+		if p.QuestionID == q {
+			standing = p.After
+		}
+		if standing == nil || (p.Before != nil && p.After != nil) || seen[standing.AnswerID] {
+			t.Fatalf("missing or reused evidence for %+v", p)
+		}
+		seen[standing.AnswerID] = true
+		var id int64
+		if err := e.db.QueryRow(ctx, `SELECT question_id FROM answer WHERE id = $1`, standing.AnswerID).Scan(&id); err != nil || id != p.QuestionID {
+			t.Fatalf("answer belongs to %d, want %d, %v", id, p.QuestionID, err)
+		}
+	}
+	h, err := e.results.QuestionHistory(ctx, q, nil)
+	if err != nil || len(h.Series) != 6 {
+		t.Fatalf("merged history = %+v, %v", h, err)
+	}
+	for _, s := range h.Series {
+		if len(s.Points) != 1 || s.Points[0].RunID != after {
+			t.Fatalf("history crossed merge: %+v", s)
+		}
+	}
+	p, err := e.results.Prompts(ctx, nil, results.Scope{})
+	if err != nil || len(p.Rows) != 1 || len(p.Rows[0].Dots) != 2 || p.Rows[0].Dots[0] != nil || p.Rows[0].Dots[1] == nil {
+		t.Fatalf("prompt history crossed merge: %+v, %v", p, err)
+	}
+}
