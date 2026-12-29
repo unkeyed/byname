@@ -156,6 +156,22 @@ func TestPollStoresOneChangePerPullAndPageAndRepollsWithoutDuplicates(t *testing
 	}
 }
 
+func TestPollReadsPastOneThousandClosedPulls(t *testing.T) {
+	e := newEnv(t, "UTC")
+	e.connect()
+	for i := range 1000 {
+		e.gh.AddPull(githubtest.Pull{Number: i + 1, Updated: e.now})
+	}
+	e.gh.AddPull(githubtest.Pull{Number: 1001, Title: "Blog", MergedAt: ago(e.now, time.Hour),
+		Updated: e.now.Add(-time.Hour), Files: []githubtest.File{{Name: "content/blog/a.mdx", Status: "added"}}})
+	if err := e.svc.Tick(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.list(); len(got) != 1 || got[0].URL != site+"blog/a" {
+		t.Fatalf("missed merge on page eleven: %+v", got)
+	}
+}
+
 func TestRulesAddedAfterAPollFindRecentMerges(t *testing.T) {
 	e := newEnv(t, "UTC")
 	if _, err := e.svc.ConnectRepo(e.ctx, changes.RepoInput{Repo: "northwind/site", Token: token}); err != nil {

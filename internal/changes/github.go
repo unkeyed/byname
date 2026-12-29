@@ -333,10 +333,8 @@ func (s *Service) warnExpiry(ctx context.Context, r repo, expires *time.Time) er
 	})
 }
 
-// maxPullPages and maxFilePages bound one poll: 10 pages of 100 pull requests, and 30 pages of
-// files per pull request, GitHub's own limit.
 const (
-	maxPullPages = 10
+	// GitHub returns at most 3,000 files per pull request.
 	maxFilePages = 30
 	// firstLookback is how far back the first poll after connecting, or
 	// after the rules change, reads merges, so recent changes show up at
@@ -356,7 +354,7 @@ func (s *Service) poll(ctx context.Context, r repo) (*time.Time, error) {
 		since = *r.polledThrough
 	}
 	newest := since
-	for page := 1; page <= maxPullPages; page++ {
+	for page := 1; ; page++ {
 		var pulls []pull
 		q := url.Values{"state": {"closed"}, "base": {r.branch}, "sort": {"updated"}, "direction": {"desc"}, "per_page": {"100"}, "page": {fmt.Sprint(page)}}
 		if err := g.get(ctx, repoPath(r.owner, r.name)+"/pulls?"+q.Encode(), &pulls); err != nil {
