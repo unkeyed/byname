@@ -313,6 +313,19 @@ func TestSummarySiteSelection(t *testing.T) {
 	}
 }
 
+func TestInclusiveSearchRange(t *testing.T) {
+	e := newEnv(t)
+	e.fake.SetRows(domainProperty, site(e.day(1), 10, 100))
+	e.connectServiceAccount(domainProperty)
+	e.sync()
+	if _, err := e.svc.Daily(e.ctx, search.Google, search.Range{From: e.day(500)}); err != nil {
+		t.Fatalf("500 days: %v", err)
+	}
+	if _, err := e.svc.Daily(e.ctx, search.Google, search.Range{From: e.day(501)}); !errors.Is(err, core.ErrInvalid) {
+		t.Fatalf("501 days: %v, want invalid range", err)
+	}
+}
+
 func TestFinalAndPartialDays(t *testing.T) {
 	e := newEnv(t)
 	for n := 6; n >= 1; n-- {

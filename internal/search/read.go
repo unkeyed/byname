@@ -200,7 +200,7 @@ func (r Range) resolve(last day) (day, day, error) {
 	if to.before(from) {
 		return day{}, day{}, fmt.Errorf("%w: from %s is after to %s", core.ErrInvalid, from, to)
 	}
-	if to.t.Sub(from.t) > 500*24*time.Hour {
+	if (span{from, to}).days() > 500 {
 		return day{}, day{}, fmt.Errorf("%w: a range is at most 500 days", core.ErrInvalid)
 	}
 	return from, to, nil
