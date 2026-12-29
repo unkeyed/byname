@@ -394,7 +394,11 @@ func TestGradeSendsTokenOnlyToEndpoint(t *testing.T) {
 	if len(f.auth["/.well-known/oauth-protected-resource/mcp"]) == 0 || len(f.auth["/.well-known/oauth-authorization-server"]) == 0 {
 		t.Errorf("the sign-in metadata was never fetched: %v", f.auth)
 	}
-	for _, a := range registry.saw("/v0/servers") {
+	seen := registry.saw("/v0/servers")
+	if len(seen) == 0 {
+		t.Fatal("the registry was never queried")
+	}
+	for _, a := range seen {
 		if a != "" {
 			t.Error("the registry saw the token")
 		}
