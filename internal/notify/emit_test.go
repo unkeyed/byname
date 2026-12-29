@@ -22,6 +22,18 @@ import (
 
 var reader = core.Actor{Via: core.ViaAPIKey, UserID: 0, Role: core.Viewer, Scopes: []core.Scope{core.ResultsRead}}
 
+func runCheck(t *testing.T, ctx context.Context, runs *checks.Service) int64 {
+	t.Helper()
+	run, _, err := runs.RunNow(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := runs.Work(ctx); err != nil {
+		t.Fatal(err)
+	}
+	return run.ID
+}
+
 // A finished run raises the event its status names, and a model leaving its
 // list raises pair_paused, each once however often they are reported.
 func TestRunsAndPausesRaiseTheirEvents(t *testing.T) {
@@ -32,21 +44,12 @@ func TestRunsAndPausesRaiseTheirEvents(t *testing.T) {
 	cfg := config.New(db, config.Options{Secrets: secretbox.ForTest(), TregBaseURL: treg.URL, Alerts: alerts})
 	checkstest.Seed(t, cfg, treg, func(s *config.Settings) { s.SpendCapRunUSD = 0.025 })
 	runs := checks.New(db, cfg, checks.Options{Alerts: alerts})
-	check := func() {
-		t.Helper()
-		if _, _, err := runs.RunNow(ctx); err != nil {
-			t.Fatal(err)
-		}
-		if err := runs.Work(ctx); err != nil {
-			t.Fatal(err)
-		}
-	}
 
-	check()
+	runCheck(t, ctx, runs)
 	treg.Before(func(tregtest.Call) *tregtest.Refusal {
 		return &tregtest.Refusal{Status: 402, Code: "insufficient_balance"}
 	})
-	check()
+	runCheck(t, ctx, runs)
 	treg.Before(nil)
 	treg.SetBody("dataforseo.x.ai-optimization-claude-llm-responses-models",
 		[]byte(`{"status_code":20000,"tasks":[{"status_code":20000,"result":[{"model_name":"claude-sonnet-6","web_search_supported":true}]}]}`))
@@ -170,17 +173,6 @@ func TestFirstLinkToAMarkedPageRaisesPageLinkedOnce(t *testing.T) {
 		"items":[{"type":"message","sections":[{"type":"text","text":"Northwind Cloud does this well.",
 		"annotations":[{"title":"Zero downtime deploys","url":"https://www.northwind.example/blog/zero-downtime?utm_source=claude"}]}]}]}]}]}`))
 	runs := checks.New(db, cfg, checks.Options{Alerts: alerts})
-	check := func() int64 {
-		t.Helper()
-		run, _, err := runs.RunNow(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := runs.Work(ctx); err != nil {
-			t.Fatal(err)
-		}
-		return run.ID
-	}
 	linked := func() []notify.Alert {
 		t.Helper()
 		list, err := alerts.Alerts(ctx, reader, notify.AlertQuery{})
@@ -196,7 +188,7 @@ func TestFirstLinkToAMarkedPageRaisesPageLinkedOnce(t *testing.T) {
 		return out
 	}
 
-	check()
+	runCheck(t, ctx, runs)
 	set, err := cfg.CurrentQuestions(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -207,8 +199,8 @@ func TestFirstLinkToAMarkedPageRaisesPageLinkedOnce(t *testing.T) {
 	if got := linked(); len(got) != 0 {
 		t.Fatalf("page_linked before a check since the mark = %+v", got)
 	}
-	second := check()
-	check()
+	second := runCheck(t, ctx, runs)
+	runCheck(t, ctx, runs)
 	if err := alerts.RunFinished(ctx, second); err != nil {
 		t.Fatal(err)
 	}
@@ -234,19 +226,10 @@ func TestCheckCompletedSaysAFewFlipsMayBeNoise(t *testing.T) {
 	cfg := config.New(db, config.Options{Secrets: secretbox.ForTest(), TregBaseURL: treg.URL, Alerts: alerts})
 	checkstest.Seed(t, cfg, treg, nil)
 	runs := checks.New(db, cfg, checks.Options{Alerts: alerts})
-	check := func() {
-		t.Helper()
-		if _, _, err := runs.RunNow(ctx); err != nil {
-			t.Fatal(err)
-		}
-		if err := runs.Work(ctx); err != nil {
-			t.Fatal(err)
-		}
-	}
-	check()
+	runCheck(t, ctx, runs)
 	treg.SetBody("dataforseo.x.ai-optimization-claude-llm-responses-live", []byte(`{"status_code":20000,"tasks":[{"status_code":20000,"result":[{"model_name":"claude-sonnet-4-5-20250929",
 		"items":[{"type":"message","sections":[{"type":"text","text":"Contoso Gateway is the usual choice for this."}]}]}]}]}`))
-	check()
+	runCheck(t, ctx, runs)
 
 	list, err := alerts.Alerts(ctx, reader, notify.AlertQuery{})
 	if err != nil || len(list.Alerts) != 2 {
