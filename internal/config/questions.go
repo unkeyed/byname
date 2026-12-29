@@ -72,7 +72,7 @@ type QuestionsInput struct {
 type QuestionInput struct {
 	Group    string  `json:"group"`
 	Text     string  `json:"text" jsonschema:"10 to 300 characters, sent to every surface as written"`
-	Replaces []int64 `json:"replaces" jsonschema:"current question ids this question carries on, when its text changed"`
+	Replaces []int64 `json:"replaces" jsonschema:"at most one current question id this question carries on, when its text changed"`
 }
 
 // normalized is a question's identity for deduplication and carrying over:
@@ -196,7 +196,7 @@ func lockQuestions(ctx context.Context, q querier) error {
 	return err
 }
 
-// PutQuestions makes in the current question set. Sending the current set
+// PutQuestions sets the current question set. Sending the current set
 // again changes nothing; any other change creates the next version and
 // records how it carries on the current one.
 func (s *Service) PutQuestions(ctx context.Context, in QuestionsInput) (QuestionSet, error) {
@@ -281,7 +281,12 @@ func carry(cur []Question, in QuestionsInput) (map[int64]int, error) {
 		}
 	}
 	for i, q := range in.Questions {
+		previous, matched := byText[normalized(q.Text)]
 		for _, id := range q.Replaces {
+			if matched && previous != id {
+				return nil, fmt.Errorf("%w: questions[%d] can carry on only one current question; retire the others", core.ErrInvalid, i)
+			}
+			previous, matched = id, true
 			if _, ok := current[id]; !ok {
 				return nil, fmt.Errorf("%w: questions[%d].replaces names %d, which is not a current question", core.ErrInvalid, i, id)
 			}

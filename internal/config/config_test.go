@@ -248,6 +248,14 @@ func TestQuestionSetsVersionEveryChange(t *testing.T) {
 			t.Errorf("%s: err = %v, want ErrInvalid", name, err)
 		}
 	}
+	a, b, c := v2.Questions[0], v2.Questions[1], v2.Questions[2]
+	for _, merged := range []config.QuestionInput{
+		q("A", "Which API hosting is best?", a.ID, b.ID),
+		q("A", a.Text+"?", b.ID),
+	} {
+		_, err := svc.PutQuestions(ctx, config.QuestionsInput{Questions: []config.QuestionInput{merged}, Retired: []int64{c.ID}})
+		is(t, err, core.ErrInvalid)
+	}
 	sets, err := svc.QuestionSets(ctx)
 	if err != nil || len(sets) != 2 || sets[0].Version != 2 || sets[0].Questions != 3 {
 		t.Fatalf("sets = %+v %v", sets, err)
