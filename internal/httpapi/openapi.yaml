@@ -364,8 +364,7 @@ paths:
         content:
           application/json:
             schema:
-              allOf:
-                - $ref: "#/components/schemas/Settings"
+              $ref: "#/components/schemas/Settings"
               unevaluatedProperties: false
       responses:
         "200":
@@ -6464,8 +6463,7 @@ components:
           type: string
           description: The endpoint id answers on the current route store. Changing it starts a new series.
         fidelity:
-          allOf:
-            - $ref: "#/components/schemas/Fidelity"
+          $ref: "#/components/schemas/Fidelity"
           description: The label on the current route before a test. Each pair carries its own.
         takes_model:
           type: boolean
@@ -6475,8 +6473,7 @@ components:
         route:
           $ref: "#/components/schemas/Route"
         credential:
-          allOf:
-            - $ref: "#/components/schemas/CredentialKind"
+          $ref: "#/components/schemas/CredentialKind"
           description: The key the current route calls with.
         base_url:
           type: string
@@ -6535,8 +6532,7 @@ components:
         enabled:
           type: boolean
         route:
-          allOf:
-            - $ref: "#/components/schemas/Route"
+          $ref: "#/components/schemas/Route"
           description: Omit to keep the current route.
         base_url:
           type: string
