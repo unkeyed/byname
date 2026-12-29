@@ -342,7 +342,7 @@ func (s *Service) PutSettings(ctx context.Context, in SettingsInput) (Settings, 
 	}
 	seen := map[Network]bool{}
 	for _, t := range in.Networks {
-		if _, err := parseNetwork(string(t.Network)); err != nil {
+		if _, err := validateNetwork(t.Network); err != nil {
 			return Settings{}, fmt.Errorf("%w: %v", core.ErrInvalid, err)
 		}
 		if seen[t.Network] {
@@ -423,11 +423,7 @@ func networkOrder() []string {
 // LeaveOut adds an account to the left-out list, or relabels it. Its past
 // mentions are hidden from then on.
 func (s *Service) LeaveOut(ctx context.Context, in LeftOutInput) (LeftOut, error) {
-	n, err := parseNetwork(string(in.Network))
-	if err != nil {
-		return LeftOut{}, fmt.Errorf("%w: %v", core.ErrInvalid, err)
-	}
-	handle, err := normalizeHandle(n, in.Handle)
+	handle, err := normalizeHandle(in.Network, in.Handle)
 	if err != nil {
 		return LeftOut{}, fmt.Errorf("%w: %v", core.ErrInvalid, err)
 	}
@@ -437,7 +433,7 @@ func (s *Service) LeaveOut(ctx context.Context, in LeftOutInput) (LeftOut, error
 	}
 	rows, err := s.db.Query(ctx, `INSERT INTO social_left_out (network, handle, label) VALUES ($1, $2, $3)
 		ON CONFLICT (network, handle) DO UPDATE SET label = excluded.label
-		RETURNING id, network, handle, label, (SELECT count(*) FROM social_mention m WHERE m.network = $1 AND m.author_handle = $2)`, n, handle, label)
+		RETURNING id, network, handle, label, (SELECT count(*) FROM social_mention m WHERE m.network = $1 AND m.author_handle = $2)`, in.Network, handle, label)
 	if err != nil {
 		return LeftOut{}, err
 	}

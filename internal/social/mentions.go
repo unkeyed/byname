@@ -202,7 +202,7 @@ func (s *Service) Mentions(ctx context.Context, q MentionQuery) (MentionList, er
 		return MentionList{}, fmt.Errorf("%w: limit must be 1 to 500", core.ErrInvalid)
 	}
 	if q.Network != "" {
-		if _, err := parseNetwork(string(q.Network)); err != nil {
+		if _, err := validateNetwork(q.Network); err != nil {
 			return MentionList{}, fmt.Errorf("%w: %v", core.ErrInvalid, err)
 		}
 	}

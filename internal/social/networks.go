@@ -157,11 +157,11 @@ func networkNames() string {
 	return strings.Join(names[:len(names)-1], ", ") + " or " + names[len(names)-1]
 }
 
-func parseNetwork(raw string) (Network, error) {
-	if s, ok := lookup(Network(raw)); ok {
-		return s.Network, nil
+func validateNetwork(n Network) (spec, error) {
+	if s, ok := lookup(n); ok {
+		return s, nil
 	}
-	return "", fmt.Errorf("network must be %s, got %q", networkNames(), raw)
+	return spec{}, fmt.Errorf("network must be %s, got %q", networkNames(), n)
 }
 
 // body is a request with fixed fields beside the query, for networks that
@@ -300,9 +300,9 @@ var handleShape = regexp.MustCompile(`^[\p{L}\p{N}_.:\-]{1,100}$`)
 // normalizeHandle turns what someone typed or pasted (a handle, @handle,
 // u/handle or a profile URL) into the stored form.
 func normalizeHandle(n Network, raw string) (string, error) {
-	s, ok := lookup(n)
-	if !ok {
-		return "", fmt.Errorf("network must be %s, got %q", networkNames(), n)
+	s, err := validateNetwork(n)
+	if err != nil {
+		return "", err
 	}
 	h := strings.TrimSpace(raw)
 	if strings.Contains(h, "://") || strings.HasPrefix(strings.ToLower(h), "www.") {
