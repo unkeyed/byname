@@ -166,15 +166,15 @@ function Invite({ onSent }: { onSent: (i: SentInvite) => void }) {
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<Role>("viewer");
   const invite = useReauthMutation({
-    mutationFn: (to: string) => api.invites.create(to, role),
-    onSuccess: ({ token }, to) => {
+    mutationFn: ({ email, role }: { email: string; role: Role }) => api.invites.create(email, role),
+    onSuccess: ({ token }, { email: to, role }) => {
       onSent({ email: to, role, url: inviteURL(token) });
       setEmail("");
     },
   });
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (email.trim()) invite.mutate(email.trim());
+    if (email.trim()) invite.mutate({ email: email.trim(), role });
   };
   return (
     <div className="space-y-2">
