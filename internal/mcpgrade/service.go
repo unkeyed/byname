@@ -137,14 +137,13 @@ func (s *Service) Server(ctx context.Context) (Server, error) {
 }
 
 func (s *Service) SetURL(ctx context.Context, raw string) (Server, error) {
-	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		if _, err := s.db.Exec(ctx, `UPDATE instance_settings SET mcp_server_url = NULL, mcp_server_auth = NULL, updated_at = now()`); err != nil {
 			return Server{}, err
 		}
 		return s.Server(ctx)
 	}
-	endpoint, origin, err := parseURL(raw)
+	endpoint, origin, err := parseURL(strings.TrimSpace(raw))
 	if err != nil {
 		return Server{}, err
 	}

@@ -152,6 +152,10 @@ func TestSignInIsSealedAndFollowsItsOrigin(t *testing.T) {
 		t.Errorf("signing out left %+v", v)
 	}
 	e.signIn(srv)
+	before := e.sealed()
+	if _, err := e.svc.SetURL(e.ctx, "  "); !errors.Is(err, core.ErrInvalid) || e.sealed() != before {
+		t.Fatalf("whitespace should leave the signed-in server in place, got %v", err)
+	}
 	if v, _ := e.svc.SetURL(e.ctx, ""); v.URL != "" || v.SignedIn || e.sealed() != "" {
 		t.Errorf("removing the server left %+v", v)
 	}
