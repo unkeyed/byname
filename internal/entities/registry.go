@@ -49,10 +49,11 @@ type entry struct {
 // and its jobs start once, when Run is running. A deleted entity stops
 // being served, and its jobs stop, at the next Refresh.
 type Registry struct {
-	pool  db.Pool
-	opts  Options
-	log   *slog.Logger
-	build func(db.Entity, db.Pool) (app.Services, func(context.Context))
+	homeID int64
+	pool   db.Pool
+	opts   Options
+	log    *slog.Logger
+	build  func(db.Entity, db.Pool) (app.Services, func(context.Context))
 
 	// refreshing holds a token while a Refresh or Delete runs. A channel
 	// rather than a mutex, so a request waiting behind a refresh stuck on
@@ -201,6 +202,9 @@ func (r *Registry) refresh(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if len(all) == 0 || all[0].Schema != db.Home {
+		return errors.New("the installation's first entity is missing")
+	}
 	r.mu.RLock()
 	var gone []int64
 	for id := range r.byID {
@@ -242,6 +246,9 @@ func (r *Registry) refresh(ctx context.Context) error {
 		l := built[w.ID]
 		if l == nil {
 			if err := r.catchUp(ctx, w); err != nil {
+				if w.Schema == db.Home {
+					return fmt.Errorf("migrate the first entity: %w", err)
+				}
 				r.log.Warn("not serving an entity until it has every entity migration; retrying on the next refresh", "entity", w.Slug, "err", err)
 				continue
 			}
@@ -254,6 +261,9 @@ func (r *Registry) refresh(ctx context.Context) error {
 			}
 		}
 		r.mu.Lock()
+		if w.Schema == db.Home {
+			r.homeID = w.ID
+		}
 		r.byID[w.ID] = l
 		r.startLocked(l)
 		r.mu.Unlock()
@@ -272,15 +282,7 @@ func (r *Registry) entry(w db.Entity) *entry {
 func (r *Registry) Default() Live {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	return r.byID[r.defaultID()].Live
-}
-
-func (r *Registry) defaultID() int64 {
-	ids := make([]int64, 0, len(r.byID))
-	for id := range r.byID {
-		ids = append(ids, id)
-	}
-	return slices.Min(ids)
+	return r.byID[r.homeID].Live
 }
 
 // Lookup is the entity with slug. A slug it does not know yet sends it
@@ -366,12 +368,11 @@ func (r *Registry) List(ctx context.Context) ([]Summary, error) {
 	for _, l := range r.byID {
 		all = append(all, l.Live)
 	}
-	first := r.defaultID()
 	r.mu.RUnlock()
 	slices.SortFunc(all, func(a, b Live) int { return int(a.Entity.ID - b.Entity.ID) })
 	out := make([]Summary, 0, len(all))
 	for _, e := range all {
-		s, err := summarize(ctx, e, first)
+		s, err := summarize(ctx, e)
 		if err != nil {
 			return nil, err
 		}
@@ -380,10 +381,10 @@ func (r *Registry) List(ctx context.Context) ([]Summary, error) {
 	return out, nil
 }
 
-func summarize(ctx context.Context, e Live, first int64) (Summary, error) {
+func summarize(ctx context.Context, e Live) (Summary, error) {
 	done, err := e.Services.Config.Onboarded(ctx)
 	w := e.Entity
-	return Summary{ID: w.ID, Slug: w.Slug, Name: w.Name, Onboarded: done, Default: w.ID == first}, err
+	return Summary{ID: w.ID, Slug: w.Slug, Name: w.Name, Onboarded: done, Default: w.Schema == db.Home}, err
 }
 
 func (r *Registry) summary(ctx context.Context, id int64) (Summary, error) {
@@ -391,10 +392,7 @@ func (r *Registry) summary(ctx context.Context, id int64) (Summary, error) {
 	if err != nil {
 		return Summary{}, err
 	}
-	r.mu.RLock()
-	first := r.defaultID()
-	r.mu.RUnlock()
-	return summarize(ctx, e, first)
+	return summarize(ctx, e)
 }
 
 const maxNameLen = 80

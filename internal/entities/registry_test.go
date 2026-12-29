@@ -460,3 +460,22 @@ func TestAStuckRefreshHoldsUpNoRequest(t *testing.T) {
 		t.Fatalf("Delete while a refresh is stuck = %v, want it to give up when its context ends", err)
 	}
 }
+
+func TestOpenRequiresTheFirstEntity(t *testing.T) {
+	ctx := t.Context()
+	admin := testdb.New(t)
+	rw := readWriteRole(t, admin)
+	if _, err := admin.Exec(ctx, `DELETE FROM entity_migration`); err != nil {
+		t.Fatal(err)
+	}
+	for _, another := range []bool{false, true} {
+		if another {
+			if _, err := db.CreateEntity(ctx, admin, "Kyring", "kyring"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := Open(ctx, rw, opts); err == nil || !strings.Contains(err.Error(), "first entity") {
+			t.Fatalf("Open with later entity %t = %v, want first entity migration failure", another, err)
+		}
+	}
+}
