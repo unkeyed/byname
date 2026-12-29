@@ -57,6 +57,15 @@ type apiAdapter struct {
 	api  providerAPI
 }
 
+func (api providerAPI) bind(rs RouteSpec, c Conn) Adapter {
+	return apiAdapter{rs: rs, conn: c, api: api}
+}
+
+func (api providerAPI) probe(ctx context.Context, c Conn) error {
+	_, err := apiAdapter{conn: c, api: api}.listModels(ctx)
+	return err
+}
+
 // Call follows Treg's contract: an error means there is no answer to store
 // (an invalid request, a key the provider's auth cannot use, or a failed
 // connection), and a provider error is a Result with StatusFailed.

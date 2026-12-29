@@ -1,7 +1,6 @@
 package engines
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -16,13 +15,6 @@ var gateway = providerAPI{
 	auth:  bearer,
 	build: gatewayRequest, parse: parseChatCompletion("gateway"), cost: gatewayCost,
 	models: modelList{id: "gateway.models", path: "/models", parse: parseModelIDs},
-}
-
-func newGateway(rs RouteSpec, c Conn) Adapter { return apiAdapter{rs: rs, conn: c, api: gateway} }
-
-func probeGateway(ctx context.Context, c Conn) error {
-	_, err := apiAdapter{conn: c, api: gateway}.listModels(ctx)
-	return err
 }
 
 type chatBody struct {

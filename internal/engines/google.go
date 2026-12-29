@@ -1,7 +1,6 @@
 package engines
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,13 +18,6 @@ var google = providerAPI{
 	base: "https://generativelanguage.googleapis.com", auth: googleAuth,
 	build: googleRequest, parse: parseGoogle,
 	models: modelList{id: "google.models", path: "/v1beta/models", query: url.Values{"pageSize": {"1000"}}, parse: parseGoogleModels},
-}
-
-func newGoogle(rs RouteSpec, c Conn) Adapter { return apiAdapter{rs: rs, conn: c, api: google} }
-
-func probeGoogle(ctx context.Context, c Conn) error {
-	_, err := apiAdapter{conn: c, api: google}.listModels(ctx)
-	return err
 }
 
 func googleAuth(r *http.Request, secret string) error {

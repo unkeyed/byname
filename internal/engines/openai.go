@@ -1,7 +1,6 @@
 package engines
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -14,13 +13,6 @@ var openAI = providerAPI{
 	base: "https://api.openai.com", auth: bearer,
 	build: openAIRequest, parse: parseOpenAI,
 	models: modelList{id: "openai.models", path: "/v1/models", parse: parseModelIDs},
-}
-
-func newOpenAI(rs RouteSpec, c Conn) Adapter { return apiAdapter{rs: rs, conn: c, api: openAI} }
-
-func probeOpenAI(ctx context.Context, c Conn) error {
-	_, err := apiAdapter{conn: c, api: openAI}.listModels(ctx)
-	return err
 }
 
 type openAIBody struct {

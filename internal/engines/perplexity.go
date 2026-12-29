@@ -19,8 +19,6 @@ var perplexity = providerAPI{
 	}},
 }
 
-func newPerplexity(rs RouteSpec, c Conn) Adapter { return apiAdapter{rs: rs, conn: c, api: perplexity} }
-
 func perplexityRequest(_ RouteSpec, r Request) (apiRequest, error) {
 	body := chatBody{
 		Model:            r.Model,

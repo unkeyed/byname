@@ -114,15 +114,15 @@ var adapters = []AdapterSpec{
 	{Route: RouteScraper, Credential: CredentialCloro, Title: "cloro", serves: endpointFamily("cloro"), new: newScraper},
 	{Route: RouteScraper, Credential: CredentialSerpApi, Title: "SerpApi", serves: endpointFamily("serpapi"), new: newScraper, probe: probeSerpApi},
 	{Route: RouteProvider, Credential: CredentialOpenAI, Title: "OpenAI", serves: surfaces(ChatGPTApp, Copilot, BingAIMode, CodexCLI),
-		Search: SearchForceable, Endpoint: "openai.responses", new: newOpenAI, probe: probeOpenAI},
+		Search: SearchForceable, Endpoint: "openai.responses", new: openAI.bind, probe: openAI.probe},
 	{Route: RouteProvider, Credential: CredentialAnthropic, Title: "Anthropic", serves: surfaces(ClaudeCode, ClaudeApp),
-		Search: SearchForceable, Endpoint: "anthropic.messages", new: newAnthropic, probe: probeAnthropic},
+		Search: SearchForceable, Endpoint: "anthropic.messages", new: anthropic.bind, probe: anthropic.probe},
 	{Route: RouteProvider, Credential: CredentialGoogle, Title: "Google Gemini", serves: surfaces(GeminiApp, GoogleAIMode, GoogleAIOverview, GeminiCLI),
-		Search: SearchEnableOnly, Endpoint: "google.generate-content", new: newGoogle, probe: probeGoogle},
+		Search: SearchEnableOnly, Endpoint: "google.generate-content", new: google.bind, probe: google.probe},
 	{Route: RouteProvider, Credential: CredentialPerplexity, Title: "Perplexity", serves: surfaces(PerplexityApp),
-		Search: SearchAlways, Endpoint: "perplexity.chat-completions", new: newPerplexity},
+		Search: SearchAlways, Endpoint: "perplexity.chat-completions", new: perplexity.bind},
 	{Route: RouteGateway, Credential: CredentialGateway, Title: "OpenAI-compatible gateway", serves: everySurface,
-		Search: SearchByModel, new: newGateway, probe: probeGateway},
+		Search: SearchByModel, new: gateway.bind, probe: gateway.probe},
 }
 
 // Adapters returns every adapter row in registry order.

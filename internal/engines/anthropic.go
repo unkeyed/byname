@@ -1,7 +1,6 @@
 package engines
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/url"
@@ -14,13 +13,6 @@ var anthropic = providerAPI{
 	base: "https://api.anthropic.com", auth: anthropicAuth,
 	build: anthropicRequest, parse: parseAnthropic,
 	models: modelList{id: "anthropic.models", path: "/v1/models", query: url.Values{"limit": {"1000"}}, parse: parseModelIDs},
-}
-
-func newAnthropic(rs RouteSpec, c Conn) Adapter { return apiAdapter{rs: rs, conn: c, api: anthropic} }
-
-func probeAnthropic(ctx context.Context, c Conn) error {
-	_, err := apiAdapter{conn: c, api: anthropic}.listModels(ctx)
-	return err
 }
 
 func anthropicAuth(r *http.Request, secret string) error {
