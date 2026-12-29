@@ -393,12 +393,15 @@ func TestBackfillStopsAtTheMonthlyCap(t *testing.T) {
 	e.setFind(t, false)
 	e.check(t, false)
 	e.setFind(t, true)
-	st, _ := e.config.Settings(ctx)
+	st, err := e.config.Settings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
 	var spent float64
 	if err := e.db.QueryRow(ctx, `SELECT sum(usd)::float8 FROM spend`).Scan(&spent); err != nil {
 		t.Fatal(err)
 	}
-	in := settingsInput(st)
+	in := st.Settings
 	in.SpendCapMonthUSD = new(spent + 0.025)
 	if _, err := e.config.PutSettings(ctx, in); err != nil {
 		t.Fatal(err)
@@ -409,16 +412,13 @@ func TestBackfillStopsAtTheMonthlyCap(t *testing.T) {
 	if err := e.found.Tick(ctx); err != nil {
 		t.Fatal(err)
 	}
-	b, _ := e.found.Backfill(ctx)
+	b, err := e.found.Backfill(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if b.Latest.Status != "capped" || b.Latest.Read != 3 {
 		t.Errorf("pass = %+v, want capped after 3 reads of $0.01 crossed the $0.025 left", b.Latest)
 	}
-}
-
-func settingsInput(v config.SettingsView) config.Settings {
-	return config.Settings{Brand: v.Brand, MatchMode: v.MatchMode, Market: v.Market, Language: v.Language, TimeZone: v.TimeZone,
-		CheckEveryDays: v.CheckEveryDays, CheckTime: v.CheckTime, SpendCapRunUSD: v.SpendCapRunUSD, SpendCapMonthUSD: v.SpendCapMonthUSD,
-		Concurrency: v.Concurrency, Retries: v.Retries, TimeoutS: v.TimeoutS, RawRetentionDays: v.RawRetentionDays}
 }
 
 // Track makes a found brand a competitor and scores every past answer
@@ -451,11 +451,17 @@ func TestTrackScoresPastAnswersAgain(t *testing.T) {
 	if n := e.count(t, `SELECT count(*) FROM discovered_mention WHERE brand_id = $1`, litware.ID); n != 0 {
 		t.Errorf("%d found mentions left for a tracked brand, want none", n)
 	}
-	comp, _ := e.results.Competitors(ctx, nil, results.Scope{}, results.ByPair)
+	comp, err := e.results.Competitors(ctx, nil, results.Scope{}, results.ByPair)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if !slices.ContainsFunc(comp.Brands, func(b results.BrandStanding) bool { return b.BrandID == litware.ID && b.Mentions == 1 }) {
 		t.Errorf("competitors = %+v, want Litware Cloud with its one mention", comp.Brands)
 	}
-	others, _ = e.results.OtherBrands(ctx, nil, results.Scope{})
+	others, err = e.results.OtherBrands(ctx, nil, results.Scope{})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(others.Brands) != 1 || others.Brands[0].Name != "Fabrikam Deploy" {
 		t.Errorf("other brands after tracking = %+v, want only Fabrikam Deploy", others.Brands)
 	}
@@ -493,12 +499,24 @@ func TestHiddenBrandsLeaveTheListUntilUnhidden(t *testing.T) {
 	if err := e.found.Hide(ctx, fabrikam.ID); err != nil {
 		t.Fatal(err)
 	}
-	others, _ := e.results.OtherBrands(ctx, nil, results.Scope{})
-	hidden, _ := e.results.HiddenBrands(ctx)
+	others, err := e.results.OtherBrands(ctx, nil, results.Scope{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hidden, err := e.results.HiddenBrands(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(others.Brands) != 1 || others.Hidden != 1 || len(hidden) != 1 || hidden[0].BrandID != fabrikam.ID || hidden[0].Named == 0 {
 		t.Fatalf("others %+v hidden %+v, want Fabrikam Deploy moved to the hidden list with its mentions", others, hidden)
 	}
-	answers, _ := e.results.RunAnswers(ctx, others.LatestRun)
+	answers, err := e.results.RunAnswers(ctx, others.LatestRun)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(answers) == 0 {
+		t.Fatal("expected answers to check for hidden mentions")
+	}
 	for _, a := range answers {
 		if slices.ContainsFunc(a.Others, func(o results.OtherMention) bool { return o.BrandID == fabrikam.ID }) {
 			t.Fatalf("answer %d lists the hidden brand", a.ID)
@@ -514,7 +532,10 @@ func TestHiddenBrandsLeaveTheListUntilUnhidden(t *testing.T) {
 	if err := e.found.Unhide(ctx, fabrikam.ID); err != nil {
 		t.Errorf("unhiding twice: %v, want no error", err)
 	}
-	others, _ = e.results.OtherBrands(ctx, nil, results.Scope{})
+	others, err = e.results.OtherBrands(ctx, nil, results.Scope{})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(others.Brands) != 2 || others.Hidden != 0 {
 		t.Errorf("after unhiding: %+v, want both brands back", others)
 	}
@@ -534,7 +555,10 @@ func TestOtherBrandsCountsAndChange(t *testing.T) {
 	}
 	e.treg.SetFindBody(findReply(t, `{"brands":[{"name":"Fabrikam Deploy","kind":"brand","domain":""}]}`))
 	second := e.check(t, true)
-	o, _ = e.results.OtherBrands(ctx, nil, results.Scope{})
+	o, err = e.results.OtherBrands(ctx, nil, results.Scope{})
+	if err != nil {
+		t.Fatal(err)
+	}
 	per := 2 * len(checkstest.Pairs)
 	byName := map[string]results.OtherBrand{}
 	for _, b := range o.Brands {
@@ -554,7 +578,10 @@ func TestOtherBrandsCountsAndChange(t *testing.T) {
 		t.Errorf("questions = %+v, want both questions with every answer", f.Questions)
 	}
 	since := e.now.Add(time.Hour)
-	o, _ = e.results.OtherBrands(ctx, &since, results.Scope{})
+	o, err = e.results.OtherBrands(ctx, &since, results.Scope{})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if o.Answered != 0 || len(o.Brands) != 0 {
 		t.Errorf("a range with no check: %+v, want nothing", o)
 	}
