@@ -102,7 +102,6 @@ p { text-wrap: pretty; }
   transition: stroke-dashoffset var(--dur, .8s) cubic-bezier(.55, .05, .3, 1) var(--d, 0s), opacity 0s;
 }
 [data-tone="instead"], .instead { --tone: var(--instead); }
-[data-tone="ink"], .ink { --tone: var(--ink-3); }
 .mk.on .mk-svg path, .on .mk .mk-svg path, .on path.draw, path.draw.on {
   stroke-dashoffset: 0; opacity: 1;
   transition: stroke-dashoffset var(--dur, .8s) cubic-bezier(.55, .05, .3, 1) var(--d, 0s), opacity 0s var(--d, 0s);
