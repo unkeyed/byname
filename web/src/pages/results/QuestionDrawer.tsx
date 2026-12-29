@@ -1,15 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
-import { api, type Answer, type BrandEntry, type HistoryPoint, type HistorySeries } from "../../api";
+import { api, type HistoryPoint, type HistorySeries } from "../../api";
 import { BrandMark } from "../../brandmark";
-import { fidelityInfo, firstCheckShown, lineKey, shortDay, shortUrl, useLabels } from "../../lines";
-import { money } from "../../money";
-import { keys, useBrands, useSettings, useSurfaces } from "../../queries";
-import { Markdown } from "../../markdown";
-import { Badge, Button, CopyButton, cx, ErrorNote, Icon, LoadBoundary, Pending, scrollArea, ScrollX, selectClass, useModal, useWide } from "../../ui";
+import { fidelityInfo, firstCheckShown, lineKey, shortDay, useLabels } from "../../lines";
+import { keys, useSurfaces } from "../../queries";
+import { Badge, Button, cx, ErrorNote, Icon, LoadBoundary, Pending, scrollArea, ScrollX, selectClass, useModal, useWide } from "../../ui";
 import { useFilter, useView } from "../../view";
 import { AgentPromptButton } from "./AgentPrompt";
+import { AnswerPicker, AnswerView } from "./AnswerView";
 import { MarkedPages, MarkHandled, useMarkedPages } from "./Handled";
 import { PageMark } from "./Missed";
 import { NamedOf } from "./QuestionsTable";
@@ -174,7 +173,7 @@ function Body({ question, onClose }: { question: number; onClose: () => void }) 
           <Icon name="x" />
         </Button>
       </div>
-      {selSeries && selPoint && (
+      {selSeries && selPoint && selAnswer !== undefined && (
         <div className="grid shrink-0 grid-cols-2 items-center gap-2 border-b border-line bg-surface px-4 py-2.5 md:flex md:flex-wrap md:px-5">
           <select
             aria-label="AI app and model"
@@ -194,26 +193,18 @@ function Body({ question, onClose }: { question: number; onClose: () => void }) 
           <select aria-label="Check" className={cx(selectClass, "w-full text-sm md:w-auto")} value={selPoint.answer_id} onChange={(e) => pick(Number(e.target.value))}>
             {[...selSeries.points].reverse().map((p) => <option key={p.answer_id} value={p.answer_id}>{wide && "Check "}#{p.run_id} · {shortDay(p.run_started_at)}</option>)}
           </select>
-          {selPoint.answer_ids.length > 1 && (
-            <Segmented
-              compact
-              label="Answer"
-              value={String(selAnswer)}
-              options={selPoint.answer_ids.map((id, i) => ({ id: String(id), label: `Answer ${i + 1}` }))}
-              onChange={(v) => pick(Number(v))}
-            />
-          )}
+          <AnswerPicker ids={selPoint.answer_ids} selected={selAnswer} onPick={pick} />
           <Segmented compact={selPoint.answer_ids.length > 1} className="col-span-full max-md:[&_label]:flex-1" label="View" value={raw ? "raw" : "analysis"} options={[{ id: "analysis", label: "Summary" }, { id: "raw", label: "Full answer" }]} onChange={(v) => view.set({ qv: v === "raw" ? "raw" : null })} />
         </div>
       )}
       <div key={raw || (qa && !exact) ? `answer-${qa || selAnswer}` : "analysis"} className={cx("min-h-0 flex-1 space-y-6 p-4 md:p-5", scrollArea)}>
-        {qa && !exact ? <AnswerView id={qa} /> : !selSeries || !selPoint ? (
+        {qa && !exact ? <AnswerView id={qa} /> : !selSeries || !selPoint || selAnswer === undefined ? (
           <p className="text-sm text-muted">No answers to this question in this range.</p>
         ) : raw ? (
-          <AnswerView id={selAnswer!} />
+          <AnswerView id={selAnswer} />
         ) : (
           <>
-            <Analysis series={selSeries} point={selPoint} answerID={selAnswer!} label={labels.line(selSeries.pair)} onRaw={() => view.set({ qv: "raw" })} />
+            <Analysis series={selSeries} point={selPoint} answerID={selAnswer} label={labels.line(selSeries.pair)} onRaw={() => view.set({ qv: "raw" })} />
 
             <section>
               <h3 className="mb-2 text-sm font-semibold">Check history · {labels.line(selSeries.pair)}</h3>
@@ -432,101 +423,5 @@ function SeriesSummary({ s, label }: { s: HistorySeries; label: string }) {
       </p>
       <p className="text-xs text-faint">Latest: {latest.summary || (latest.mentioned ? `named at #${latest.position}` : "not named")}</p>
     </li>
-  );
-}
-
-const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-/** How the answer text marks you, a competitor, and a brand you don't track. */
-const markClass = {
-  self: "bg-you font-semibold text-you-fg",
-  competitor: "bg-subtle-strong text-fg",
-  other: "bg-transparent text-fg underline decoration-dashed decoration-line-strong underline-offset-2",
-};
-
-function AnswerView({ id, comparing }: { id: number; comparing?: boolean }) {
-  const answer = useQuery({ queryKey: keys.answer(id), queryFn: () => api.answer(id) });
-  const brands = useBrands();
-  const settings = useSettings();
-  if (answer.isPending) return <Pending />;
-  if (answer.isError) return <ErrorNote error={answer.error} />;
-  const a: Answer = answer.data;
-  const names = new Map<string, "self" | "competitor" | "other">();
-  const add = (b: Pick<BrandEntry, "name" | "aliases">, kind: "self" | "competitor" | "other") => [b.name, ...(b.aliases ?? [])].filter(Boolean).forEach((n) => names.set(n, kind));
-  for (const o of a.others) add({ name: o.name, aliases: [] }, "other");
-  for (const b of brands.data ?? []) if (b.kind === "competitor") add(b, "competitor");
-  for (const b of brands.data ?? []) if (b.kind === "self") add(b, "self");
-  if (settings.data) add(settings.data.brand, "self");
-  const pattern = [...names.keys()].sort((x, y) => y.length - x.length).map(escape).join("|");
-  const brandRe = pattern ? new RegExp(`\\b(${pattern})\\b`, "g") : null;
-  const mark = (text: string) =>
-    brandRe
-      ? text.split(brandRe).map((p, i) =>
-          i % 2 === 1 ? (
-            <mark key={i} className={cx("rounded-inner px-0.5", markClass[names.get(p) ?? "other"])}>
-              {p}
-            </mark>
-          ) : (
-            p
-          ),
-        )
-      : text;
-
-  return (
-    <div className="min-w-0 rounded-surface border border-line bg-surface shadow-raised">
-      {!comparing && <h3 className="sr-only">Full answer</h3>}
-      <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3 text-xs text-muted">
-        {a.mentioned ? <Badge tone="success">Named you{a.position != null && ` at #${a.position}`}</Badge> : <Badge>Not named</Badge>}
-        {a.cited && <Badge tone="info">Linked to your site</Badge>}
-        {a.reported_model && <span className="[overflow-wrap:anywhere]">Model {a.reported_model}</span>}
-        <span>{a.cost_usd == null ? <span className="text-warn">No price reported</span> : money(a.cost_usd)}</span>
-        <span className="ml-auto flex items-center gap-2">
-          <mark className="rounded-inner bg-you px-1 font-semibold text-you-fg">You</mark>
-          <mark className="rounded-inner bg-subtle-strong px-1 text-fg">Competitor</mark>
-          {a.others.length > 0 && <mark className={cx("rounded-inner px-1", markClass.other)}>Not tracked</mark>}
-        </span>
-      </div>
-      {a.status === "failed" ? (
-        <p className="px-3 py-3 text-sm text-danger">The call failed: {a.error || "no reason given"}.</p>
-      ) : a.status === "no_answer" ? (
-        <p className="px-3 py-3 text-sm text-muted">This AI app showed no AI answer for this question.</p>
-      ) : (
-        <div className={cx("p-4 text-base leading-relaxed [overflow-wrap:anywhere] md:p-5", comparing && "md:max-h-[55dvh]", comparing && scrollArea)}>
-          <Markdown text={a.text} mark={mark} />
-        </div>
-      )}
-      {a.citations.length > 0 && (
-        <div className="border-t border-line px-4 py-3">
-          <h4 className="mb-1 text-xs font-semibold">Links</h4>
-          <ol className="divide-y divide-line text-xs">
-            {a.citations.map((c, i) => (
-              <li key={i} className="flex items-center gap-2">
-                <span className="text-faint tabular-nums">{i + 1}</span>
-                <a href={c.url} target="_blank" rel="noreferrer noopener" title={c.url} className={cx("inline-flex min-h-11 min-w-0 items-center gap-1.5 py-1.5 text-accent underline-offset-2 hover:underline md:min-h-8", c.is_self && "font-semibold")}>
-                  <span className="line-clamp-2 [overflow-wrap:anywhere]">{shortUrl(c.url)}</span>
-                  <Icon name="external" className="size-3" />
-                </a>
-                {c.is_self && <Badge tone="info">Yours</Badge>}
-              </li>
-            ))}
-          </ol>
-        </div>
-      )}
-      {a.fan_out && a.fan_out.length > 0 && (
-        <div className="border-t border-line px-4 py-3 text-xs [overflow-wrap:anywhere]">
-          <span className="text-muted">The AI searched Google for </span>
-          {a.fan_out.map((f, i) => (
-            <span key={i}>
-              {i > 0 && ", "}“{f}”
-            </span>
-          ))}
-        </div>
-      )}
-      {a.status === "ok" && a.text && (
-        <div className="flex items-center justify-end rounded-b-surface border-t border-line bg-header px-2 py-1">
-          <CopyButton text={a.text} label="Copy answer" />
-        </div>
-      )}
-    </div>
   );
 }

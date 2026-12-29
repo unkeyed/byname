@@ -1,12 +1,14 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type ComponentType, type ReactNode } from "react";
 import { ApiError } from "./api";
-import observatory from "./assets/observatory.webp";
-import observatorySmall from "./assets/observatory-512.webp";
 import { absoluteTime, initials, relativeTime } from "./format";
 
 export const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(" ");
 
 const paths = {
+  overview: <><rect x="3" y="3" width="7" height="9" rx="1.5" /><rect x="14" y="3" width="7" height="5" rx="1.5" /><rect x="3" y="16" width="7" height="5" rx="1.5" /><rect x="14" y="12" width="7" height="9" rx="1.5" /></>,
+  conversations: <><path d="M14 3H4a2 2 0 0 0-2 2v12l4-4h8a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2Z"/><path d="M9 17v.5A1.5 1.5 0 0 0 10.5 19H18l4 3V10a2 2 0 0 0-2-2h-1"/></>,
+  at: <><circle cx="12" cy="12" r="4"/><path d="M16 8v6c0 4 6 3 6-2a10 10 0 1 0-5 8.66"/></>,
+  help: <><circle cx="12" cy="12" r="9.5"/><path d="M9 9a3 3 0 1 1 5.25 2c-.9.88-2.25 1.1-2.25 2.4M12 16.7v.1"/></>,
   info: <><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 7.5h.01" /></>,
   command: <path d="M9 9H6a3 3 0 1 1 3-3v12a3 3 0 1 1-3-3h12a3 3 0 1 1-3 3V6a3 3 0 1 1 3 3H9" />,
   play: <path d="M6 4v16l13-8z" />,
@@ -118,28 +120,14 @@ export function SteadyLabel({ labels, current }: { labels: string[]; current: st
   );
 }
 
-/** The same ink circle around “name” as the Byname masthead. */
-export function Logo({ className = "text-3xl" }: { className?: string }) {
+export function Logo({ className = "text-2xl" }: { className?: string }) {
   return (
-    <span className={cx("inline-flex shrink-0 items-baseline pr-[0.2em] pt-[0.16em] font-display leading-none font-medium tracking-[-0.045em] select-none", className)}>
-      by<span className="relative ml-[0.035em] text-accent">name
-        <svg aria-hidden="true" viewBox="0 0 80 34" preserveAspectRatio="none" className="pointer-events-none absolute -inset-x-[8%] -top-[13%] h-[113%] w-[116%] overflow-visible fill-none stroke-current">
-          <path d="M12 7C27 -1 73 -2 78 12C84 29 34 37 11 29C-4 24 -1 12 18 6C29 2 48 2 57 4" strokeWidth="1.85" strokeLinecap="round" />
-        </svg>
-      </span>
+    <span className={cx("inline-flex shrink-0 items-center gap-[0.32em] leading-none font-bold tracking-[-0.055em] select-none", className)}>
+      <svg viewBox="0 0 36 36" className="size-[1.2em] fill-current text-accent" aria-hidden="true">
+        <path d="M3 3h7v11l21-11v8L10 22v5l15-8v-1l7-4v9L10 35l-7-4Z" />
+      </svg>
+      Byname
     </span>
-  );
-}
-
-export function Observatory({ sizes, className }: { sizes: string; className: string }) {
-  return (
-    <img
-      src={observatory}
-      srcSet={`${observatorySmall} 512w, ${observatory} 1122w`}
-      sizes={sizes}
-      alt=""
-      className={cx("absolute inset-0 size-full object-cover", className)}
-    />
   );
 }
 
@@ -675,9 +663,7 @@ export function EmptyState({ icon, title, children, action, illustrated }: { ico
           <p className="mt-2 max-w-sm text-sm leading-relaxed text-pretty text-muted [overflow-wrap:anywhere]">{children}</p>
           {action && <div className="mt-6">{action}</div>}
         </div>
-        <div className="relative -order-1 h-44 md:order-last md:h-auto md:min-h-80 lg:min-h-96">
-          <Observatory sizes="(min-width: 48rem) min(42vw, 32rem), 100vw" className="object-[center_55%]" />
-        </div>
+        <div aria-hidden="true" className="trace-art -order-1 h-44 md:order-last md:h-auto md:min-h-80 lg:min-h-96" />
       </section>
     );
   }
@@ -691,25 +677,15 @@ export function EmptyState({ icon, title, children, action, illustrated }: { ico
   );
 }
 
-/** Set by the app shell on phones, where the page header carries the menu button and, at its end, the notifications bell. */
-export const NavMenu = createContext<{ open: () => void; end: ReactNode } | null>(null);
-
 export function PageHeader({ title, context, children, tabs }: { title: ReactNode; context?: string; children?: ReactNode; tabs?: boolean }) {
-  const nav = useContext(NavMenu);
   return (
-    <header data-load-visible className={cx("report-inset shrink-0 bg-bg", nav && "max-md:px-2", !tabs && "border-b border-line")}>
-      <div className={cx("report-width flex min-h-17 flex-wrap items-center gap-x-1 gap-y-2 py-2 max-[360px]:gap-x-0 md:gap-x-4", tabs ? "md:pt-5 md:pb-1" : "md:[@media(min-height:32rem)]:min-h-22 md:[@media(min-height:32rem)]:py-4")}>
-        {nav && (
-          <Button variant="ghost" size="sm" onClick={nav.open} aria-label="Open menu" icon>
-            <Icon name="menu" className="size-5" />
-          </Button>
-        )}
+    <header data-load-visible className={cx("report-inset shrink-0 bg-bg", !tabs && "border-b border-line")}>
+      <div className={cx("report-width flex min-h-16 flex-wrap items-center gap-x-2 gap-y-2 py-2 md:gap-x-4", tabs ? "md:pt-8 md:pb-4" : "md:[@media(min-height:32rem)]:min-h-21 md:[@media(min-height:32rem)]:py-4")}>
         <div className="min-w-0 flex-1">
           {context && <p className="mb-0.5 truncate text-xs font-medium text-muted">{context}</p>}
-          <h1 className="pt-0.5 font-display text-[1.5rem] leading-none font-medium tracking-tight [overflow-wrap:anywhere] max-[360px]:text-[1.25rem] md:pt-1 md:text-[clamp(1.625rem,5.5dvh,2.25rem)]">{title}</h1>
+          <h1 className="text-[1.4rem] leading-tight font-semibold tracking-[-0.045em] [overflow-wrap:anywhere] max-[360px]:text-xl md:text-[1.75rem]">{title}</h1>
         </div>
         {children && <div className="flex max-w-full flex-wrap items-center gap-2">{children}</div>}
-        {nav?.end && <div className="flex shrink-0">{nav.end}</div>}
       </div>
     </header>
   );

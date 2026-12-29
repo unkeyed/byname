@@ -6,7 +6,7 @@ import { fidelityInfo, palette, pct, shortDay, useLabels } from "../../lines";
 import { keys, useSurfaces } from "../../queries";
 import { Badge, Button, Card, cx, ErrorNote, Icon, LoadBoundary, Pending, scrollArea, useModal } from "../../ui";
 import { useFilter, useView } from "../../view";
-import { Instead } from "./Questions";
+import { Instead } from "./QuestionsTable";
 
 const fidelities: Fidelity[] = ["app", "model_match", "approximation"];
 

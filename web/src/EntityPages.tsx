@@ -5,7 +5,6 @@ import { FirstTab, section, Section } from "./nav";
 import { entityApp, EntitySlug } from "./routing";
 import { ThisWeek, Visibility } from "./pages/results/ThisWeek";
 import { Competitors } from "./pages/results/Competitors";
-import { Questions } from "./pages/results/Questions";
 import { Missed, SourcesPage } from "./pages/results/Missed";
 import { Compare } from "./pages/results/Compare";
 import { Notifications } from "./pages/notifications/Notifications";
@@ -15,6 +14,7 @@ import { Settings, settingsRoutes } from "./pages/settings/Settings";
 import { Onboarding } from "./pages/onboarding/Onboarding";
 import { lazyPage } from "./ui";
 
+const Questions = lazyPage(() => import("./pages/results/Questions").then((m) => m.Questions));
 const AiCrawlers = lazyPage(() => import("./pages/crawlers/Crawlers").then((m) => m.AiCrawlers));
 const Changes = lazyPage(() => import("./pages/changes/Changes").then((m) => m.Changes));
 const McpChecker = lazyPage(() => import("./pages/McpChecker").then((m) => m.McpChecker));

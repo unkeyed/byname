@@ -1,7 +1,6 @@
 import { useId, useState, type ReactNode } from "react";
 import { useSurfaces } from "../../queries";
-import { useEntity } from "../../routing";
-import { Button, cx, Dialog, DialogBody, Icon, PageHeader, selectClass, useMedia, useWide } from "../../ui";
+import { Button, cx, Dialog, DialogBody, Icon, PageHeader, selectClass, useWide } from "../../ui";
 import { ranges, useView } from "../../view";
 import { SectionTabs, useSection } from "../../nav";
 
@@ -51,39 +50,18 @@ export function ViewHeader({
   grouping?: boolean;
 }) {
   const section = useSection();
-  // Leave space to read the report in landscape and split-screen windows.
-  const landscape = useMedia("(min-width: 36rem) and (height < 32rem)");
-  const wide = useWide() && !landscape;
-  const filters = (range || scope) && <Filters inline={wide} inHeader={landscape} range={range} scope={scope} grouping={grouping} />;
-  const [open, setOpen] = useState(false);
-  const { current } = useEntity();
-  const label = [current?.name, section?.label].filter(Boolean).join(" / ");
   return (
     <>
-      <PageHeader
-        title={section?.tabs && !wide ? (
-          <button type="button" aria-haspopup="dialog" aria-expanded={open} className="relative flex items-center gap-1.5 text-left after:absolute after:-inset-y-3 after:inset-x-0" onClick={() => setOpen(true)}>
-            {title}
-            <span className="mb-1 grid size-5 shrink-0 place-items-center rounded-full bg-subtle-strong text-muted"><Icon name="down" className="size-3.5" /></span>
-          </button>
-        ) : title}
-        context={label}
-        tabs={!!section?.tabs && wide}
-      >
+      <PageHeader title={section?.tabs ? section.label : title} tabs={!!section?.tabs}>
+        {(range || scope) && <Filters range={range} scope={scope} grouping={grouping} />}
         {action}
-        {landscape && filters}
       </PageHeader>
-      {section?.tabs && (wide ? <SectionTabs item={section} /> : (
-        <Dialog open={open} onClose={() => setOpen(false)} title={section.label}>
-          <DialogBody><SectionTabs item={section} onSelect={() => setOpen(false)} /></DialogBody>
-        </Dialog>
-      ))}
-      {!landscape && filters}
+      {section?.tabs && <SectionTabs item={section} />}
     </>
   );
 }
 
-function Filters({ inline, inHeader, range, scope, grouping }: { inline: boolean; inHeader: boolean; range: boolean; scope: boolean; grouping: boolean }) {
+function Filters({ range, scope, grouping }: { range: boolean; scope: boolean; grouping: boolean }) {
   const view = useView();
   const surfaces = useSurfaces();
   const [open, setOpen] = useState(false);
@@ -93,7 +71,7 @@ function Filters({ inline, inHeader, range, scope, grouping }: { inline: boolean
   const selected = used.find((s) => s.key === surface);
   const models = [...new Set((selected ? [selected] : used).flatMap((s) => s.pairs.map((p) => p.model)).filter(Boolean))].sort();
   const rangeLabel = ranges.find((r) => r.id === view.get("range"))?.label ?? "30 days";
-  const summary = [range ? rangeLabel : undefined, scope ? selected?.title ?? (surface || "All AI apps") : undefined, scope && model ? model : undefined].filter(Boolean).join(" · ");
+  const summary = [range ? rangeLabel : undefined, scope ? selected?.title ?? (surface || "All AI apps") : undefined, scope && model ? model : undefined, grouping && !model && view.get("by") === "model" ? "By model" : undefined].filter(Boolean).join(" · ");
   const filtered = (range && view.get("range") !== "30d") || (scope && (surface || model || (grouping && view.get("by"))));
   const reset = () => view.set({ ...(range ? { range: null } : {}), ...(scope ? { surface: null, model: null, by: null } : {}) });
   const labelClass = "flex min-w-0 items-center justify-between gap-2 text-xs font-medium whitespace-nowrap text-muted";
@@ -143,18 +121,13 @@ function Filters({ inline, inHeader, range, scope, grouping }: { inline: boolean
     </>
   );
   return (
-    <div data-load-visible className={inHeader ? "min-w-0" : cx("report-inset shrink-0 border-b border-line bg-surface", inline ? "py-3" : "py-2")}>
-      {inline ? (
-        <div className="report-width flex flex-wrap items-center gap-x-3 gap-y-2 xl:gap-x-5">
-          {fields}
-          {filtered && <Button size="sm" variant="ghost" onClick={reset}>Reset filters</Button>}
-        </div>
-      ) : (
-        <div className="report-width flex min-w-0 items-center justify-between gap-2">
-          <span className={cx("truncate text-xs font-medium text-muted", inHeader && "max-w-[25vw]")} title={summary}>{summary}</span>
-          <Button size="sm" aria-haspopup="dialog" onClick={() => setOpen(true)}><Icon name="filter" className="size-3.5" />Filters</Button>
-        </div>
-      )}
+    <div data-load-visible className="min-w-0">
+      <Button size="sm" aria-haspopup="dialog" aria-label={`Report filters, ${summary}`} title={summary} onClick={() => setOpen(true)} className={cx("max-w-full", filtered && "border-accent text-accent")}>
+        <Icon name={range ? "calendar" : "filter"} className="hidden size-3.5 md:block" />
+        <span className="hidden max-w-[28vw] truncate md:block">{summary}</span>
+        <Icon name="down" className="hidden size-3.5 md:block" />
+        <Icon name="filter" className="size-4 md:hidden" />
+      </Button>
       <Dialog open={open} onClose={() => setOpen(false)} title="Filters">
         <DialogBody>
           <div className="space-y-3">{fields}</div>

@@ -3,25 +3,25 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  /* Byname's paper and cobalt, with quieter surfaces for dense reports. */
-  --bg: #f8f8f6;
+  /* Use the same ink and blue as the public site, with quieter surfaces for dense reports. */
+  --bg: #fff;
   --surface: #fff;
-  --sidebar: #f1f1ee;
-  --header: #f7f7f5;
-  --subtle: rgb(34 40 60 / 0.045);
-  --subtle-strong: rgb(34 40 60 / 0.09);
-  --line: rgb(36 39 60 / 0.105);
-  --line-strong: rgb(36 39 60 / 0.18);
-  --line-hover: rgb(36 39 60 / 0.32);
-  --fg: #1c1d24;
-  --muted: #545969;
-  --faint: #626674;
-  --primary: #2a46d2;
+  --sidebar: #fafbfe;
+  --header: #f6f8fc;
+  --subtle: rgb(39 72 139 / 0.055);
+  --subtle-strong: rgb(39 72 139 / 0.10);
+  --line: #e0e6f0;
+  --line-strong: #d4dce9;
+  --line-hover: #acb9d1;
+  --fg: #101521;
+  --muted: #48556c;
+  --faint: #606f88;
+  --primary: #2158ee;
   --accent: var(--primary);
-  --accent-soft: #edf0ff;
-  --primary-hover: #2039b6;
+  --accent-soft: #eaf1ff;
+  --primary-hover: #1244d1;
   --primary-fg: white;
-  --halo: rgb(42 70 210 / 0.14);
+  --halo: rgb(33 88 238 / 0.14);
   --ring: var(--accent);
   --success: #087653;
   --success-soft: #e4f7ee;
@@ -36,7 +36,7 @@
   --elevation-button: inset 0 1px 0 rgb(255 255 255 / 0.16), 0 1px 2px rgb(27 42 120 / 0.15);
   --scrim: rgb(18 21 35 / 0.27);
   /* Fixed slots keep chart colours stable across filters. */
-  --series-1: #3856de;
+  --series-1: #265eff;
   --series-2: #db722e;
   --series-3: #0a977e;
   --series-4: #9962c9;
@@ -78,21 +78,21 @@
 }
 
 .dark {
-  --bg: #161719;
-  --surface: #1f2125;
-  --header: #24262b;
-  --sidebar: #191a1e;
+  --bg: #0d111a;
+  --surface: #121824;
+  --header: #172032;
+  --sidebar: #10151f;
   --subtle: rgb(221 227 255 / 0.055);
   --subtle-strong: rgb(221 227 255 / 0.105);
   --line: rgb(221 227 255 / 0.10);
   --line-strong: rgb(221 227 255 / 0.18);
   --line-hover: rgb(221 227 255 / 0.34);
-  --fg: #f3f3f1;
-  --muted: #bec1cc;
-  --faint: #9da2b1;
-  --primary: #a4b1ff;
-  --accent-soft: #2a3152;
-  --primary-hover: #bdc6ff;
+  --fg: #f1f5ff;
+  --muted: #bdc9db;
+  --faint: #97a6bd;
+  --primary: #8eadff;
+  --accent-soft: #1b2d54;
+  --primary-hover: #b3caff;
   --primary-fg: #14172d;
   --halo: rgb(164 177 255 / 0.17);
   --success: #66dab0;
@@ -184,16 +184,16 @@
   --text-4xl: 2.25rem;
   --text-4xl--line-height: 2.5rem;
 
-  --radius-inner: 0.375rem;
-  --radius-control: 0.5625rem;
-  --radius-surface: 0.875rem;
-  --radius-overlay: 1.125rem;
+  --radius-inner: 0.3125rem;
+  --radius-control: 0.4375rem;
+  --radius-surface: 0.625rem;
+  --radius-overlay: 0.875rem;
 }
 
 @theme inline {
   --color-bg: var(--bg);
   --color-sidebar: var(--sidebar);
-  --font-display: "Newsreader Variable", Georgia, "Times New Roman", serif;
+  --font-display: var(--font-sans);
   --color-surface: var(--surface);
   --color-header: var(--header);
   --color-subtle: var(--subtle);
@@ -351,28 +351,21 @@
   }
 }
 
-@utility observatory-backdrop {
-  background: url("./assets/observatory-512.webp") center 66% / cover no-repeat;
-}
-
-/* Short forms leave room for the star above the observatory. A narrow banner keeps the building in view. */
-.auth-art {
-  container: auth-art / size;
-}
-
-@container auth-art (aspect-ratio < 6 / 5) {
-  .auth-art img {
-    object-position: center 15%;
-  }
+/* The same trace lines connect the mark to both edges of wide or tall panels. */
+@utility trace-art {
+  background:
+    url("./assets/trace.svg") center / auto min(100%, 27rem) no-repeat,
+    radial-gradient(circle, color-mix(in srgb, var(--accent) 18%, transparent) 1px, transparent 1.1px) center / 16px 16px,
+    radial-gradient(ellipse at center, var(--accent-soft), var(--sidebar) 76%);
 }
 
 /* One left edge for the report title, tabs, filters and content. */
 @utility report-inset {
-  padding-inline: clamp(1rem, 2.65vw, 2.5rem);
+  padding-inline: clamp(1rem, 2.5vw, 2.5rem);
 }
 @utility report-width {
   width: 100%;
-  max-width: 76rem;
+  max-width: 88rem;
   margin-inline: auto;
 }
 
@@ -401,7 +394,8 @@
   ::backdrop {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    /* Even a very short visibility transition prevents immediate focus restoration. */
+    transition-duration: 0s !important;
     scroll-behavior: auto !important;
   }
 }

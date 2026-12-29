@@ -1,4 +1,4 @@
-[![Byname. When buyers ask AI, does it say your name? An observatory overlooks a mountain valley at night.](site/src/assets/observatory-share.jpg)](https://byname.dev)
+[![Byname. Trace every AI mention. Open source AI visibility tracker.](docs/images/byname.jpg)](https://byname.dev)
 
 <p align="center">
   <a href="https://byname.dev/#questions">Sample report</a> ·
@@ -11,13 +11,13 @@
 
 Byname is an open source AI visibility tracker (AEO / GEO) you host yourself. It runs your buyers’ questions through ChatGPT, Google AI Mode and other AI apps on a schedule. Each saved answer shows where your product ranked, which competitors appeared, which pages the app cited and what the call cost.
 
-In this example, four apps answered 50 questions about project management. **This week** shows that 138 of the 200 answers named Northstar and 68 linked to its site.
+In this example, four apps answered 50 questions about hosting and managing APIs. **This week** shows that 138 of the 200 answers named Unkey and 68 linked to its site.
 
 <picture>
   <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/images/this-week-phone-dark.webp" />
   <source media="(max-width: 600px)" srcset="docs/images/this-week-phone.webp" />
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/this-week-dark.webp" />
-  <img src="docs/images/this-week.webp" alt="Northstar’s weekly report. AI apps named it in 69% of answers, linked to its site in 34% and gave it 42% of tracked brand mentions." />
+  <img src="docs/images/this-week.webp" alt="Unkey’s example weekly report. AI apps named it in 69% of answers, linked to its site in 34% and gave it 42% of tracked brand mentions." />
 </picture>
 
 ## Get started
@@ -64,9 +64,9 @@ Each answer shows whether it came from the real app, the same model without the 
 
 ## From a missed question to a citation
 
-> How do you plan a sprint across time zones?
+> Where can I host a Postgres-backed API close to European users?
 
-In Northstar’s example report, **Next actions** flags this question because all four apps left Northstar out. They recommended Linear and Asana.
+In this example, **Next actions** flags the question because all four apps left Unkey out. They recommended Fly.io and AWS.
 
 Open **AI answers → Missed questions** and select **Read answers** to see what each app said. Expand **Evidence and next steps** to find cited pages that mention competitors. **Prompt for your agent** turns the answers and sources into a writing brief.
 
@@ -74,20 +74,20 @@ Open **AI answers → Missed questions** and select **Read answers** to see what
   <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/images/missed-phone-dark.webp" />
   <source media="(max-width: 600px)" srcset="docs/images/missed-phone.webp" />
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/missed-dark.webp" />
-  <img src="docs/images/missed.webp" alt="The sprint planning question with Evidence and next steps open. A cited guide lists Linear and Asana but leaves Northstar out." />
+  <img src="docs/images/missed.webp" alt="The API hosting question with Evidence and next steps open. The answers name Fly.io and AWS but leave Unkey out." />
 </picture>
 
 ### Track the page you publish
 
 Once your page is live, select **Link a published page**, paste its URL and select **Save**. The [Handled tab](docs/handled.md) counts every subsequent answer that links to the page, even for other questions.
 
-In this example, eight answers across three questions linked to Northstar’s guide. On the original sprint planning question, three of four answers now name Northstar, up from zero.
+In this example, eight answers across three questions linked to Unkey’s guide. On the original API hosting question, three of four answers now name Unkey, up from zero.
 
 <picture>
   <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/images/handled-phone-dark.webp" />
   <source media="(max-width: 600px)" srcset="docs/images/handled-phone.webp" />
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/handled-dark.webp" />
-  <img src="docs/images/handled.webp" alt="Eight answers across three questions linked to Northstar’s guide. On the sprint planning question, mentions went from zero of four answers to three of four." />
+  <img src="docs/images/handled.webp" alt="Eight answers across three questions linked to Unkey’s guide. On the API hosting question, mentions went from zero of four answers to three of four." />
 </picture>
 
 ## Connect an agent

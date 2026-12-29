@@ -170,7 +170,7 @@ function Shell({ children, aside, header }: { children: ReactNode; aside?: React
   return (
     <div className="flex h-full flex-col bg-bg">
       <header className="flex h-16 shrink-0 items-center gap-3 border-b border-line bg-surface px-4 md:px-6">
-        <Logo className="text-2xl md:text-3xl" />
+        <Logo className="text-xl md:text-2xl" />
         <span aria-hidden="true" className="mx-1 hidden h-5 w-px bg-line-strong sm:block" />
         <span className="hidden min-w-0 truncate text-sm font-medium sm:block">{current?.name ?? slug}</span>
         <span className="hidden text-sm text-faint sm:inline">/</span>
@@ -264,7 +264,7 @@ function Wizard({ steps, finished }: { steps: OnboardingStep[]; finished: boolea
       aside={wide && (
         <aside className={cx("flex w-60 shrink-0 flex-col border-r border-line bg-sidebar lg:w-68", scrollArea)}>
           <div className="px-3 py-6 lg:px-4">{list}</div>
-          <div aria-hidden="true" className="mt-auto h-64 shrink-0 observatory-backdrop opacity-80 [mask-image:linear-gradient(transparent,#000_65%)] dark:opacity-55" />
+          <div aria-hidden="true" className="mt-auto h-64 shrink-0 trace-art [mask-image:linear-gradient(transparent,#000_32%)]" />
         </aside>
       )}
     >

@@ -4,6 +4,8 @@ Learn how Byname counts mentions and links, calculates your share of mentions an
 
 Open **This week** to see the latest scored check. **Named you** and **Linked to your site** show the share of scored answers that mention your brand or link to one of your domains. **Share of mentions** shows your share of all mentions of your brand and tracked competitors. For a breakdown by question, open **AI answers > Questions**. To compare two checks, open **AI answers > What changed**.
 
+In **AI answers > Questions**, select a rank to read the saved answer and its sources. Switch apps to compare their answers to the same question. **History and actions** opens the checks for that question, including repeated answers. Use the **Questions** menu above the table to switch to **Check history** or **Every answer**.
+
 ## Named you
 
 An answer names you when its text has your brand's name or one of its aliases as a whole word, with the same capital letters. "Northwind" in "Northwind is a good choice" counts, and "northwind" or "Northwinds" does not. Under **Settings > General**, the match mode **Also anywhere, ignoring case** also counts your name inside other words and in any case. It applies to your own brand only. Where two names overlap, such as your "Northwind" inside a competitor's "Northwind Host", the longer name wins.

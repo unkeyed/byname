@@ -21,13 +21,13 @@ const faqs = [
   <p>{faqs[0].a}</p>
 
   <h2>Ask a buyer’s question</h2>
-  <p>Imagine you make a project tracker. A team split across three continents might ask, “How do you plan a sprint across time zones?” Asking about your product by name would give away the very thing you want to measure.</p>
+  <p>A developer might ask, “Where can I host a Postgres-backed API close to European users?” Leave your product’s name out of the question so you can tell whether ChatGPT brings it up on its own.</p>
   <p>Save the question under <strong>Settings → Questions</strong>. Choose the ChatGPT app under <strong>Settings → AI apps</strong>. Byname asks the question as written and keeps the answer, the brands it names and the pages it cites.</p>
 
   <h2>Find the gap in the answer</h2>
   <p>Open <strong>AI answers → Missed questions</strong> and select <strong>Read answers</strong>. In <strong>Evidence and next steps</strong>, look for a page that explains how another product solves your buyer’s problem. What did that page teach the reader?</p>
   <ReportFigure name="missed" />
-  <p>In the Northstar example, a guide mentions Linear and Asana. A useful page for the same reader might show how to collect estimates before a meeting, hand work across time zones and handle late changes without waking the whole team.</p>
+  <p>In the Unkey example, the answers recommend Fly.io and AWS. A guide for this reader could show how to choose a region near their database, deploy a small API there and measure request times from Europe.</p>
 
   <h2>Write the page you’d want to find</h2>
   <p>Answer the question in the opening paragraph. Walk through a real example, name the limits and link to the steps a reader would need to try it. <strong>Prompt for your agent</strong> turns the saved answers and sources into a writing brief.</p>
@@ -35,7 +35,7 @@ const faqs = [
 
   <h2>{faqs[1].q}</h2>
   <p>{faqs[1].a}</p>
-  <p>Return to the missed question, select <strong>Link a published page</strong>, paste its URL and save. The <a href="/docs/handled">Handled tab</a> counts later answers that cite your page across all questions and apps. <strong>Named you</strong> compares answers to the original question before and after you linked the page.</p>
+  <p>Return to the missed question, select <strong>Link a published page</strong>, paste its URL and save. The <a href="/docs/handled">Handled tab</a> counts later answers that cite your page across all questions and apps. <strong>Named you on this question</strong> compares answers to the original question before and after you linked the page.</p>
   <ReportFigure name="handled" />
   <p>If ChatGPT cites your guide without mentioning your product, read the answer again. You may have explained the process well while leaving out where your product helps. If it names you, check what it actually recommends.</p>
 

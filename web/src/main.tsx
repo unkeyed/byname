@@ -7,7 +7,6 @@ import { entityOf } from "./api";
 import { lazyPage, Spinner } from "./ui";
 import "@fontsource-variable/geist";
 import "@fontsource-variable/geist-mono";
-import "@fontsource-variable/newsreader/opsz.css";
 import "./index.css";
 
 // Sign-in, setup and consent can render without downloading the reporting app.

@@ -1,41 +1,37 @@
 ---
 import Screenshot from "./Screenshot.astro";
-import week from "../assets/tour/this-week.webp";
-import weekPhone from "../assets/tour/this-week-phone.webp";
-import traffic from "../assets/tour/traffic.webp";
-import trafficPhone from "../assets/tour/traffic-phone.webp";
-import changes from "../assets/tour/changes.webp";
-import changesPhone from "../assets/tour/changes-phone.webp";
-import crawlers from "../assets/tour/crawlers.webp";
-import crawlersPhone from "../assets/tour/crawlers-phone.webp";
-import social from "../assets/tour/social.webp";
-import socialPhone from "../assets/tour/social-phone.webp";
+import { screenshots } from "../lib/screenshots";
 
 const views = [
   {
-    id: "week", title: "This week", wide: week, phone: weekPhone, docs: "scores",
+    id: "answers", title: "Questions", ...screenshots("questions"), docs: "scores",
+    description: "Compare rankings across AI apps. Open a question to read the saved answer and follow its sources.",
+    alt: "Three of four answers named Unkey. ChatGPT’s saved answer links to Unkey and Fly.io documentation.",
+  },
+  {
+    id: "week", title: "This week", ...screenshots("this-week"), docs: "scores",
     description: "See how often AI recommends you, which answers link back and what to work on next.",
-    alt: "Northstar’s weekly dashboard. AI named Northstar in 69% of answers and linked to its site in 34%.",
+    alt: "Unkey’s weekly dashboard. AI named Unkey in 69% of answers and linked to its site in 34%.",
   },
   {
-    id: "search", title: "Search", wide: traffic, phone: trafficPhone, docs: "search",
+    id: "search", title: "Search", ...screenshots("traffic"), docs: "search",
     description: "Track clicks, appearances and rankings from Google Search Console and Bing Webmaster Tools.",
-    alt: "Search traffic for Northstar. Google recorded 14,836 clicks and 439,175 appearances over 28 days.",
+    alt: "Search traffic for Unkey. Google recorded 14,836 clicks and 439,175 appearances over 28 days.",
   },
   {
-    id: "changes", title: "Site changes", wide: changes, phone: changesPhone, docs: "changes",
+    id: "changes", title: "Site changes", ...screenshots("changes"), docs: "changes",
     description: "Compare edited pages with untouched ones after Google crawls them. Results are experimental.",
-    alt: "Site changes in Byname. The weekly planning guide is still waiting for Google’s first crawl.",
+    alt: "Site changes in Byname. The API hosting guide is still waiting for Google’s first crawl.",
   },
   {
-    id: "crawlers", title: "AI crawlers", wide: crawlers, phone: crawlersPhone, docs: "crawlers",
+    id: "crawlers", title: "AI crawlers", ...screenshots("crawlers"), docs: "crawlers",
     description: "See which pages AI crawlers request to answer questions, build a search index or train a model.",
-    alt: "Northstar’s crawler report separates visits for live questions, search indexing and training.",
+    alt: "Unkey’s crawler report separates visits for live questions, search indexing and training.",
   },
   {
-    id: "social", title: "Social", wide: social, phone: socialPhone, docs: "social",
+    id: "social", title: "Social", ...screenshots("social"), docs: "social",
     description: "Read public mentions across seven networks. Exclude your team’s accounts from the daily or weekly digest.",
-    alt: "Northstar’s social inbox with 12 new mentions, including a Reddit post about switching project trackers.",
+    alt: "Unkey’s social inbox with 12 new mentions, including a Reddit question about API keys.",
   },
 ];
 ---
@@ -60,7 +56,7 @@ const views = [
         </div>
       ))}
     </div>
-    <p class="tour-note">Northstar workspace · Example data</p>
+    <p class="tour-note">Unkey workspace · Example data</p>
   </div>
 </section>
 

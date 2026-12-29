@@ -1,62 +1,18 @@
 ---
 import Base from "../layouts/Base.astro";
-import Star from "../components/Star.astro";
+import TraceHero from "../components/TraceHero.astro";
 import AppCoverage from "../components/AppCoverage.astro";
 import AnswerReport from "../components/AnswerReport.astro";
 import CheckExamples from "../components/CheckExamples.astro";
 import ProductTour from "../components/ProductTour.astro";
 import Install from "../components/Install.astro";
-import night from "../assets/observatory-night.avif";
-import portrait from "../assets/observatory-portrait.avif";
-import smallPortrait from "../assets/observatory-portrait-small.avif";
-import nightFallback from "../assets/observatory-night.webp";
-import portraitFallback from "../assets/observatory-portrait.webp";
 import "../styles/landing.css";
 import { questions } from "../lib/home";
-import { home, repo } from "../lib/site";
-
-// Short landscape viewports use the wide composition, even on a phone.
-const portraitSet = `${smallPortrait.src} ${smallPortrait.width}w, ${portrait.src} ${portrait.width}w`;
-const portraitSizes = "max(100vw, 54vh)";
-const narrow = "(max-width: 559px), (max-width: 759px) and (min-height: 521px)";
-const wide = "(min-width: 760px), (min-width: 560px) and (max-height: 520px)";
+import { home } from "../lib/site";
 ---
 <Base page={home} faqs={questions} bodyClass="home">
-<Fragment slot="head">
-  <link rel="preload" as="image" type="image/avif" media={narrow} imagesrcset={portraitSet} imagesizes={portraitSizes} fetchpriority="high" />
-  <link rel="preload" as="image" type="image/avif" media={wide} href={night.src} fetchpriority="high" />
-</Fragment>
 <main id="main">
-  <section class="night" id="top" aria-labelledby="hero-title">
-    <picture class="sky">
-      <source media={narrow} type="image/avif" srcset={portraitSet} sizes={portraitSizes} width={portrait.width} height={portrait.height} />
-      <source media={narrow} type="image/webp" srcset={portraitFallback.src} width={portraitFallback.width} height={portraitFallback.height} />
-      <source type="image/avif" srcset={night.src} />
-      <img src={nightFallback.src} width={night.width} height={night.height} alt="" fetchpriority="high" />
-    </picture>
-    <div class="night-lights" aria-hidden="true">
-      <i></i><i></i><i></i><i></i>
-    </div>
-    <div class="wrap night-copy">
-      <p class="eyebrow">
-        <Star />
-        Open source AI visibility tracker
-      </p>
-      <h1 id="hero-title">When buyers <br class="phone-break" />ask AI,<br class="wide-break" /> does it say <em>your name?</em></h1>
-      <p class="night-lede">Byname tracks which products ChatGPT, Google AI Mode and Gemini recommend, where you rank and which pages they cite.</p>
-      <div class="night-actions">
-        <a class="btn" href="#questions">
-          Explore the report
-          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2v15M4 11l6 6 6-6" /></svg>
-        </a>
-        <a class="repo" href={repo}>
-          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.4.5 0 5.9 0 12.5c0 5.3 3.4 9.8 8.2 11.4.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.4-4-1.4-.5-1.4-1.3-1.8-1.3-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.9 1.2 1.9 1.2 1.1 1.9 2.8 1.4 3.4 1.1.1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.3-3.2-.1-.3-.6-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.6 11.6 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.7 1.7.2 2.9.1 3.2.8.8 1.3 1.9 1.3 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.2c0 .3.2.7.8.6A12 12 0 0 0 12 .5Z" /></svg>
-          <span><span class="repo-prefix">View on </span>GitHub</span>
-        </a>
-      </div>
-    </div>
-  </section>
-
+  <TraceHero />
   <AppCoverage />
   <AnswerReport />
 

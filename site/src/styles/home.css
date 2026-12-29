@@ -1,3 +1,42 @@
+/* Keep the launch video's original typesetting and drawn marks local to its scenes. */
+:root {
+  color-scheme: light dark;
+  --paper: #faf8f1;
+  --sheet: #fffefa;
+  --sheet-2: #f4f2e9;
+  --ink: #101e3d;
+  --ink-2: #3c475e;
+  --ink-3: #596278;
+  --rule: #d9dad7;
+  --rule-2: #b8bdc8;
+  --you: #234dc6;
+  --you-wash: rgb(35 77 198 / .075);
+  --instead: #ae4628;
+  --gold: #ffdfac;
+  --ivory: #fff9e9;
+  --navy: #041542;
+  --serif: "Newsreader Variable", "Newsreader", Georgia, "Times New Roman", serif;
+  --sans: "Instrument Sans Variable", "Instrument Sans", ui-sans-serif, system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --shadow: 0 1px 0 rgb(21 19 15 / .04), 0 2px 6px rgb(21 19 15 / .05), 0 18px 40px -18px rgb(21 19 15 / .22);
+  --shadow-sm: 0 1px 0 rgb(21 19 15 / .04), 0 1px 3px rgb(21 19 15 / .06), 0 8px 20px -12px rgb(21 19 15 / .2);
+  --radius: 14px;
+}
+body { font-size: 17px; }
+h1, h2 { font-family: var(--serif); font-weight: 400; font-optical-sizing: auto; letter-spacing: -.022em; }
+h1 em, h2 em { font-style: italic; letter-spacing: -.01em; color: inherit; }
+.logo { display: inline-flex; align-items: baseline; font: 500 33px/1 var(--serif); letter-spacing: -.045em; padding: .14em .2em 0 0; text-decoration: none; }
+.logo .mk { margin-left: 1px; --sw: 1.8; }
+.mk { position: relative; display: inline-block; }
+.mk-svg { position: absolute; overflow: visible; pointer-events: none; z-index: 1; }
+.mk-svg path, path.draw {
+  fill: none; stroke: var(--tone, var(--you)); stroke-width: var(--sw, 2.2); stroke-linecap: round; stroke-linejoin: round;
+  stroke-dasharray: 1; stroke-dashoffset: 1;
+  /* A round cap at the dash boundary leaves a dot at the start, so the stroke stays transparent until it begins. */
+  opacity: 0;
+}
+[data-tone="instead"], .instead { --tone: var(--instead); }
+
 /* Paper sheets and reports used by launch-video/launch.html. */
 .desk { position: relative; }
 .ghost { position: absolute; inset: 0 0 64px; border-radius: var(--radius); background: var(--sheet); box-shadow: var(--shadow-sm); }

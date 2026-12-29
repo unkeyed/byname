@@ -1,0 +1,102 @@
+---
+import AppMark from "./AppMark.astro";
+import stack from "../assets/trace-stack.svg?url";
+import { apps, questions, verdict } from "../lib/sample-report";
+import "../styles/trace.css";
+
+// Use the report's own answers. The four diagram lanes are a preview,
+// not a second set of rankings to keep in sync with the report.
+const topic = 2;
+const example = questions[topic];
+const lanes = apps.slice(0, 4).map(({ name, icon }, i) => {
+  const y = 78 + i * 78;
+  const x = i === 0 || i === 3 ? 227 : 300;
+  const mid = 164 + i * 20;
+  const row = 146 + i * 48;
+  const column = 53 + i * 82;
+  const center = 147 + i * 20;
+  return {
+    name: name.replace(/ app$/, ""), icon, result: example.answers[i], x, y,
+    desktop: `M${x} ${y}h82 C435 ${y} 392 ${mid} 482 ${mid} H684 C818 ${mid} 789 ${row} 898 ${row} H920`,
+    phone: `M${column} 45 V62 C${column} 92 ${center} 94 ${center} 129 V186 C${center} 229 ${column} 209 ${column} 275`,
+  };
+});
+---
+<section class="trace wrap" id="top" aria-labelledby="hero-title">
+  <div class="trace-copy">
+    <p class="eyebrow">
+      <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+        <circle cx="4" cy="4" r="2.4" /><circle cx="16" cy="4" r="2.4" /><circle cx="10" cy="16" r="2.4" />
+        <path d="M4 6.5v1Q4 10 7 10h6q3 0 3-2.5v-1m-6 3.5v3.5" />
+      </svg>
+      Open source <span>/</span> Self-hosted
+    </p>
+    <h1 id="hero-title">Trace every <em>AI mention.</em></h1>
+    <p class="trace-lede">Ask the same question across AI apps. See where your product ranks and read the sources behind each answer.</p>
+    <div class="trace-actions">
+      <a class="btn" href="#deploy">Deploy Byname
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 10h15m-6-6 6 6-6 6" /></svg>
+      </a>
+      <a class="btn trace-secondary" href="#questions">Explore the report
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 16 16 4M5 4h11v11" /></svg>
+      </a>
+    </div>
+  </div>
+  <figure class="trace-board" data-nosnippet>
+    <div class="trace-corners" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <div class="trace-stage">
+      {(["desktop", "phone"] as const).map(layout =>
+        <svg class:list={["trace-lines", layout]} viewBox={layout === "desktop" ? "0 0 1228 388" : "0 0 352 342"} preserveAspectRatio="none" fill="none" aria-hidden="true">
+          {lanes.map((lane, i) =>
+            <g style={{ "--lane": i }}>
+              <path d={lane[layout]} class="trace-wire" />
+              <path d={lane[layout]} class="trace-packet" pathLength="100" />
+              {layout === "desktop" && <circle cx={lane.x + 64} cy={lane.y} r="3.2" />}
+            </g>
+          )}
+        </svg>
+      )}
+      <div class="trace-inputs" aria-hidden="true">
+        {lanes.map(({ x, y, icon }, i) => (
+          <span style={{ "--x": x / 12.28 + "%", "--y": y / 3.88 + "%", "--lane": i }}>
+            <AppMark name={icon} size={29} />
+          </span>
+        ))}
+      </div>
+      <img class="trace-stack" src={stack} width="300" height="244" alt="" fetchpriority="high" />
+      <div class="trace-results">
+        <div class="trace-label"><b>Unkey</b><span>Rank</span></div>
+        {lanes.map(({ name, icon, result }, i) => (
+          <a href="#questions" data-report-app={i} data-report-topic={topic}
+            aria-label={`${name}, ${verdict(result)}. Read example answer`} style={{ "--lane": i }}>
+            <AppMark name={icon} size={18} />
+            <span>{name}</span>
+            <strong class:list={{ absent: !result.position }}>{result.position ? `#${result.position}` : "—"}</strong>
+          </a>
+        ))}
+      </div>
+    </div>
+    <figcaption>
+      <span><b>Example</b> <span class="trace-question">{example.question}</span></span>
+      <button class="trace-play" type="button" aria-label="Pause animation" hidden>
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+          <path class="pause" d="M4 3h3v10H4zm5 0h3v10H9z" />
+          <path class="play" d="M4 2v12l10-6z" />
+        </svg>
+      </button>
+    </figcaption>
+  </figure>
+</section>
+<script>
+  const board = document.querySelector<HTMLElement>(".trace-board")!;
+  const button = board.querySelector<HTMLButtonElement>(".trace-play")!;
+  button.hidden = false;
+  button.addEventListener("click", () => {
+    const paused = board.toggleAttribute("data-paused");
+    button.setAttribute("aria-label", paused ? "Play animation" : "Pause animation");
+  });
+  if ("IntersectionObserver" in window) {
+    const observer = new IntersectionObserver(([entry]) => board.toggleAttribute("data-offscreen", !entry.isIntersecting));
+    observer.observe(board);
+  }
+</script>

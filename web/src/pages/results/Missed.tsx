@@ -10,7 +10,7 @@ import { AgentPromptButton } from "./AgentPrompt";
 import { HandledList, MarkedPages, MarkHandled } from "./Handled";
 import { AnalyticsActions } from "./AnalyticsActions";
 import { ViewHeader } from "./Header";
-import { Instead } from "./Questions";
+import { Instead } from "./QuestionsTable";
 import { Tabs, useTab } from "./Tabs";
 
 const tabs = [
@@ -78,7 +78,7 @@ export function SourcesPage() {
 /** How many AI apps left you out. */
 function MissedIn({ gap }: { gap: Gap }) {
   return (
-    <span className="shrink-0 self-start rounded-control bg-warn-soft px-2 py-1 text-xs leading-tight font-medium text-warn">
+    <span className="inline-flex shrink-0 items-center gap-1 rounded-inner bg-warn-soft px-2 py-1 text-xs font-medium text-warn">
       Missed in <span className="tabular-nums">{gap.engines - gap.named}</span> of <span className="tabular-nums">{gap.engines}</span> app/model series
     </span>
   );
@@ -131,14 +131,13 @@ function WhatToDo({ gap, pitch }: { gap: Gap; pitch: Map<string, SourcePage[]> }
   const linked = new Set(gap.pairs.filter((p) => !p.named).flatMap((p) => p.links));
   const pages = [...new Map(names.flatMap((n) => pitch.get(n) ?? []).filter((p) => linked.has(p.url)).map((p) => [p.url, p])).values()].slice(0, 2);
   return (
-    <div className="rounded-control bg-subtle px-2.5 py-2 text-xs">
-      <span className="font-medium">What to do: </span>
+    <div className="max-w-3xl rounded-control border-l-2 border-accent bg-accent-soft/60 px-3 py-2.5 text-sm leading-relaxed text-muted">
       {names.length > 0 ? (
         <>
-          AI named {andList(names.slice(0, 3))} instead.{" "}
+          The answers recommend {andList(names.slice(0, 3))}.{" "}
           {pages.length > 0 ? (
             <>
-              Its answers link to{" "}
+              They cite{" "}
               {pages.map((p, i) => (
                 <span key={p.url}>
                   {i > 0 && " and "}
@@ -147,7 +146,7 @@ function WhatToDo({ gap, pitch }: { gap: Gap; pitch: Map<string, SourcePage[]> }
                   </a>
                 </span>
               ))}
-              , which {pages.length === 1 ? "names" : "name"} them and not you. Ask {pages.length === 1 ? "that site" : "those sites"} to include you, and write a page on your site that answers this question.
+              , which {pages.length === 1 ? "mentions" : "mention"} your competition. Ask {pages.length === 1 ? "that site" : "those sites"} to include you. Publish your own answer with a comparison.
             </>
           ) : (
             "Write a page on your site that answers this question and says how you compare, so AI has something of yours to read and link to."
@@ -192,8 +191,8 @@ function MissedQuestions({ filter }: { filter: ResultsFilter }) {
           <ul className="divide-y divide-line border-t border-line">
             {all.map((g) => (
               <li key={g.question.id} className="group relative">
-                <div className="flex flex-col gap-2 px-4 py-3 sm:gap-3">
-                  <MissedIn gap={g} />
+                <div className="flex flex-col gap-2 px-4 py-4 sm:gap-3 md:px-5 md:py-5">
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-faint"><MissedIn gap={g} /> {g.question.group}</div>
                   <div className="min-w-0 flex-1 space-y-2">
                     <div className="min-w-0">
                       <button
@@ -202,13 +201,10 @@ function MissedQuestions({ filter }: { filter: ResultsFilter }) {
                           e.currentTarget.focus();
                           open(g);
                         }}
-                        className="text-left font-semibold text-fg hover:text-accent hover:underline"
+                        className="text-left text-base leading-snug font-semibold tracking-tight text-fg hover:text-accent hover:underline md:text-lg"
                       >
                         {g.question.text}
                       </button>
-                      <div className="flex flex-wrap items-center gap-x-2 text-xs text-faint">
-                        {g.question.group}
-                      </div>
                     </div>
                     <MarkedPages pages={g.pages} />
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted tabular-nums">
@@ -223,13 +219,15 @@ function MissedQuestions({ filter }: { filter: ResultsFilter }) {
                         </span>
                       )}
                     </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Button size="sm" variant="ghost" onClick={() => open(g)}>Read answers</Button>
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <Button size="sm" onClick={() => open(g)}>Read answers <Icon name="right" className="size-3.5" /></Button>
                       <AgentPromptButton question={g.question.id} run={gaps.data.run_id} filter={filter} />
                       <MarkHandled question={g.question.id} marked={g.pages.length > 0} />
                     </div>
-                    <details className="space-y-2 text-xs">
-                      <summary className="cursor-pointer py-1 font-medium text-accent">Evidence and next steps</summary>
+                    <details className="group/evidence space-y-2 text-xs">
+                      <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 font-medium text-accent md:min-h-8">
+                        Evidence and next steps <Icon name="down" className="size-3.5 group-open/evidence:rotate-180" />
+                      </summary>
                       <WhoNamedYou gap={g} />
                       {sources.isPending ? <p role="status">Checking cited pages…</p> : <WhatToDo gap={g} pitch={pitch} />}
                       <Searches pairs={g.pairs} />

@@ -9,11 +9,11 @@ import { useView } from "../view";
 
 type Destination = { label: string; to: string; icon: IconName; group?: string; description?: string };
 
-export function QuickNav({ rail, onNavigate }: { rail?: boolean; onNavigate?: () => void }) {
+export function QuickNav({ header, onNavigate }: { header?: boolean; onNavigate?: () => void }) {
   const [open, setOpen] = useState(false);
   const ref = useModal(open);
   useEffect(() => {
-    if (!rail) return;
+    if (!header) return;
     const onKey = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== "k" || e.altKey || e.shiftKey || e.defaultPrevented) return;
       if (document.querySelector("dialog[open]") && !ref.current?.open) return;
@@ -22,7 +22,7 @@ export function QuickNav({ rail, onNavigate }: { rail?: boolean; onNavigate?: ()
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [rail, ref]);
+  }, [header, ref]);
   return (
     <>
       <button
@@ -31,11 +31,11 @@ export function QuickNav({ rail, onNavigate }: { rail?: boolean; onNavigate?: ()
         aria-label="Go to page"
         aria-keyshortcuts="Control+k Meta+k"
         title="Go to page"
-        className={cx("flex h-11 w-full items-center gap-3 rounded-control px-3 text-sm text-muted transition-colors hover:bg-subtle hover:text-fg md:h-9", rail && "max-lg:justify-center max-lg:px-0")}
+        className={cx("flex h-11 w-full items-center gap-2 rounded-control px-3 text-sm text-faint transition-colors hover:bg-subtle hover:text-fg md:h-9", header && "border border-line-strong bg-surface shadow-raised")}
       >
-        <Icon name="command" className="size-[18px]" />
-        <span className={cx(rail && "hidden lg:inline")}>Go to page</span>
-        {rail && <kbd aria-hidden="true" data-shortcut={/Mac|iPad/.test(navigator.platform) ? "⌘ K" : "Ctrl K"} className="ml-auto hidden rounded-inner border border-line px-1.5 font-sans text-2xs text-muted before:content-[attr(data-shortcut)] lg:block" />}
+        <Icon name="search" className="size-4" />
+        <span>Go to page</span>
+        {header && <kbd aria-hidden="true" data-shortcut={/Mac|iPad/.test(navigator.platform) ? "⌘ K" : "Ctrl K"} className="ml-auto rounded-inner border border-line px-1.5 font-sans text-2xs text-muted before:content-[attr(data-shortcut)]" />}
       </button>
       <dialog
         ref={ref}

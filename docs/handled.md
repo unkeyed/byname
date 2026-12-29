@@ -25,8 +25,8 @@ Only answers given after you mark the page count. A link from an earlier check i
 The **Handled** tab lists every marked page, most recently marked first. Each one shows:
 
 - The question and the page, when it was marked and by whom.
-- **Linked in** how many answers, across how many questions, and which AI apps linked to it. Every answer counts, for any question and from any AI app, not only answers to the question you marked. A page that answers one question often gets linked from others.
-- **Named you**, before and now. Before is how many of the question's answers named you on the last check before the mark. Now is the same for the latest check since. Answers that failed are left out of both.
+- **Citations across all questions** counts how many answers linked to the page and shows the number of distinct questions and the apps that cited it. A page that answers one question often gets linked from others.
+- **Named you on this question** compares how often the original question’s answers named you in the last check before you marked the page and the latest check since. Both counts exclude failed answers.
 
 Click a question to open its drawer, with every answer and the pages each one linked to.
 

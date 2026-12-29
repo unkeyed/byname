@@ -2,7 +2,7 @@
 
 Follow changes in AI answers, search traffic and social mentions in Byname, by email, in Slack or through a webhook.
 
-Open the bell at the top of the sidebar, or at the top right on a phone, to see your notifications. The badge shows how many are unread. Opening a notification marks it as read and takes you to the details.
+Select the bell at the top right to see your notifications. The badge shows how many are unread. Opening a notification marks it as read and takes you to the details.
 
 An Admin can set up delivery under **Settings > Notification delivery** or during onboarding in **Schedule and spend caps**. Until then, notifications stay in the app. The API calls a notification an alert, as in `GET /v1/alerts`.
 

@@ -46,7 +46,7 @@ export function metadata(page: SitePage, faqs: FAQ[]) {
   const collection = ["/blog", "/alternatives", docsIndex.path].includes(page.path);
   const title = page.metaTitle ?? `${page.title} · Byname`;
   const socialTitle = home ? `Byname · ${page.title}` : page.date ? page.title : title;
-  const imageAlt = `“${page.cardTitle ?? page.title}” beside Byname’s mountain observatory at night.`;
+  const imageAlt = `“${page.cardTitle ?? page.title}” beside Byname’s blue stack of connected layers.`;
   const webPage = {
     "@type": collection ? "CollectionPage" : "WebPage",
     "@id": url + "#webpage",

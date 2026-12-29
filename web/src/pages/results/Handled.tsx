@@ -131,7 +131,7 @@ export function HandledList() {
     return <Card className="px-4 py-10 text-center text-sm text-muted">No question is marked as handled yet. Once you publish a page that answers a missed question, mark it there.</Card>;
   return (
     <Card>
-      <CardHeader title={`${pages.length} marked ${pages.length === 1 ? "page" : "pages"}`} description="Every AI answer since a page was marked that links to it, for any question." />
+      <CardHeader title={`${pages.length} marked ${pages.length === 1 ? "page" : "pages"}`} description="Track which answers cite a page after you link it to a question." />
       <ul className="divide-y divide-line border-t border-line">
         {pages.map((p) => (
           <HandledRow key={p.id} page={p} />
@@ -149,37 +149,38 @@ function HandledRow({ page: p }: { page: HandledPage }) {
   const unmark = useUnmark();
   const apps = [...new Set(p.linked.pairs.map((pair) => labels.surfaceTitle(pair.surface)))];
   return (
-    <li className="flex gap-3 px-4 py-3">
-      <div className="min-w-0 flex-1 space-y-1.5">
-        <button type="button" onClick={() => view.set({ q: p.question.id, qa: null, qv: null }, { push: true })} className="-my-3 py-3 text-left font-medium hover:underline md:my-0 md:py-0">
+    <li className="relative px-4 py-5 md:p-6">
+      <div className="min-w-0 space-y-3">
+        <button type="button" onClick={() => view.set({ q: p.question.id, qa: null, qv: null }, { push: true })} className="block max-w-3xl pr-10 text-left text-base leading-snug font-semibold tracking-tight hover:text-accent hover:underline md:text-lg">
           {p.question.text}
         </button>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
-          <a href={p.url} target="_blank" rel="noreferrer noopener" className="font-medium text-fg underline-offset-2 hover:underline [overflow-wrap:anywhere]">
-            {pageLabel(p.url)}
+          <a href={p.url} target="_blank" rel="noreferrer noopener" className="inline-flex min-h-6 items-center gap-1 font-medium text-accent underline-offset-2 hover:underline [overflow-wrap:anywhere]">
+            {pageLabel(p.url)} <Icon name="external" className="size-3.5" />
           </a>
           <span>
             Marked {shortDay(p.added_at)}
             {p.added_by && ` by ${p.added_by}`}
           </span>
         </div>
-        <p className="text-xs">
-          {p.linked.answers === 0 ? (
-            <span className="text-muted">Not linked yet. Byname looks for it in every answer from the next check on.</span>
-          ) : (
-            <>
-              <span className="font-medium text-success">
-                Linked in {answers(p.linked.answers)} across {p.linked.questions} {p.linked.questions === 1 ? "question" : "questions"}
-              </span>
-              <span className="text-muted"> by {andList(apps)}</span>
-            </>
-          )}
-        </p>
-        <Named page={p} />
+        <div className="grid gap-4 rounded-control border border-line bg-sidebar p-4 md:grid-cols-2 md:gap-8">
+          <div className="space-y-1 text-sm">
+            <h3 className="text-xs font-medium text-muted">Citations across all questions</h3>
+            {p.linked.answers === 0 ? (
+              <span className="text-muted">Not linked yet. Byname looks for it in every answer from the next check on.</span>
+            ) : (
+              <>
+                <p className="text-lg font-semibold tracking-tight tabular-nums">{answers(p.linked.answers)} across {p.linked.questions} {p.linked.questions === 1 ? "question" : "questions"}</p>
+                <p className="text-xs text-muted">{andList(apps)}</p>
+              </>
+            )}
+          </div>
+          <Named page={p} />
+        </div>
         <ErrorNote error={unmark.error} />
       </div>
       {canEdit && (
-        <Button size="sm" variant="ghost" icon aria-label={`Remove ${pageLabel(p.url)}`} title="Remove" onClick={() => unmark.mutate(p.id)} disabled={unmark.isPending} className="-mt-1">
+        <Button size="sm" variant="ghost" icon aria-label={`Remove ${pageLabel(p.url)}`} title="Remove" onClick={() => unmark.mutate(p.id)} disabled={unmark.isPending} className="absolute top-3 right-2 md:top-4 md:right-4">
           <Icon name="x" className="size-3.5" />
         </Button>
       )}
@@ -193,10 +194,17 @@ function Named({ page: p }: { page: HandledPage }) {
   if (!p.before && !p.now) return null;
   const up = p.before && p.now && p.now.named / Math.max(p.now.answered, 1) > p.before.named / Math.max(p.before.answered, 1);
   return (
-    <p className="text-xs text-muted tabular-nums">
-      <span className="font-medium text-fg">Named you:</span> {p.before ? `before ${of(p.before)}` : "no check before"}
-      {" → "}
-      <span className={cx(up && "font-medium text-success")}>{p.now ? `now ${of(p.now)}` : "no check since"}</span>
-    </p>
+    <div className="space-y-1 border-line max-md:border-t max-md:pt-4 md:border-l md:pl-6">
+      <h3 className="text-xs font-medium text-muted">Named you on this question</h3>
+      <p className="flex items-center gap-3 text-lg font-semibold tracking-tight tabular-nums">
+        <span className="text-muted">{p.before ? of(p.before) : "No earlier check"}</span>
+        <Icon name="arrow" className="size-4 text-faint" />
+        <span className={cx(up && "text-success")}>{p.now ? of(p.now) : "No check yet"}</span>
+      </p>
+      <p className="text-xs text-muted">
+        {p.before && `Before · ${shortDay(p.before.run_started_at)}`}
+        {p.now && `${p.before ? "   /   " : ""}Latest · ${shortDay(p.now.run_started_at)}`}
+      </p>
+    </div>
   );
 }

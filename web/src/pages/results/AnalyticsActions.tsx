@@ -24,14 +24,14 @@ function exportCsv(csv: Csv, slug: string, brand: string, scope: string, page: s
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function AnalyticsActions({ page, scope, csv, exportLabel }: { page: string; scope: string; csv?: Csv; exportLabel?: string }) {
+export function AnalyticsActions({ page, scope, csv, exportLabel, compact }: { compact?: boolean; page: string; scope: string; csv?: Csv; exportLabel?: string }) {
   const entity = useEntity();
   const user = useMe().data?.user_id;
   const storageKey = `byname:saved-views:${user}:${entity.slug}:${page}`;
-  return <Actions key={storageKey} storageKey={storageKey} slug={entity.slug} brand={entity.current?.name ?? entity.slug} page={page} scope={scope} csv={csv} exportLabel={exportLabel} />;
+  return <Actions key={storageKey} storageKey={storageKey} slug={entity.slug} brand={entity.current?.name ?? entity.slug} page={page} scope={scope} csv={csv} exportLabel={exportLabel} compact={compact} />;
 }
 
-function Actions({ storageKey, slug, brand, page, scope, csv, exportLabel = "Export CSV" }: { storageKey: string; slug: string; brand: string; page: string; scope: string; csv?: Csv; exportLabel?: string }) {
+function Actions({ storageKey, slug, brand, page, scope, csv, exportLabel = "Export CSV", compact }: { compact?: boolean; storageKey: string; slug: string; brand: string; page: string; scope: string; csv?: Csv; exportLabel?: string }) {
   const location = useLocation();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
@@ -46,7 +46,7 @@ function Actions({ storageKey, slug, brand, page, scope, csv, exportLabel = "Exp
     }
   });
   const params = new URLSearchParams(location.search);
-  for (const drawer of ["q", "qa", "qv", "qbefore", "qafter", "eng", "chg"]) params.delete(drawer);
+  for (const drawer of ["q", "qa", "inspect", "qv", "qbefore", "qafter", "eng", "chg"]) params.delete(drawer);
   const save = (next: SavedView[]) => {
     try {
       localStorage.setItem(storageKey, JSON.stringify(next));
@@ -59,11 +59,11 @@ function Actions({ storageKey, slug, brand, page, scope, csv, exportLabel = "Exp
   };
   return (
     <>
-      <Button size="sm" variant="ghost" aria-haspopup="dialog" onClick={() => setOpen(true)}>
-        <Icon name="bookmark" /><span className="max-md:sr-only">Saved views</span>
+      <Button size="sm" variant="ghost" icon={compact} title="Saved views" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+        <Icon name="bookmark" /><span className={compact ? "sr-only" : "max-md:sr-only"}>Saved views</span>
       </Button>
-      {csv && <Button size="sm" disabled={csv.rows.length === 0} onClick={() => exportCsv(csv, slug, brand, scope, page)}>
-        <Icon name="download" /><span className="max-md:sr-only">{exportLabel}</span>
+      {csv && <Button size="sm" icon={compact} variant={compact ? "ghost" : "secondary"} title={exportLabel} disabled={csv.rows.length === 0} onClick={() => exportCsv(csv, slug, brand, scope, page)}>
+        <Icon name="download" /><span className={compact ? "sr-only" : "max-md:sr-only"}>{exportLabel}</span>
       </Button>}
       <Dialog open={open} onClose={() => setOpen(false)} title="Saved views">
         <DialogBody>

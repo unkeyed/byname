@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 360" fill="none">
+  <defs>
+    <linearGradient id="face" x2=".8" y2="1">
+      <stop stop-color="#619aff"/><stop offset="1" stop-color="#1349f6"/>
+    </linearGradient>
+    <linearGradient id="edge">
+      <stop stop-color="#336af9"/><stop offset=".5" stop-color="#1243d7"/><stop offset="1" stop-color="#4481ff"/>
+    </linearGradient>
+    <filter id="shadow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="13"/>
+    </filter>
+    <path id="plate" d="M-118-10-18-63Q0-72 18-63L118-10Q136 0 118 10L18 63Q0 72-18 63L-118 10Q-136 0-118-10Z"/>
+    <g id="wire" stroke="#7da6ff" stroke-width="1.3">
+      <path d="M0 63h178c100 0 75 94 183 94h85M0 121h135c90 0 76 53 169 53h142M0 238h135c90 0 76-53 169-53h142M0 296h178c100 0 75-94 183-94h85"/>
+      <g fill="#2861ff" stroke="#fff" stroke-width="2.5">
+        <circle cx="200" cy="65" r="4.5"/><circle cx="305" cy="174" r="4.5"/>
+        <circle cx="245" cy="197" r="4.5"/><circle cx="308" cy="212" r="4.5"/>
+      </g>
+    </g>
+  </defs>
+  <use href="#wire"/><use href="#wire" transform="translate(960 0) scale(-1 1)"/>
+  <g transform="translate(480 149)">
+    <use href="#plate" y="77" fill="#1b56ff" opacity=".24" filter="url(#shadow)"/>
+    <use href="#plate" y="65" fill="#d7e5ff" stroke="#85adff"/>
+    <use href="#plate" y="54" fill="#f3f7ff" stroke="#85adff"/>
+    <use href="#plate" y="40" fill="#c5daff" stroke="#85adff"/>
+    <use href="#plate" y="29" fill="#f3f7ff" stroke="#85adff"/>
+    <use href="#plate" y="15" fill="#275fff" filter="url(#shadow)" opacity=".48"/>
+    <path fill="url(#edge)" d="M-127 0v15q0 5 9 10L-18 78Q0 87 18 78L118 25q9-5 9-10V0Z"/>
+    <use href="#plate" fill="url(#face)" stroke="#2054f6" stroke-width="2"/>
+    <use href="#plate" transform="scale(.984)" stroke="#99c0ff"/>
+    <path fill="white" transform="matrix(2.16 1.13 -2.16 1.13 0 -40.68)" d="M3 3h7v11l21-11v8L10 22v5l15-8v-1l7-4v9L10 35l-7-4Z"/>
+    <g fill="#ebf3ff"><circle cx="70" cy="43" r="2.4"/><circle cx="81" cy="37" r="2.4"/><circle cx="92" cy="31" r="2.4"/></g>
+  </g>
+</svg>

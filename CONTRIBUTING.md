@@ -84,7 +84,7 @@ npm run build   # or npm run dev to preview at localhost:4321
 
 The build generates social cards and crawls the standalone site on a temporary loopback port. Run `npm run check-seo` in `site/` to recheck the last build. It checks the sitemap, crawler access, internal links, metadata, structured data and image sizes without contacting production.
 
-For a new post or comparison, add its title, summary and dates to `site/src/lib/reading.ts`. For a doc with a short heading, give it a descriptive search and preview title in `site/src/lib/pages.ts`. The homepage and README share `site/src/assets/observatory-share.jpg`, made from `site/og-home.html`. The other previews use the same observatory illustration and local fonts at build time.
+For a new post or comparison, add its title, summary and dates to `site/src/lib/reading.ts`. For a doc with a short heading, give it a descriptive search and preview title in `site/src/lib/pages.ts`. Social cards use the local fonts and hero artwork in `site/src/lib/render-card.ts`. After a design change, build the site and copy `site/dist/client/og/home.jpg` to `docs/images/byname.jpg` for the README.
 
 ## Follow the house rules
 

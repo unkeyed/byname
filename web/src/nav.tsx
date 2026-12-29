@@ -1,6 +1,6 @@
-import { createContext, useContext } from "react";
+import { createContext, useContext, useLayoutEffect, useRef } from "react";
 import { Navigate, NavLink, Outlet, useLocation } from "react-router";
-import { cx, Icon, type IconName } from "./ui";
+import { cx, type IconName } from "./ui";
 import { useView } from "./view";
 
 export type SectionTab = { path: string; label: string; filters?: boolean };
@@ -16,11 +16,11 @@ export const mcpChecker = { to: "/mcp-checker", label: "MCP checker", icon: "plu
  * the date range and AI app filters, which follow you between them.
  */
 export const nav: NavItem[] = [
-  { to: "/", label: "This week", icon: "calendar" },
+  { to: "/", label: "This week", icon: "overview" },
   {
     to: "/ai",
     label: "AI answers",
-    icon: "sparkles",
+    icon: "conversations",
     filters: true,
     tabs: [
       { path: "visibility", label: "Visibility" },
@@ -34,14 +34,14 @@ export const nav: NavItem[] = [
   {
     to: "/search",
     label: "Search",
-    icon: "search",
+    icon: "globe",
     tabs: [
       { path: "traffic", label: "Traffic" },
       { path: "site-changes", label: "Site changes" },
       { path: "ai-crawlers", label: "AI crawlers" },
     ],
   },
-  { to: "/social", label: "Social", icon: "message" },
+  { to: "/social", label: "Social", icon: "at" },
   mcpChecker,
   { to: "/settings", label: "Settings", icon: "settings" },
 ];
@@ -67,28 +67,32 @@ export function Section({ item }: { item: NavItem }) {
   );
 }
 
-/** Keep the same destinations in the desktop tab bar and the phone's report picker. */
-export function SectionTabs({ item, onSelect }: { item: NavItem; onSelect?: () => void }) {
+/** Keep the current tab in view on phones, including on deep links. */
+export function SectionTabs({ item }: { item: NavItem }) {
   const view = useView();
   const query = item.filters ? view.filterSearch() : "";
+  const { pathname } = useLocation();
+  const ref = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const nav = ref.current;
+    const link = nav?.querySelector<HTMLElement>('a[aria-current="page"]');
+    if (nav && link && nav.scrollWidth > nav.clientWidth)
+      nav.scrollLeft = Math.max(0, (link.previousElementSibling as HTMLElement | null)?.offsetLeft ?? 0) - 16;
+  }, [pathname]);
+
   return (
-    <nav aria-label={item.label} data-load-visible className={onSelect ? "p-2" : "report-inset shrink-0 border-b border-line bg-bg"}>
-      <div className={onSelect ? "space-y-1" : "report-width flex flex-wrap gap-x-4 lg:gap-x-6"}>
+    <nav ref={ref} aria-label={item.label} data-load-visible className="report-inset relative shrink-0 overflow-x-auto border-b border-line bg-bg [scrollbar-width:none] max-md:[mask-image:linear-gradient(90deg,transparent,#000_1rem,#000_calc(100%_-_1.5rem),transparent)]">
+      <div className="report-width flex min-w-max gap-x-5 pr-4 lg:gap-x-8">
         {item.tabs!.map((t) => (
           <NavLink
             key={t.path}
             to={`${item.to}/${t.path}${t.filters === false ? "" : query}`}
-            onClick={onSelect}
             className={({ isActive }) => cx(
-              "flex items-center text-sm font-medium transition-colors",
-              onSelect ? "group min-h-12 justify-between rounded-control px-3" : "-mb-px h-10 border-b-2",
-              isActive
-                ? onSelect ? "bg-accent-soft text-accent" : "border-accent text-accent"
-                : "border-transparent text-muted hover:text-fg",
+              "flex h-11 items-center border-b-2 text-sm font-medium transition-colors focus-visible:-outline-offset-2 md:h-12",
+              isActive ? "border-accent text-accent" : "border-transparent text-muted hover:text-fg",
             )}
           >
             {t.label}
-            {onSelect && <Icon name="check" className="hidden size-4 group-aria-[current=page]:block" />}
           </NavLink>
         ))}
       </div>

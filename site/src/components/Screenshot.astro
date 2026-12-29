@@ -109,7 +109,7 @@ const { wide, phone, dark, phoneDark, alt, title } = Astro.props;
   .screenshot-dialog.large :global(img) { cursor: zoom-out; max-width: none; max-height: none; }
   .screenshot-dialog.large .plus { display: none; }
   :global(html:has(.screenshot-dialog[open])) { overflow: hidden; }
-  .screenshot-dialog button:focus-visible { outline-color: var(--gold); }
+  .screenshot-dialog button:focus-visible { outline-color: var(--on-code); }
   @media (max-width: 600px) {
     .screenshot { max-width: 360px; margin-inline: auto; }
     .expand { right: 10px; bottom: 10px; }

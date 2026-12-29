@@ -51,9 +51,9 @@ const intro = "Set up Byname, read your reports and connect the tools you use.";
 <style>
   search {
     position: relative;
-    max-width: min(450px, 54%);
+    max-width: 440px;
     margin-top: 27px;
-    color: var(--navy);
+    color: var(--ink);
   }
   search svg { position: absolute; left: 19px; top: calc(50% - 10px); pointer-events: none; }
   input {
@@ -61,14 +61,14 @@ const intro = "Set up Byname, read your reports and connect the tools you use.";
     width: 100%;
     height: 52px;
     padding: 0 20px 0 52px;
-    border-radius: 999px;
-    border: 1px solid transparent;
+    border-radius: 8px;
+    border: 1px solid var(--rule-2);
     color: inherit;
-    background: var(--ivory);
-    color-scheme: light;
+    background: var(--sheet);
+    box-shadow: var(--shadow-sm);
     font: 500 16px/1.3 var(--sans);
   }
-  input::placeholder { color: #475472; }
+  input::placeholder { color: var(--ink-3); }
   .empty { margin: 0; }
   .empty button { border: 0; background: none; color: var(--you); padding: 0; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
   @media (max-width: 759px) {

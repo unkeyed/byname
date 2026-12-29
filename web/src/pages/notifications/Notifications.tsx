@@ -5,7 +5,6 @@ import { api, type Alert, type AlertList, type EventKindName } from "../../api";
 import { keys, notificationCountKey, useIsAdmin, useNotifications, useRuns, useSurfaces } from "../../queries";
 import { Button, buttonClass, cx, EmptyState, ErrorNote, errorMessage, Icon, PageHeader, Pending, scrollArea, selectClass, useLoading } from "../../ui";
 import { useToast } from "../../components/Toaster";
-import { useEntity } from "../../routing";
 import { Segmented } from "../results/Header";
 import { NotificationCard, type CardContext } from "./cards";
 
@@ -55,7 +54,6 @@ function useMarkRead() {
 
 export function Notifications() {
   const admin = useIsAdmin();
-  const { current } = useEntity();
   const all = useNotifications();
   const runs = useRuns();
   const surfaces = useSurfaces();
@@ -101,7 +99,7 @@ export function Notifications() {
 
   return (
     <>
-      <PageHeader title="Notifications" context={current?.name}>
+      <PageHeader title="Notifications">
         {admin && (
           <Link to="/settings/notifications" className={buttonClass({ size: "sm" })}>
             <Icon name="settings" className="size-3.5" />

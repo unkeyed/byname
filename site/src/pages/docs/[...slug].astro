@@ -1,7 +1,6 @@
 ---
 import Base from "../../layouts/Base.astro";
 import DocsSidebar from "../../components/DocsSidebar.astro";
-import Star from "../../components/Star.astro";
 import ReportFigure from "../../components/ReportFigure.astro";
 import Prose from "../../components/Prose.astro";
 import "../../styles/docs.css";
@@ -38,7 +37,7 @@ const start = example ? content.indexOf("<h2 ") : -1;
           </details>
         )}
       </div>
-      <p class="eyebrow"><Star />{sectionOf(doc.id)}</p>
+      <p class="eyebrow">{sectionOf(doc.id)}</p>
       <Prose>
         {example && start !== -1 ? (
           <>

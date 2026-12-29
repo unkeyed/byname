@@ -1,24 +1,42 @@
 import { useQuery } from "@tanstack/react-query";
 import { api, type AnswerSummary, type Dot, type DotState, type PromptRow, type ResultsFilter, type Run, type RunRef } from "../../api";
 import { shortDay, useLabels } from "../../lines";
-import { keys, useAnsweredRuns, useSettings, useSurfaces } from "../../queries";
-import { Badge, Card, cx, EmptyState, ErrorNote, inputClass, Pending, RowButton, reportBody, ScrollX, selectClass, useLoading, useWide } from "../../ui";
+import { keys, useAnsweredRuns, useCan, useSettings, useSurfaces } from "../../queries";
+import { Badge, Card, cx, EmptyState, ErrorNote, Icon, inputClass, Pending, RowButton, reportBody, ScrollX, selectClass, useLoading, useWide } from "../../ui";
 import { runTime, useFilter, useView } from "../../view";
 import { AnalyticsActions } from "./AnalyticsActions";
 import { ViewHeader } from "./Header";
-import { CellMark, QuestionToolbar } from "./QuestionsTable";
-import { Tabs, useTab } from "./Tabs";
+import { CellMark, Instead, QuestionToolbar } from "./QuestionsTable";
+import { useTab } from "./Tabs";
+import { QuestionRanks } from "./QuestionRanks";
+import { RunNowButton } from "./RunNow";
 import { CountAnyway, LeftOutBadge } from "./Scoring";
 
 const tabs = [
-  { id: "questions", label: "By question" },
+  { id: "questions", label: "Questions" },
+  { id: "history", label: "Check history" },
   { id: "answers", label: "Every answer" },
 ] as const;
+
+function QuestionView() {
+  const tab = useTab(tabs);
+  const view = useView();
+  return (
+    <label className="relative inline-flex min-h-11 items-center gap-1.5 rounded-control text-lg font-semibold tracking-tight hover:text-accent has-focus-visible:outline-2 has-focus-visible:outline-ring md:min-h-9">
+      {tabs.find((t) => t.id === tab)?.label}
+      <Icon name="down" className="size-4 text-faint" />
+      <select aria-label="Question views" className="absolute inset-0 size-full cursor-pointer opacity-0" value={tab} onChange={(e) => view.set({ tab: e.target.value === "questions" ? null : e.target.value, inspect: null })}>
+        {tabs.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+      </select>
+    </label>
+  );
+}
 
 /** AI answers > Questions: every question, which AI apps name you, and every answer of the latest check. */
 export function Questions() {
   const view = useView();
   const settings = useSettings();
+  const canRun = useCan("runs:write");
   const runs = useAnsweredRuns();
   const { filter, ready } = useFilter();
   const tab = useTab(tabs);
@@ -27,7 +45,7 @@ export function Questions() {
 
   const selectedRun = runs.data?.find((r) => r.id === Number(view.get("run"))) ?? runs.data?.[0];
   let body;
-  if (runs.isPending || (tab === "questions" && !ready && !runs.isError)) body = <Pending />;
+  if (runs.isPending || (tab !== "answers" && !ready && !runs.isError)) body = <Pending />;
   else if (runs.isError) body = <ErrorNote error={runs.error} retry={runs.refetch} />;
   else if (!runs.data?.length || !selectedRun)
     body = (
@@ -35,21 +53,24 @@ export function Questions() {
         Once a check has run, every question shows here with the AI apps that named {brand}.
       </EmptyState>
     );
-  else if (tab === "questions") body = <QuestionList filter={filter} />;
+  else if (tab !== "answers") body = <QuestionList filter={filter} ranks={tab === "questions"} />;
   else body = <AnswerList run={selectedRun} runs={runs.data} filter={filter} />;
 
   return (
     <>
       <ViewHeader
         title="Questions"
-        range={tab === "questions"}
+        range={tab !== "answers"}
+        action={canRun && <RunNowButton />}
       />
-      <div className={reportBody}>
-        <div className="report-width space-y-4">
-          <Tabs label="Question views" tabs={tabs} current={tab} />
-          {body}
+      {tab === "questions" && selectedRun && ready ? body : (
+        <div className={reportBody}>
+          <div className="report-width space-y-4">
+            <QuestionView />
+            {body}
+          </div>
         </div>
-      </div>
+      )}
     </>
   );
 }
@@ -97,36 +118,25 @@ function DotKey({ runs }: { runs: RunRef[] }) {
   );
 }
 
-export function Instead({ names, max = 3 }: { names: string[]; max?: number }) {
-  if (names.length === 0) return <span className="text-xs text-faint">–</span>;
-  return (
-    <span className="flex flex-wrap gap-1.5" title={names.join(", ")}>
-      {names.slice(0, max).map((n) => (
-        <Badge key={n} tone="outline">
-          {n}
-        </Badge>
-      ))}
-      {names.length > max && <span className="text-xs text-muted">+{names.length - max}</span>}
-    </span>
-  );
-}
-
-function QuestionList({ filter }: { filter: ResultsFilter }) {
+function QuestionList({ filter, ranks }: { filter: ResultsFilter; ranks: boolean }) {
   const view = useView();
   const wide = useWide();
   const prompts = useQuery({ queryKey: keys.prompts(filter), queryFn: ({ signal }) => api.prompts(filter, signal) });
   const result = view.get("result");
   const latestID = prompts.data?.latest_run_id ?? 0;
-  const needsDetail = result === "linked" || result === "changed" || result === "gained" || result === "lost";
+  const needsDetail = ranks || result === "linked" || result === "changed" || result === "gained" || result === "lost";
   const detail = useQuery({
     queryKey: keys.questions(latestID, filter),
     queryFn: ({ signal }) => api.runs.questions(latestID, filter, signal),
     enabled: needsDetail && latestID > 0 && !prompts.isPlaceholderData,
   });
   if (prompts.isPending) return <Pending />;
-  if (prompts.isError) return <ErrorNote error={prompts.error} retry={prompts.refetch} />;
+  if (prompts.isError || prompts.data.rows.length === 0) {
+    const message = prompts.isError ? <ErrorNote error={prompts.error} retry={prompts.refetch} /> :
+      <Card className="px-4 py-10 text-center text-sm text-muted">No answers in this range. Widen the date range to see the questions.</Card>;
+    return ranks ? <div className={reportBody}><div className="report-width space-y-4"><QuestionView />{message}</div></div> : message;
+  }
   const { rows, runs, latest_run_id } = prompts.data;
-  if (rows.length === 0) return <Card className="px-4 py-10 text-center text-sm text-muted">No answers in this range. Widen the date range to see the questions.</Card>;
 
   const search = view.get("search").toLowerCase();
   const group = view.get("group");
@@ -157,32 +167,61 @@ function QuestionList({ filter }: { filter: ResultsFilter }) {
   if (sort === "best") shown.sort((a, b) => (a.best_position ?? Infinity) - (b.best_position ?? Infinity));
   const open = (r: PromptRow) => view.set({ q: r.question.id, qa: null, qv: null }, { push: true });
   const latest = runs[runs.length - 1];
+  const toolbar = (
+    <QuestionToolbar compact={ranks} groups={groups} outcomes={[
+      { id: "", label: "All results" },
+      { id: "missed", label: "Missed by an app or model" },
+      { id: "named", label: "Named you" },
+      { id: "never", label: "Never named you" },
+      { id: "linked", label: "Linked to your site" },
+      { id: "changed", label: "Changed since prior check" },
+      { id: "gained", label: "Gained a mention" },
+      { id: "lost", label: "Lost a mention" },
+      { id: "excluded", label: "Excluded from scores" },
+    ]} sorts={[
+      { id: "", label: "Question order" },
+      { id: "missed", label: "Most misses" },
+      { id: "best", label: "Best position" },
+      { id: "question", label: "Question A–Z" },
+    ]} />
+  );
+  const actions = (
+    <AnalyticsActions compact={ranks} page="questions" scope={`Check #${latest_run_id} · ${shortDay(latest.started_at)} · ${filter.surface ?? "All apps"} · ${filter.model ?? "All models"}`} csv={!prompts.isPlaceholderData && (!needsDetail || (detail.isSuccess && !detail.isPlaceholderData)) ? {
+      headers: ["Question", "Group", "App/model series that named you", "Answered series", "Best position", "Named instead", "Counts in scores"],
+      rows: shown.map((r) => [r.question.text, r.question.group, r.named_by.length, r.answered, r.best_position, r.instead.join(", "), r.question.counts_in_scores]),
+    } : undefined} />
+  );
+
+  if (ranks) return (
+    <QuestionRanks rows={shown} columns={detail.data?.columns ?? []} details={detailRows} stale={prompts.isPlaceholderData || detail.isPlaceholderData}>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 md:mb-5">
+        <div>
+          <div className="flex items-center gap-2">
+            <QuestionView />
+            <Badge>{shown.length === rows.length ? rows.length : `${shown.length} of ${rows.length}`}</Badge>
+          </div>
+          <p className="text-xs text-faint">Latest check #{latest_run_id} · {shortDay(latest.started_at)}</p>
+        </div>
+        <div className="flex shrink-0 items-center gap-1 md:order-last md:border-l md:border-line md:pl-2">
+          {actions}
+        </div>
+        <div className="ml-auto max-md:w-full">{toolbar}</div>
+      </div>
+      {detail.isPending && <Pending />}
+      {detail.isError && <ErrorNote error={detail.error} retry={detail.refetch} />}
+      {detail.isSuccess && detail.data.columns.length === 0 && (
+        <Card className="px-4 py-10 text-center text-sm text-muted">No answers for this selection. Try another AI app or date range.</Card>
+      )}
+    </QuestionRanks>
+  );
 
   return (
     <Card className={cx(prompts.isPlaceholderData && "opacity-60")}>
-      <QuestionToolbar groups={groups} outcomes={[
-        { id: "", label: "All results" },
-        { id: "missed", label: "Missed by an app or model" },
-        { id: "named", label: "Named you" },
-        { id: "never", label: "Never named you" },
-        { id: "linked", label: "Linked to your site" },
-        { id: "changed", label: "Changed since prior check" },
-        { id: "gained", label: "Gained a mention" },
-        { id: "lost", label: "Lost a mention" },
-        { id: "excluded", label: "Excluded from scores" },
-      ]} sorts={[
-        { id: "", label: "Question order" },
-        { id: "missed", label: "Most misses" },
-        { id: "best", label: "Best position" },
-        { id: "question", label: "Question A–Z" },
-      ]} />
+      {toolbar}
       <div className="flex items-center justify-between gap-2 border-b border-line px-3 pb-2 md:px-4">
         <p className="text-xs text-muted">{needsDetail && !detail.isSuccess ? `${rows.length} questions` : `${shown.length} of ${rows.length} questions`} <span className="block md:inline"><span className="max-md:hidden">· </span>Latest check #{latest_run_id}, {shortDay(latest.started_at)}</span></p>
         <div className="flex shrink-0 gap-1">
-          <AnalyticsActions page="questions" scope={`Check #${latest_run_id} · ${shortDay(latest.started_at)} · ${filter.surface ?? "All apps"} · ${filter.model ?? "All models"}`} csv={!prompts.isPlaceholderData && (!needsDetail || (detail.isSuccess && !detail.isPlaceholderData)) ? {
-            headers: ["Question", "Group", "App/model series that named you", "Answered series", "Best position", "Named instead", "Counts in scores"],
-            rows: shown.map((r) => [r.question.text, r.question.group, r.named_by.length, r.answered, r.best_position, r.instead.join(", "), r.question.counts_in_scores]),
-          } : undefined} />
+          {actions}
         </div>
       </div>
       {wide ? <DotKey runs={runs} /> : (

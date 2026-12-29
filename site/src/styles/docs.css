@@ -68,7 +68,7 @@
 .docs-edit a { display: inline-flex; align-items: center; min-height: 36px; color: var(--ink-3); text-decoration: none; font-size: 14px; }
 .docs-edit a:hover { color: var(--you); }
 .docs-pager { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; margin-top: 26px; }
-.docs-pager a { text-decoration: none; font: 450 24px/1.18 var(--serif); letter-spacing: -.02em; }
+.docs-pager a { text-decoration: none; font: 550 24px/1.18 var(--display); letter-spacing: -.02em; }
 .docs-pager a:hover { color: var(--you); }
 .docs-pager [rel="next"] { grid-column: 2; text-align: right; }
 .docs-pager span { display: block; color: var(--you); font: 550 14px/1.4 var(--sans); margin-bottom: 7px; letter-spacing: 0; }

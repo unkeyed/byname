@@ -1,13 +1,11 @@
 ---
-import "@fontsource-variable/newsreader/opsz.css";
-import "@fontsource-variable/newsreader/opsz-italic.css";
-import "@fontsource-variable/instrument-sans";
+import Logo from "../components/Logo.astro";
+import "@fontsource-variable/geist";
+import "@fontsource-variable/inter";
 import "@fontsource/ibm-plex-mono/400.css";
 import "@fontsource/ibm-plex-mono/400-italic.css";
 import "@fontsource/ibm-plex-mono/500.css";
 import "../styles/base.css";
-import dawn from "../assets/observatory-dawn.webp";
-import moon from "../assets/observatory-moon.webp";
 import { origin, repo, type SitePage } from "../lib/site";
 import { cardHeight, cardWidth, metadata, postAuthor, type FAQ } from "../lib/seo";
 
@@ -20,14 +18,17 @@ interface Props {
 const { page, faqs = [], bodyClass } = Astro.props;
 const section = page?.group;
 const meta = page && metadata(page, faqs);
-const links = [
-  { href: "/#questions", label: "How it works" },
+const product = [
+  { href: "/#questions", label: "Sample report" },
   { href: "/#tour", label: "Product tour" },
-  { href: "/cost", label: "Cost", current: section === "cost" },
-  { href: "/alternatives", label: "Alternatives", current: section === "alternatives" },
-  { href: "/blog", label: "Blog", current: section === "blog" },
+  { href: "/#apps", label: "AI apps" },
   { href: "/#agents", label: "Agents" },
+  { href: "/cost", label: "Cost" },
+];
+const links = [
   { href: "/docs/", label: "Docs", current: section === "docs" },
+  { href: "/alternatives", label: "Comparisons", current: section === "alternatives" },
+  { href: "/blog", label: "Blog", current: section === "blog" },
 ];
 ---
 <!doctype html>
@@ -39,7 +40,8 @@ const links = [
     <title>{meta?.title ?? "Page not found · Byname"}</title>
     <meta name="description" content={page?.description ?? "This page does not exist."} />
     <meta name="robots" content={page ? "index, follow, max-image-preview:large, max-snippet:-1" : "noindex"} />
-    <meta name="theme-color" content="#041542" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0d111a" media="(prefers-color-scheme: dark)" />
     <meta name="application-name" content="Byname" />
     <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" sizes="any" />
@@ -77,19 +79,35 @@ const links = [
     <a class="skip" href="#main">Skip to content</a>
     <header class="mast">
       <div class="wrap mast-in">
-        <a class="logo" href="/" aria-label="Byname home">by<span class="mk" data-mark="circle" data-pad="6 5">name</span></a>
+        <Logo />
         <nav class="mast-links" aria-label="Site">
-          {links.map((l) => <a href={l.href} data-active={l.current || undefined} aria-current={page?.path === l.href ? "page" : undefined}>{l.label}</a>)}
+          <details class="mast-menu product-menu">
+            <summary>
+              Product
+              <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg>
+            </summary>
+            <div class="mast-sheet">
+              {product.map(l => <a href={l.href} aria-current={page?.path === l.href ? "page" : undefined}>{l.label}</a>)}
+            </div>
+          </details>
+          {links.map(l => <a href={l.href} data-active={l.current || undefined} aria-current={page?.path === l.href ? "page" : undefined}>{l.label}</a>)}
         </nav>
+        <a class="repo" href={repo}>
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.4.5 0 5.9 0 12.5c0 5.3 3.4 9.8 8.2 11.4.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.4-4-1.4-.5-1.4-1.3-1.8-1.3-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.9 1.2 1.9 1.2 1.1 1.9 2.8 1.4 3.3 1 .1-.8.5-1.4.8-1.7-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.2-3.2 0 0 1-.3 3.3 1a11.6 11.6 0 0 1 6 0c2.3-1.3 3.3-1 3.3-1 .7 1.7.3 2.9.2 3.2.7.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.5.4.9 1.2.9 2.3v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .5Z" /></svg>
+          GitHub
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 13 13 3M4 3h9v9" /></svg>
+        </a>
         <a class="btn btn-sm" href="/#deploy">
-          Deploy on Unkey
+          Get started
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 10h15m-6-6 6 6-6 6" /></svg>
         </a>
-        <details class="mast-menu">
-          <summary aria-label="Menu"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M3 6.5h14M3 13.5h14" /></svg></summary>
-          <nav class="mast-sheet sheet" aria-label="Menu">
-            {links.map((l) => <a href={l.href} data-active={l.current || undefined} aria-current={page?.path === l.href ? "page" : undefined}>{l.label}</a>)}
+        <details class="mast-menu mobile-menu">
+          <summary aria-label="Menu"><svg viewBox="0 0 20 20" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2 5h16M2 10h16M2 15h16" /></svg></summary>
+          <nav class="mast-sheet" aria-label="Menu">
+            {product.map(l => <a href={l.href} aria-current={page?.path === l.href ? "page" : undefined}>{l.label}</a>)}
+            {links.map(l => <a href={l.href} aria-current={page?.path === l.href ? "page" : undefined}>{l.label}</a>)}
             <a href={repo}>GitHub</a>
+            <a href="/#deploy">Get started</a>
           </nav>
         </details>
       </div>
@@ -97,14 +115,10 @@ const links = [
 
     <slot />
 
-    <picture class="valley">
-      <source media="(prefers-color-scheme: dark)" srcset={moon.src} width={moon.width} height={moon.height} />
-      <img src={dawn.src} width={dawn.width} height={dawn.height} loading="lazy" decoding="async" alt="" />
-    </picture>
     <footer class="foot">
       <div class="wrap foot-grid">
         <div>
-          <a class="logo" href="/" aria-label="Byname home">by<span class="mk" data-mark="circle" data-pad="6 5">name</span></a>
+          <Logo />
           <p class="foot-tag">Open source AI visibility tracker (AEO / GEO). Find out when AI answers name you, and who they name instead.</p>
           <p class="foot-meta">MIT licensed. Provided by <a href="https://www.unkey.com">Unkey</a>.</p>
         </div>

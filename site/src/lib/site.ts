@@ -18,7 +18,7 @@ export interface SitePage {
 export const home: SitePage = {
   path: "/",
   group: "home",
-  title: "When buyers ask AI, does it say your name?",
+  title: "Trace every AI mention.",
   metaTitle: "Byname · Open source AI visibility tracker for AEO and GEO",
   description: "Track when ChatGPT, Google AI Mode and other AI apps recommend your product, who ranks ahead of you and which pages they cite. Self-hosted and MIT licensed.",
   markdown: "/index.md",

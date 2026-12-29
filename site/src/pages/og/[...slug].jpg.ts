@@ -1,5 +1,4 @@
 import type { APIRoute, GetStaticPaths } from "astro";
-import { readFile } from "node:fs/promises";
 import { allPages } from "../../lib/pages";
 import { cardSlug } from "../../lib/seo";
 import { renderCard } from "../../lib/render-card";
@@ -12,8 +11,6 @@ export const getStaticPaths: GetStaticPaths = async () =>
   (await allPages()).map(page => ({ params: { slug: cardSlug(page) }, props: { page } }));
 
 export const GET: APIRoute<{ page: SitePage }> = async ({ props: { page } }) => {
-  const bytes = page.group === "home"
-    ? await readFile("src/assets/observatory-share.jpg")
-    : await renderCard(page);
+  const bytes = await renderCard(page);
   return new Response(new Uint8Array(bytes), { headers: { "Content-Type": "image/jpeg" } });
 };

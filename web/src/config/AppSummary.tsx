@@ -14,7 +14,7 @@ import perplexity from "../assets/apps/perplexity.svg?no-inline";
 import type { SelectionEstimate } from "./appSelection";
 
 // Monochrome marks from @lobehub/icons-static-svg, licensed in assets/apps.
-const marks: Record<string, string> = {
+export const appMarks: Partial<Record<string, string>> = {
   chatgpt_app: openai,
   gemini_app: gemini,
   google_ai_mode: google,
@@ -29,8 +29,8 @@ const marks: Record<string, string> = {
   perplexity_app: perplexity,
 };
 
-export function AppMark({ app, large }: { app: Surface; large?: boolean }) {
-  const src = marks[app.key];
+export function AppMark({ app, large }: { app: Pick<Surface, "key">; large?: boolean }) {
+  const src = appMarks[app.key];
   const size = large ? "size-6" : "size-5";
   return src ? <img className={cx(size, "shrink-0 dark:invert")} src={src} alt="" /> : <Icon className={size} name="globe" />;
 }

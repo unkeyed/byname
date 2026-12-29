@@ -27,6 +27,8 @@ const params = {
   metric: "mention",
   /** The question drawer, the answer it shows, and "raw" for the answer's text over the analysis. */
   q: "",
+  /** The answer shown beside the list on Questions. */
+  inspect: "",
   qa: "",
   qbefore: "",
   qafter: "",

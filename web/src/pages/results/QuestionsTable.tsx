@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api, type Cell, type Outcome, type QuestionRow, type ResultsFilter, type Run, type Series } from "../../api";
 import { fidelityInfo, shortDay, useLabels } from "../../lines";
 import { keys, useSurfaces } from "../../queries";
-import { Button, cx, Dialog, DialogBody, ErrorNote, Icon, inputClass, Pending, RowButton, ScrollX, selectClass, useWide } from "../../ui";
+import { Badge, Button, cx, Dialog, DialogBody, ErrorNote, Icon, inputClass, Pending, RowButton, ScrollX, selectClass, useWide } from "../../ui";
 import { runTime, useView } from "../../view";
 import { CountAnyway, LeftOutBadge } from "./Scoring";
 
@@ -130,16 +130,31 @@ function SortHead({ k, by, children, className }: { k: string; by: Sorting; chil
   );
 }
 
+export function Instead({ names, max = 3 }: { names: string[]; max?: number }) {
+  if (names.length === 0) return <span className="text-xs text-faint">–</span>;
+  return (
+    <span className="flex flex-wrap gap-1.5" title={names.join(", ")}>
+      {names.slice(0, max).map((n) => (
+        <Badge key={n} tone="outline">
+          {n}
+        </Badge>
+      ))}
+      {names.length > max && <span className="text-xs text-muted">+{names.length - max}</span>}
+    </span>
+  );
+}
+
 /** Both question views keep search on screen and tuck the extra controls into a sheet on phones. */
-export function QuestionToolbar({ groups, outcomes, sorts, columnSort, children }: {
+export function QuestionToolbar({ groups, outcomes, sorts, columnSort, compact, children }: {
   groups: string[];
   outcomes: readonly { id: string; label: string }[];
   sorts: { id: string; label: string }[];
   columnSort?: boolean;
+  compact?: boolean;
   children?: ReactNode;
 }) {
   const view = useView();
-  const wide = useWide();
+  const wide = useWide() && !compact;
   const [open, setOpen] = useState(false);
   const group = view.get("group");
   const result = view.get("result");
@@ -150,22 +165,22 @@ export function QuestionToolbar({ groups, outcomes, sorts, columnSort, children 
   const fields = (
     <>
       <label className="grid min-w-0 gap-1.5">
-        <span className="text-xs font-medium text-muted md:sr-only">Group</span>
-        <select className={cx(selectClass, "w-full", group ? "md:max-w-52" : "md:w-32")} value={group} title={group || undefined} onChange={(e) => view.set({ group: e.target.value })}>
+        <span className={cx("text-xs font-medium text-muted", wide && "sr-only")}>Group</span>
+        <select className={cx(selectClass, "w-full", wide && (group ? "md:max-w-52" : "md:w-32"))} value={group} title={group || undefined} onChange={(e) => view.set({ group: e.target.value })}>
           <option value="">All groups</option>
           {group && !groups.includes(group) && <option value={group}>{group}</option>}
           {groups.map((g) => <option key={g} value={g}>{g}</option>)}
         </select>
       </label>
       <label className="grid min-w-0 gap-1.5">
-        <span className="text-xs font-medium text-muted md:sr-only">Result</span>
-        <select className={cx(selectClass, "w-full", !result && "md:w-32")} value={result} onChange={(e) => view.set({ result: e.target.value })}>
+        <span className={cx("text-xs font-medium text-muted", wide && "sr-only")}>Result</span>
+        <select className={cx(selectClass, "w-full", wide && !result && "md:w-32")} value={result} onChange={(e) => view.set({ result: e.target.value })}>
           {outcomes.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
         </select>
       </label>
       {(!columnSort || !wide) && (
         <label className="grid min-w-0 gap-1.5">
-          <span className="text-xs font-medium text-muted md:sr-only">Sort questions</span>
+          <span className={cx("text-xs font-medium text-muted", wide && "sr-only")}>Sort questions</span>
           <select className={cx(selectClass, "w-full")} value={sorts.some((s) => s.id === order) ? order : ""} onChange={(e) => {
             const [key, direction] = e.target.value.split(":");
             view.set({ sort: key, dir: direction || null });
@@ -178,8 +193,8 @@ export function QuestionToolbar({ groups, outcomes, sorts, columnSort, children 
   );
   const clear = <Button size="sm" variant="ghost" disabled={!(view.get("search") || group || result || sort)} onClick={reset}>Clear table filters</Button>;
   return (
-    <div className="flex flex-wrap items-center gap-2 px-3 py-3 md:px-4">
-      <label className="relative min-w-0 flex-1 md:min-w-48 md:max-w-72">
+    <div className={cx("flex flex-wrap items-center gap-2", compact ? "max-md:w-full md:max-w-[19rem]" : "px-3 py-3 md:px-4")}>
+      <label className={cx("relative min-w-0 flex-1", compact ? "md:w-48 md:flex-none" : "md:min-w-48 md:max-w-72")}>
         <Icon name="search" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-faint" />
         <input type="search" aria-label="Search questions" placeholder="Search questions" value={view.get("search")} onChange={(e) => view.set({ search: e.target.value })} className={cx(inputClass, "pl-9")} />
       </label>
@@ -190,9 +205,9 @@ export function QuestionToolbar({ groups, outcomes, sorts, columnSort, children 
         </>
       ) : (
         <>
-          <Button onClick={() => setOpen(true)} aria-haspopup="dialog" variant={active.length ? "primary" : "secondary"} aria-label="Filter and sort questions" icon><Icon name="settings" /></Button>
+          <Button onClick={() => setOpen(true)} aria-haspopup="dialog" variant={active.length ? "primary" : "secondary"} aria-label="Filter and sort questions" icon={!compact}><Icon name="filter" />{compact && <span className="max-[360px]:hidden">Filter</span>}</Button>
           {active.length > 0 && (
-            <button type="button" onClick={() => setOpen(true)} className="w-full rounded-control bg-accent-soft px-3 py-2 text-left text-xs font-medium break-words text-accent">
+            <button type="button" onClick={() => setOpen(true)} className="w-full rounded-control bg-accent-soft px-3 py-2 text-left text-xs font-medium break-words text-accent md:max-w-72">
               {active.join(" · ")}
             </button>
           )}

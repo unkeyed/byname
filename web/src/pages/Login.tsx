@@ -3,20 +3,18 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearchParams } from "react-router";
 import { api, ApiError, oauthURL, type OAuthStart, type SecondFactor, type SignInProvider, type SignInResponse } from "../api";
 import { keys, useAuthOptions } from "../queries";
-import { Button, ErrorNote, Field, Icon, inputClass, LoadBoundary, Logo, Observatory, Pending } from "../ui";
+import { Button, ErrorNote, Field, Icon, inputClass, LoadBoundary, Logo, Pending } from "../ui";
 import { assertPasskey } from "../webauthn";
 
 export function AuthShell({ title, subtitle, children }: { title: string; subtitle?: ReactNode; children: ReactNode }) {
   return (
     <main className="flex min-h-full flex-col bg-surface md:grid md:grid-cols-[1.1fr_1fr] md:grid-rows-1 md:p-4">
-      <div aria-hidden="true" className="auth-art relative m-3 mb-0 max-h-[min(42svh,23rem)] flex-[4_0_6.5rem] overflow-hidden rounded-surface bg-accent-soft sm:basis-36 md:order-last md:m-0 md:max-h-none md:rounded-[1.5rem]">
-        <Observatory sizes="(min-width: 48rem) 48vw, 100vw" className="object-[center_58%]" />
-      </div>
+      <div aria-hidden="true" className="trace-art m-3 mb-0 max-h-[min(42svh,23rem)] flex-[4_0_8rem] rounded-surface border border-line sm:basis-40 md:order-last md:m-0 md:max-h-none" />
       <div className="flex flex-[1_0_auto] flex-col justify-center px-6 py-8 md:px-10 md:py-12">
         <div className="mx-auto w-full max-w-[23rem]">
           <div className="mb-8 md:mb-12"><Logo className="text-[2rem]" /></div>
           <LoadBoundary>
-            <h1 className="font-display text-[2.5rem] leading-[1.05] font-medium tracking-tight text-balance md:text-[2.875rem]">{title}</h1>
+            <h1 className="text-3xl leading-tight font-semibold tracking-[-0.045em] text-balance md:text-4xl">{title}</h1>
             {subtitle && <p className="mt-2 text-base leading-snug text-pretty text-muted">{subtitle}</p>}
             <div className="mt-7 [&_button.w-full]:min-h-11 [&_input.w-full]:h-11">{children}</div>
           </LoadBoundary>

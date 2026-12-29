@@ -28,7 +28,7 @@ function follow(e: MouseEvent<HTMLAnchorElement>, to: string) {
  * The open entity's name, at the top of the navigation. It opens a list of
  * every entity, with Add entity at the end for admins.
  */
-export function EntitySwitcher({ rail, onNavigate }: { rail?: boolean; onNavigate?: () => void }) {
+export function EntitySwitcher() {
   const { slug, current, list } = useEntity();
   const admin = useIsAdmin();
   const { pathname } = useLocation();
@@ -38,7 +38,6 @@ export function EntitySwitcher({ rail, onNavigate }: { rail?: boolean; onNavigat
   const [adding, setAdding] = useState(false);
   const name = current?.name ?? slug;
   const page = samePage(pathname, openRoutes());
-  const wideOnly = rail ? "hidden lg:block" : "block";
 
   const place = (e: MouseEvent<HTMLButtonElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
@@ -52,12 +51,12 @@ export function EntitySwitcher({ rail, onNavigate }: { rail?: boolean; onNavigat
         popoverTarget={id}
         onClick={place}
         aria-label={`${name}, switch entity`}
-        title={rail ? name : undefined}
-        className={cx("flex h-12 min-w-0 items-center gap-2.5 rounded-control border border-line bg-surface px-2.5 text-left shadow-raised transition-colors hover:border-line-hover", rail ? "max-lg:size-10 max-lg:justify-center max-lg:p-0 lg:flex-1" : "flex-1")}
+        title={name}
+        className="flex h-11 min-w-0 max-w-[40vw] items-center gap-1.5 rounded-control px-1.5 text-left transition-colors hover:bg-subtle md:h-9 md:max-w-[26vw] md:gap-2 md:px-2"
       >
-        <Initials label={name} size={27} className="rounded-[7px]" strong />
-        <span className={cx(wideOnly, "min-w-0 flex-1 truncate text-sm font-semibold")}>{name}</span>
-        <Icon name="updown" className={cx(wideOnly, "size-4 shrink-0 text-faint")} />
+        <Initials label={name} size={20} className="rounded-inner max-[350px]:hidden" strong />
+        <span className="min-w-0 truncate text-sm font-semibold">{name}</span>
+        <Icon name="updown" className="size-3.5 shrink-0 text-faint" />
       </button>
       <div
         ref={menu}
@@ -75,7 +74,6 @@ export function EntitySwitcher({ rail, onNavigate }: { rail?: boolean; onNavigat
                 aria-current={w.slug === slug ? "page" : undefined}
                 onClick={(e) => {
                   menu.current?.hidePopover();
-                  onNavigate?.();
                   if (w.slug === slug) e.preventDefault();
                   else follow(e, `/e/${w.slug}${page}`);
                 }}
@@ -109,7 +107,6 @@ export function EntitySwitcher({ rail, onNavigate }: { rail?: boolean; onNavigat
         <AddEntity
           onAdded={(w) => {
             setAdding(false);
-            onNavigate?.();
             go(`/e/${w.slug}/onboarding`);
           }}
         />

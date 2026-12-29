@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 244" width="300" height="244" fill="none">
+  <defs>
+    <linearGradient id="sides"><stop stop-color="#174ee4"/><stop offset=".46" stop-color="#093edd"/><stop offset=".51" stop-color="#1a53ef"/><stop offset="1" stop-color="#326cff"/></linearGradient>
+    <linearGradient id="face" x2=".75" y2="1"><stop stop-color="#6198ff"/><stop offset=".7" stop-color="#235fff"/><stop offset="1" stop-color="#154aff"/></linearGradient>
+    <linearGradient id="edge"><stop stop-color="#d7e2ff"/><stop offset=".46" stop-color="#b6cafe"/><stop offset=".51" stop-color="#ddebff"/><stop offset="1" stop-color="#f0f6ff"/></linearGradient>
+    <filter id="blur" x="-50%" y="-60%" width="200%" height="230%"><feGaussianBlur stdDeviation="12"/></filter>
+    <path id="lid" d="M-104-8l90-47q14-7 28 0l90 47q15 8 0 16L14 55q-14 7-28 0l-90-47q-15-8 0-16Z"/>
+    <path id="base" d="M-111.5 0v13q0 4 7.5 8l90 47q14 7 28 0l90-47q7.5-4 7.5-8V0Z"/>
+    <g id="plate" stroke="#92b3ff">
+      <use href="#base" fill="url(#edge)"/>
+      <use href="#lid" fill="#f2f7ff" stroke-width="1.2"/>
+    </g>
+  </defs>
+  <g transform="translate(150 118)">
+    <use href="#lid" y="47" fill="#114dff" opacity=".19" filter="url(#blur)"/>
+    <use href="#plate" y="24"/>
+    <use href="#plate" y="2"/>
+    <use href="#lid" fill="#2466ff" opacity=".44" filter="url(#blur)"/>
+    <g transform="translate(0 -31)">
+      <use href="#base" fill="url(#sides)" stroke="#114de9"/>
+      <use href="#lid" fill="url(#face)" stroke="#114de9" stroke-width="1.2"/>
+      <use href="#lid" stroke="#94c0ff" transform="scale(.986)" stroke-width="1.2"/>
+      <use href="#lid" stroke="#538aff" transform="scale(.94)"/>
+      <path fill="#fff" transform="matrix(1.92 1 -1.92 1 0 -36)" d="M3 3h7v11l21-11v8L10 22v5l15-8v-1l7-4v9L10 35l-7-4Z"/>
+      <g fill="#d6eeff"><circle cx="59" cy="40" r="2"/><circle cx="69" cy="35" r="2"/><circle cx="79" cy="30" r="2"/></g>
+    </g>
+  </g>
+</svg>

@@ -137,6 +137,16 @@ const initial = first.answers[0];
     target.click();
   });
 
+  // A preview link chooses the corresponding answer before following the anchor.
+  for (const link of document.querySelectorAll<HTMLAnchorElement>("[data-report-app]")) {
+    link.addEventListener("click", event => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      topics.selectedIndex = Number(link.dataset.reportTopic);
+      app.selectedIndex = Number(link.dataset.reportApp);
+      update();
+    });
+  }
+
   topics.addEventListener("change", update);
   app.addEventListener("change", update);
   update();

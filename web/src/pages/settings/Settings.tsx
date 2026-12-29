@@ -1,9 +1,9 @@
+import { useEntity } from "../../routing";
 import { useState, type ReactNode } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate, type RouteObject } from "react-router";
 import { mcpChecker } from "../../nav";
 import { searchPages } from "../../pageSearch";
 import { useMe } from "../../queries";
-import { useEntity } from "../../routing";
 import { Button, Card, cx, EmptyState, Icon, inputClass, LoadBoundary, PageHeader, reportBody, scrollArea, selectClass, type IconName } from "../../ui";
 import { Account } from "./Account";
 import { Apps } from "./Apps";
@@ -88,22 +88,22 @@ export const settingsRoutes: RouteObject[] = [
 
 export function Settings() {
   const me = useMe();
-  const { current: brand } = useEntity();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const admin = me.data?.role === "admin";
+  const { current: brand } = useEntity();
   const shown = settingsSections(admin);
   const current = pathname.split("/")[2] ?? "";
   if (!current) return (
     <>
-      <PageHeader title="Settings" context={brand?.name} />
+      <PageHeader title="Settings" />
       <div className={reportBody}>
         <div className="report-width"><Outlet /></div>
       </div>
     </>
   );
   const scope = shown.find((s) => s.pages.some((p) => p.path === current))?.scope;
-  const scopeLabel = scope === "instance" ? "Shared by all brands" : scope === "account" ? "Your personal account" : brand?.name;
+  const scopeLabel = scope === "instance" ? "Shared by all brands" : scope === "account" ? "Your personal account" : undefined;
   const scopeDescription = scope === "instance" ? "These settings apply to all brands in this Byname instance." :
     scope === "account" ? "These settings affect your sign-in and devices." :
     brand ? `These settings apply to ${brand.name}.` : undefined;
@@ -112,7 +112,7 @@ export function Settings() {
       <PageHeader title="Settings" context={scopeLabel} />
       <div className={cx("relative min-h-0 flex-1 scroll-pb-36", scrollArea)}>
         <div className="report-width report-inset lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-7 xl:gap-12">
-          <nav aria-label="Settings" className={cx("bg-bg pt-4 lg:sticky lg:top-0 lg:max-h-[calc(100dvh-5.6rem)] lg:self-start lg:py-6 lg:pr-1", scrollArea)}>
+          <nav aria-label="Settings" className={cx("bg-bg pt-4 lg:sticky lg:top-0 lg:max-h-[calc(100dvh-10rem)] lg:self-start lg:py-6 lg:pr-1", scrollArea)}>
             <select aria-label="Settings page" className={cx(selectClass, "w-full lg:hidden")} value={current} onChange={(e) => void navigate(`/settings${e.target.value ? "/" + e.target.value : ""}`)}>
               <option value="">Overview</option>
               {shown.map((s) => (
