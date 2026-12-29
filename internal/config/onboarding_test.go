@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
@@ -212,6 +214,36 @@ func TestMovingRouteResetsTestsAndLabels(t *testing.T) {
 	_, err = svc.PutSurface(ctx, engines.Brave, config.SurfaceInput{Enabled: true, Route: engines.RouteProvider})
 	is(t, err, core.ErrInvalid)
 	_, err = svc.PutSurface(ctx, engines.ChatGPTApp, config.SurfaceInput{Enabled: true, BaseURL: "https://gateway.example/v1"})
+	is(t, err, core.ErrInvalid)
+
+	if _, err := svc.SetCredential(ctx, "gateway", "gw-secret", ""); err != nil {
+		t.Fatal(err)
+	}
+	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"data":[{"id":"gpt-5"}]}`))
+	}))
+	defer gateway.Close()
+	move := config.SurfaceInput{Enabled: true, Route: engines.RouteGateway, BaseURL: gateway.URL}
+	_, err = svc.PutSurface(ctx, engines.ChatGPTApp, move)
+	is(t, err, core.ErrInvalid)
+	move.Models = []config.PairInput{}
+	_, err = svc.PutSurface(ctx, engines.ChatGPTApp, move)
+	is(t, err, core.ErrInvalid)
+	move.Models = []config.PairInput{{Model: "gpt-5"}}
+	app, err := svc.PutSurface(ctx, engines.ChatGPTApp, move)
+	if err != nil || len(app.Pairs) != 2 {
+		t.Fatalf("moving to the gateway: %+v %v", app, err)
+	}
+	for _, pair := range app.Pairs {
+		if pair.Enabled != (pair.Model == "gpt-5") || pair.Fidelity != engines.FidelityApproximation || pair.LastTestedAt != nil || pair.TestStatus != "" || pair.TestSearched != nil {
+			t.Fatalf("unexpected pair after moving to the gateway: %+v", pair)
+		}
+	}
+	app, err = svc.PutSurface(ctx, engines.ChatGPTApp, config.SurfaceInput{Models: []config.PairInput{}})
+	if err != nil || app.Pairs[0].Enabled || app.Pairs[1].Enabled {
+		t.Fatalf("clearing models: %+v %v", app, err)
+	}
+	_, err = svc.PutSurface(ctx, engines.ChatGPTApp, config.SurfaceInput{Enabled: true})
 	is(t, err, core.ErrInvalid)
 }
 

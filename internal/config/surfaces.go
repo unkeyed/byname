@@ -89,7 +89,7 @@ type SurfaceInput struct {
 	Enabled bool          `json:"enabled"`
 	Route   engines.Route `json:"route,omitempty" jsonschema:"treg, scraper, provider or gateway; omit to keep the current route"`
 	BaseURL string        `json:"base_url,omitempty" jsonschema:"the gateway's base URL, such as https://openrouter.ai/api/v1; gateway route only"`
-	Models  []PairInput   `json:"models,omitempty" jsonschema:"omit to keep the surface's models as they are"`
+	Models  []PairInput   `json:"models,omitzero" jsonschema:"omit to keep the surface's models as they are"`
 }
 
 type PairInput struct {
@@ -332,6 +332,7 @@ func (s *Service) PutSurface(ctx context.Context, key engines.Surface, in Surfac
 		}
 		pairs = []want{{}}
 	case in.Models != nil:
+		pairs = make([]want, 0, len(in.Models))
 		var names []string
 		for i, m := range in.Models {
 			name := strings.TrimSpace(m.Model)
@@ -372,7 +373,7 @@ func (s *Service) PutSurface(ctx context.Context, key engines.Surface, in Surfac
 			}
 		}
 		if pairs != nil {
-			var keep []int64
+			keep := make([]int64, 0, len(pairs))
 			for _, p := range pairs {
 				var id int64
 				if err := tx.QueryRow(ctx, `INSERT INTO surface_model (surface_key, model, fidelity, force_web_search) VALUES ($1, $2, $3, $4)
