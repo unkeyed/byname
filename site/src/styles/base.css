@@ -142,8 +142,8 @@ p { text-wrap: pretty; }
 .mast .logo .mk { color: var(--ivory); --tone: var(--gold); }
 .mast-links { display: flex; align-items: center; font-size: 15px; gap: clamp(18px, 2.05vw, 36px); }
 .mast-links a { text-decoration: none; padding-block: 12px; font-weight: 500; }
-.mast-links a:hover, .mast a[aria-current] { color: var(--gold); }
-.mast-links a[aria-current] { text-decoration: underline; text-underline-offset: 8px; text-decoration-thickness: 1px; }
+.mast-links a:hover, .mast a[data-active] { color: var(--gold); }
+.mast-links a[data-active] { text-decoration: underline; text-underline-offset: 8px; text-decoration-thickness: 1px; }
 .mast-in > .btn {
   height: 42px;
   padding: 0 18px;

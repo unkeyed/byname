@@ -73,6 +73,13 @@ async function checkPage(path, robots, index) {
   const doc = parse(html);
   const head = one(doc, "head");
   const main = one(doc, "main");
+  for (const label of ["Site", "Menu"]) {
+    const links = elements(one(doc, "nav", "aria-label", label), "a");
+    for (const link of links) {
+      const href = attr(link, "href");
+      assert.equal(attr(link, "aria-current"), href === path ? "page" : undefined, label + " " + href);
+    }
+  }
   const title = text(one(head, "title"));
   const meta = name => attr(one(head, "meta", name.startsWith("og:") || name.startsWith("article:") ? "property" : "name", name), "content");
   const description = meta("description");

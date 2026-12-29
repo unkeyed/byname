@@ -80,7 +80,7 @@ const links = [
       <div class="wrap mast-in">
         <a class="logo" href="/" aria-label="Byname home">by<span class="mk" data-mark="circle" data-pad="6 5">name</span></a>
         <nav class="mast-links" aria-label="Site">
-          {links.map((l) => <a href={l.href} aria-current={l.current ? "page" : undefined}>{l.label}</a>)}
+          {links.map((l) => <a href={l.href} data-active={l.current || undefined} aria-current={page?.path === l.href ? "page" : undefined}>{l.label}</a>)}
         </nav>
         <a class="btn btn-sm" href="/#deploy">
           Deploy on Unkey
@@ -89,7 +89,7 @@ const links = [
         <details class="mast-menu">
           <summary aria-label="Menu"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M3 6.5h14M3 13.5h14" /></svg></summary>
           <nav class="mast-sheet sheet" aria-label="Menu">
-            {links.map((l) => <a href={l.href} aria-current={l.current ? "page" : undefined}>{l.label}</a>)}
+            {links.map((l) => <a href={l.href} data-active={l.current || undefined} aria-current={page?.path === l.href ? "page" : undefined}>{l.label}</a>)}
             <a href={repo}>GitHub</a>
           </nav>
         </details>
