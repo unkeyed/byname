@@ -2,10 +2,10 @@ import { useQuery } from "@tanstack/react-query";
 import { api, type Job, type JobKind, type Run, type RunStatus, type SearchStatus } from "../../api";
 import { pct } from "../../lines";
 import { money } from "../../money";
-import { keys, useRuns, useSearchProviders, useSurfaces } from "../../queries";
+import { keys, useCan, useRuns, useSearchProviders, useSurfaces } from "../../queries";
 import { Badge, Card, cx, EmptyState, ErrorNote, Icon, Pending, RelativeTime, type Tone } from "../../ui";
 import { runTime } from "../../view";
-import { RunNowButton, runStatus, RunStatusBadge, useCanRun } from "../results/RunNow";
+import { RunNowButton, runStatus, RunStatusBadge } from "../results/RunNow";
 import { SettingsHeader, SettingsSubhead } from "./Settings";
 
 function duration(r: Run): string {
@@ -134,7 +134,7 @@ function CheckRow({ run: r, title }: { run: Run; title: (endpoint: string) => st
 /** Settings > Check history: every check with what it cost and how each AI app answered. */
 export function CheckHistory() {
   const runs = useRuns();
-  const canRun = useCanRun();
+  const canRun = useCan("runs:write");
   const surfaces = useSurfaces();
   // AI apps can share an endpoint (Claude Code and the Claude app), so name it by the ones in use.
   const endpointTitle = new Map<string, string>();

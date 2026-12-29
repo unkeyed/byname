@@ -9,7 +9,7 @@ import { useToast } from "../../components/Toaster";
 import { money } from "../../money";
 import { andList, fidelityInfo, lineKey, normalRange, normalRangeMin, palette, pct, rangeLabel, shortDay, useLabels, type NormalBand } from "../../lines";
 import { sinceDay } from "../../format";
-import { isOpen, keys, useChanges, useCosts, useLeftOut, useMe, useMentionHistory, useOtherBrands, useQuestions, useRuns, useSearchProviders, useSettings, useSocialSettings, useSurfaces } from "../../queries";
+import { isOpen, keys, useCan, useChanges, useCosts, useLeftOut, useMe, useMentionHistory, useOtherBrands, useQuestions, useRuns, useSearchProviders, useSettings, useSocialSettings, useSurfaces } from "../../queries";
 import { useEntity } from "../../routing";
 import { Button, buttonClass, Card, CardHeader, cx, EmptyState, ErrorNote, Icon, MetricHeading, Pending, reportBody, scrollArea, ScrollX, useLoading, type IconName } from "../../ui";
 import { runTime, useFilter, useView, type RangeID } from "../../view";
@@ -22,7 +22,7 @@ import { mentionsInCheck } from "./CompetitorChange";
 import { useOpenEngine } from "./EngineDrawer";
 import { Segmented, ViewHeader } from "./Header";
 import { QuestionsTable } from "./QuestionsTable";
-import { RunNowButton, runStatus, useCanRun } from "./RunNow";
+import { RunNowButton, runStatus } from "./RunNow";
 
 /**
  * This week: what the latest check found, whether it is normal, and what to
@@ -32,7 +32,7 @@ import { RunNowButton, runStatus, useCanRun } from "./RunNow";
 export function ThisWeek() {
   const settings = useSettings();
   const runs = useRuns();
-  const canRun = useCanRun();
+  const canRun = useCan("runs:write");
   const brand = settings.data?.brand.name || "your brand";
   const latest = runs.data?.[0];
   const answered = runs.data?.filter((r) => r.succeeded > 0 && (r.status === "completed" || r.status === "capped")) ?? [];
@@ -541,7 +541,7 @@ function ItemList({ title, count, items, empty, note, action, footer, onSeen }: 
   onSeen?: (item: Item) => void;
 }) {
   const actions = useBrandActions();
-  const canEdit = useMe().data?.scopes.includes("config:write") ?? false;
+  const canEdit = useCan("config:write");
   return (
     <Card className="flex flex-1 flex-col">
       <div className="flex min-h-16 flex-wrap items-center justify-between gap-1 py-2 pr-2 pl-4">

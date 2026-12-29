@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type Run, type RunStatus } from "../../api";
 import { appCount, checkPrice, nextCheckPhrase } from "../../checks";
 import { useToast } from "../../components/Toaster";
-import { isOpen, keys, useCosts, useMe, useRuns, useSettings } from "../../queries";
+import { isOpen, keys, useCosts, useRuns, useSettings } from "../../queries";
 import { Badge, Button, Dialog, DialogBody, ErrorNote, Icon, Pending, Spinner, type Tone } from "../../ui";
 
 export const runStatus: Record<RunStatus, { label: string; tone: Tone }> = {
@@ -24,9 +24,6 @@ export function RunStatusBadge({ run }: { run: Run }) {
     </Badge>
   );
 }
-
-/** Whether the signed-in person may queue a check. Viewers see no write actions. */
-export const useCanRun = () => useMe().data?.scopes.includes("runs:write") ?? false;
 
 /**
  * Check now asks first, with what the check costs and when the next scheduled
