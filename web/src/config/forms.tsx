@@ -34,7 +34,7 @@ export type Footer = (submit: ReactNode) => ReactNode;
 
 export const defaultFooter: Footer = (submit) => <div className="flex flex-wrap items-center justify-end gap-2">{submit}</div>;
 
-export function SubmitButton({ pending, saved, label = "Save", disabled }: { pending: boolean; saved?: boolean; label?: string; disabled?: boolean }) {
+export function SubmitButton({ form, pending, saved, label = "Save", disabled }: { form?: string; pending: boolean; saved?: boolean; label?: string; disabled?: boolean }) {
   return (
     <>
       {saved && (
@@ -43,7 +43,7 @@ export function SubmitButton({ pending, saved, label = "Save", disabled }: { pen
           Saved
         </span>
       )}
-      <Button type="submit" variant="primary" disabled={pending || disabled}>
+      <Button form={form} type="submit" variant="primary" disabled={pending || disabled}>
         <SteadyLabel labels={[label, "Saving…"]} current={pending ? "Saving…" : label} />
       </Button>
     </>

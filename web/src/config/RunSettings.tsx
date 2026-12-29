@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useId, useState, type FormEvent, type ReactNode } from "react";
 import type { Costs, Settings, SettingsView } from "../api";
 import { useCan, useCosts, useSettings } from "../queries";
 import { cx, ErrorNote, inputClass, labelClass, Pending } from "../ui";
@@ -82,6 +82,7 @@ function Body({
   onSaved?: (v: SettingsView) => unknown;
   submitLabel?: string;
 }) {
+  const formId = useId();
   const canEdit = useCan("config:write");
   const keysShown = [...(schedule ? scheduleKeys : []), ...(limits ? [...capKeys, ...tuningKeys] : [])];
   const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(keysShown.map((k) => [k, formatNumber(initial[k])])));
@@ -144,9 +145,10 @@ function Body({
   const tuning = <div className="grid gap-4 sm:grid-cols-3">{tuningKeys.map((k) => field(k))}</div>;
 
   return (
-    <form onSubmit={submit} noValidate className="space-y-6">
+    <div className="space-y-6">
       {!canEdit && <ReadOnlyNote />}
-      <fieldset disabled={!canEdit} className="space-y-6">
+      <form id={formId} onSubmit={submit} noValidate>
+        <fieldset disabled={!canEdit} className="space-y-6">
         {schedule && (
           <div className="space-y-3">
             {field("check_every_days")}
@@ -179,10 +181,11 @@ function Body({
             )}
           </div>
         )}
-      </fieldset>
+        </fieldset>
+      </form>
       {extra}
-      {canEdit && footer(<SubmitButton pending={save.isPending} saved={save.isSuccess} label={submitLabel} />)}
+      {canEdit && footer(<SubmitButton form={formId} pending={save.isPending} saved={save.isSuccess} label={submitLabel} />)}
       <ErrorNote error={save.error} />
-    </form>
+    </div>
   );
 }
