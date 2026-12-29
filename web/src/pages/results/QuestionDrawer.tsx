@@ -308,7 +308,7 @@ function Body({ question, onClose }: { question: number; onClose: () => void }) 
 
 /** The selected AI app's answer in one check: where you stood, who was named instead, and what it linked to. */
 function Analysis({ series: s, point, answerID, label, onRaw }: { series: HistorySeries; point: HistoryPoint; answerID: number; label: string; onRaw: () => void }) {
-  const answer = useQuery({ queryKey: keys.answer(answerID), queryFn: () => api.answer(answerID), placeholderData: (prev) => prev });
+  const answer = useQuery({ queryKey: keys.answer(answerID), queryFn: () => api.answer(answerID) });
   const competitors = answer.data?.mentions.filter((m) => m.kind === "competitor") ?? [];
   return (
     <section className="space-y-4">
