@@ -29,13 +29,10 @@ const (
 // questions stored before the flag existed. Running it again changes
 // nothing.
 func (s *Service) MarkBrandQuestions(ctx context.Context) error {
-	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error { return markBrandQuestions(ctx, tx) })
+	return s.editQuestions(ctx, func(tx pgx.Tx) error { return markBrandQuestions(ctx, tx) })
 }
 
 func markBrandQuestions(ctx context.Context, q querier) error {
-	if err := lockQuestions(ctx, q); err != nil {
-		return err
-	}
 	brands, mode, err := matchRules(ctx, q)
 	if err != nil {
 		return err
@@ -138,10 +135,7 @@ type QuestionScoringInput struct {
 // the question set changed, and later versions carry it on.
 func (s *Service) SetQuestionScoring(ctx context.Context, id int64, in QuestionScoringInput) (Question, error) {
 	var out Question
-	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		if err := lockQuestions(ctx, tx); err != nil {
-			return err
-		}
+	err := s.editQuestions(ctx, func(tx pgx.Tx) error {
 		var current bool
 		err := tx.QueryRow(ctx, `SELECT set_id = (SELECT id FROM question_set ORDER BY version DESC LIMIT 1) FROM question WHERE id = $1`, id).Scan(&current)
 		switch {

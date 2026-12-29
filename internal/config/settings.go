@@ -201,7 +201,7 @@ func (s *Service) PutSettings(ctx context.Context, in Settings) (SettingsView, e
 		return SettingsView{}, err
 	}
 	var out SettingsView
-	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+	err := s.editQuestions(ctx, func(tx pgx.Tx) error {
 		old, err := s.settingsView(ctx, tx)
 		if err != nil {
 			return err

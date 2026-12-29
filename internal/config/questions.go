@@ -187,13 +187,17 @@ func (s *Service) QuestionSets(ctx context.Context) ([]QuestionSetSummary, error
 
 var questionsLock = db.EntityLock("byname.questions")
 
-// lockQuestions makes changes to the question set, to the brands and to
+// editQuestions makes changes to the question set, to the brands and to
 // what counts in scores take turns. A change that can clear many runs'
 // stored lines takes it first: two that cleared the same runs in a
 // different order would deadlock.
-func lockQuestions(ctx context.Context, q querier) error {
-	_, err := q.Exec(ctx, `SELECT pg_advisory_xact_lock(`+questionsLock+`)`)
-	return err
+func (s *Service) editQuestions(ctx context.Context, edit func(pgx.Tx) error) error {
+	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(`+questionsLock+`)`); err != nil {
+			return err
+		}
+		return edit(tx)
+	})
 }
 
 // PutQuestions sets the current question set. Sending the current set
@@ -204,10 +208,7 @@ func (s *Service) PutQuestions(ctx context.Context, in QuestionsInput) (Question
 		return QuestionSet{}, err
 	}
 	var out QuestionSet
-	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		if err := lockQuestions(ctx, tx); err != nil {
-			return err
-		}
+	err := s.editQuestions(ctx, func(tx pgx.Tx) error {
 		cur, err := questionSet(ctx, tx, `(SELECT max(version) FROM question_set)`)
 		first := errors.Is(err, core.ErrNotFound)
 		if err != nil && !first {

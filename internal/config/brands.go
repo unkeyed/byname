@@ -119,10 +119,7 @@ func (s *Service) UpsertBrand(ctx context.Context, in BrandInput) (Brand, error)
 // longer name can hide yours in a question, and every stored answer's
 // score.
 func (s *Service) BrandChange(ctx context.Context, f func(pgx.Tx) error) error {
-	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		if err := lockQuestions(ctx, tx); err != nil {
-			return err
-		}
+	err := s.editQuestions(ctx, func(tx pgx.Tx) error {
 		if err := f(tx); err != nil {
 			return err
 		}
