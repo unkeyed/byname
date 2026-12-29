@@ -175,7 +175,7 @@ type Secrets = { password: string; api_key: string; webhook_url: string };
 const secretOf: Record<ChannelKind, keyof Secrets | null> = { smtp: "password", email_api: "api_key", slack_webhook: "webhook_url", webhook: null };
 
 /** Adds a channel, or edits one. A secret left blank on an edit stays as it was. */
-function ChannelForm({ channel, events, onDone }: { channel?: NotificationChannel; events: EventKind[]; onDone: (c?: NotificationChannel) => void }) {
+function ChannelForm({ channel, events, onDone }: { channel?: NotificationChannel; events: EventKind[]; onDone: () => void }) {
   const qc = useQueryClient();
   const editing = channel !== undefined;
   const [name, setName] = useState(channel?.name ?? "");
@@ -211,7 +211,7 @@ function ChannelForm({ channel, events, onDone }: { channel?: NotificationChanne
     onSuccess: async (c: CreatedChannel) => {
       await qc.invalidateQueries({ queryKey: keys.channels });
       if (c.signing_secret) setCreated(c);
-      else onDone(c);
+      else onDone();
     },
   });
 
@@ -229,7 +229,7 @@ function ChannelForm({ channel, events, onDone }: { channel?: NotificationChanne
             few minutes old, so a captured request cannot be replayed.
           </p>
           <div className="flex justify-end">
-            <Button variant="primary" onClick={() => onDone(created)}>
+            <Button variant="primary" onClick={onDone}>
               Done
             </Button>
           </div>
@@ -342,7 +342,7 @@ function ChannelForm({ channel, events, onDone }: { channel?: NotificationChanne
             </label>
           )}
           <div className="flex justify-end gap-2">
-            <Button variant="ghost" onClick={() => onDone()}>
+            <Button variant="ghost" onClick={onDone}>
               Cancel
             </Button>
             <Button type="submit" variant="primary" disabled={!name.trim() || save.isPending}>
