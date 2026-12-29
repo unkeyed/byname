@@ -13,7 +13,7 @@ type CardView = {
   /** What the notification is about, such as "Check #12", above the title. */
   about: string;
   title: string;
-  lines: ReactNode[];
+  lines: string[];
   /** Shown under the lines, for the social digest's networks and posts. Its links call onOpen. */
   extra?: (onOpen: () => void) => ReactNode;
   action: string;
@@ -27,7 +27,7 @@ const cards: Cards = {
     const about = `Check #${p.run_id}`;
     if (p.answered === 0)
       return { icon: "sparkles", tone: "neutral", about, title: "The check finished with no answers that count in scores", lines: [], action: "Open This week" };
-    const lines: ReactNode[] = [];
+    const lines: string[] = [];
     const band = normalRange(
       ctx.runs
         .filter((r) => r.id < p.run_id && r.scored > 0)
@@ -175,8 +175,8 @@ export function NotificationCard({ alert: a, ctx, onOpen }: { alert: Alert; ctx:
             {c.title}
             {!a.read && <span className="sr-only"> (unread)</span>}
           </h3>
-          {c.lines.slice(0, 2).map((l, i) => (
-            <p key={i} title={typeof l === "string" ? l : undefined} className="mt-0.5 line-clamp-2 text-sm text-muted [overflow-wrap:anywhere]">
+          {c.lines.map((l, i) => (
+            <p key={i} title={l} className="mt-0.5 line-clamp-2 text-sm text-muted [overflow-wrap:anywhere]">
               {l}
             </p>
           ))}
