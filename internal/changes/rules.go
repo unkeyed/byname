@@ -106,10 +106,14 @@ func pageFor(rules []compiled, path string) string {
 		})
 		// An empty ** match leaves a doubled slash in the path.
 		scheme, rest, _ := strings.Cut(page, "://")
+		suffix := ""
+		if i := strings.IndexAny(rest, "?#"); i >= 0 {
+			rest, suffix = rest[:i], rest[i:]
+		}
 		for strings.Contains(rest, "//") {
 			rest = strings.ReplaceAll(rest, "//", "/")
 		}
-		return scheme + "://" + rest
+		return scheme + "://" + rest + suffix
 	}
 	return ""
 }

@@ -125,6 +125,7 @@ func TestPathRules(t *testing.T) {
 	rules, err := compileRules([]Rule{
 		{Glob: "content/blog/*.mdx", URL: "https://www.northwind.example/blog/{1}"},
 		{Glob: "app/(marketing)/**/page.tsx", URL: "https://www.northwind.example/{1}"},
+		{Glob: "go/**/index", URL: "https://x.example/{1}/go?next=https://y.example/a//b#//here"},
 		{Glob: "docs/**", URL: "https://docs.northwind.example/{1}"},
 	})
 	if err != nil {
@@ -138,6 +139,7 @@ func TestPathRules(t *testing.T) {
 		"app/(marketing)/docs/intro/page.tsx": "https://www.northwind.example/docs/intro",
 		"app/(marketing)/pricing/layout.tsx":  "",
 		"docs/guides/start.md":                "https://docs.northwind.example/guides/start.md",
+		"go/index":                            "https://x.example/go?next=https://y.example/a//b#//here",
 		"README.md":                           "",
 	} {
 		if got := pageFor(rules, path); got != want {
