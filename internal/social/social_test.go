@@ -690,6 +690,9 @@ func TestFiltersHideTopicsAndSubredditsAtReadTime(t *testing.T) {
 		t.Fatalf("with async left out: total %d hidden %d, want %d and %d", l.Total, l.Hidden, 14-async, async)
 	}
 	hidden := e.mentions(social.MentionQuery{IncludeHidden: true, Network: social.Reddit})
+	if len(hidden.Mentions) != 2 {
+		t.Fatalf("expected both hidden Reddit posts, got %d", len(hidden.Mentions))
+	}
 	for _, m := range hidden.Mentions {
 		if !m.Hidden || m.FilteredBy != "topic async" || m.LeftOutAs != "" {
 			t.Fatalf("reddit post %s = hidden %v filtered_by %q, want hidden by topic async", m.PostID, m.Hidden, m.FilteredBy)
@@ -715,10 +718,15 @@ func TestFiltersHideTopicsAndSubredditsAtReadTime(t *testing.T) {
 		t.Fatalf("r/rust as only = %+v, %v; want the same filter with its mode changed", f, err)
 	}
 	reddit := e.mentions(social.MentionQuery{IncludeHidden: true, Network: social.Reddit})
+	wantReasons := map[string]string{"rust": "", "dotnet": "not in your subreddits"}
 	for _, m := range reddit.Mentions {
-		if want := map[string]string{"rust": "", "dotnet": "not in your subreddits"}[m.Subreddit]; m.FilteredBy != want {
+		if want, ok := wantReasons[m.Subreddit]; !ok || m.FilteredBy != want {
 			t.Fatalf("r/%s post filtered_by %q, want %q", m.Subreddit, m.FilteredBy, want)
 		}
+		delete(wantReasons, m.Subreddit)
+	}
+	if len(wantReasons) != 0 {
+		t.Fatalf("missing Reddit posts: %v", wantReasons)
 	}
 	if l := e.mentions(social.MentionQuery{}); l.Total != 13 || l.Hidden != 1 {
 		t.Fatalf("with only r/rust: total %d hidden %d, want 13 and 1", l.Total, l.Hidden)
