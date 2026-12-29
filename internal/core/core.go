@@ -58,15 +58,15 @@ var RoleScopes = map[Role][]Scope{
 func ParseRole(s string) (Role, error) {
 	r := Role(s)
 	if _, ok := RoleScopes[r]; !ok {
-		return "", fmt.Errorf("%w: role must be one of %s, got %q", ErrInvalid, joinRoles(), s)
+		return "", fmt.Errorf("%w: role must be one of %s, got %q", ErrInvalid, joinNames(Roles), s)
 	}
 	return r, nil
 }
 
-func joinRoles() string {
-	names := make([]string, len(Roles))
-	for i, r := range Roles {
-		names[i] = string(r)
+func joinNames[S ~string](values []S) string {
+	names := make([]string, len(values))
+	for i, v := range values {
+		names[i] = string(v)
 	}
 	return strings.Join(names, ", ")
 }
@@ -76,7 +76,7 @@ func joinRoles() string {
 func ParseScopes[S ~string](names []S) ([]Scope, error) {
 	for _, n := range names {
 		if !slices.Contains(Scopes, Scope(n)) {
-			return nil, fmt.Errorf("%w: unknown scope %q; scopes are %s", ErrInvalid, n, joinScopes())
+			return nil, fmt.Errorf("%w: unknown scope %q; scopes are %s", ErrInvalid, n, joinNames(Scopes))
 		}
 	}
 	return canonical(func(s Scope) bool { return slices.Contains(names, S(s)) }), nil
@@ -107,14 +107,6 @@ func canonical(keep func(Scope) bool) []Scope {
 		}
 	}
 	return out
-}
-
-func joinScopes() string {
-	names := make([]string, len(Scopes))
-	for i, s := range Scopes {
-		names[i] = string(s)
-	}
-	return strings.Join(names, ", ")
 }
 
 // Via is how a request authenticated.
