@@ -841,15 +841,17 @@ type param struct {
 
 func params(schema json.RawMessage) []param {
 	var s struct {
-		Properties map[string]map[string]json.RawMessage `json:"properties"`
-		Required   []string                              `json:"required"`
+		Properties map[string]json.RawMessage `json:"properties"`
+		Required   []string                   `json:"required"`
 	}
 	if json.Unmarshal(schema, &s) != nil {
 		return nil
 	}
 	var ps []param
 	for _, name := range slices.Sorted(maps.Keys(s.Properties)) {
-		prop := s.Properties[name]
+		var prop map[string]json.RawMessage
+		// Boolean schemas still declare a parameter, without a type or description.
+		_ = json.Unmarshal(s.Properties[name], &prop)
 		p := param{Param: Param{Name: name, Required: slices.Contains(s.Required, name)}}
 		_ = json.Unmarshal(prop["description"], &p.Description)
 		var one string

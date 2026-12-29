@@ -371,6 +371,9 @@ func TestChecks(t *testing.T) {
 				tl.input = json.RawMessage(`{"type":"object","properties":{"q":{"type":"string","description":"Query"},"n":{"type":"integer"}}}`)
 			}
 		}, "documentation.inputs", Partial, 0.5},
+		{"boolean schema keeps its documented sibling", func(o *observation) {
+			o.session.tools[0].input = json.RawMessage(`{"type":"object","properties":{"q":{"type":"string","description":"Query"},"any":true}}`)
+		}, "documentation.inputs", Partial, 0.75},
 		{"enum counts as a type", func(o *observation) {
 			o.session.tools[0].input = json.RawMessage(`{"type":"object","properties":{"mode":{"enum":["a","b"],"description":"Mode"}}}`)
 		}, "documentation.inputs", Pass, 1},
