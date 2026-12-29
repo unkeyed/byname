@@ -23,7 +23,10 @@ func TestParseFoundReadsTheModelsReply(t *testing.T) {
 	if err != nil || !slices.Equal(got, want) {
 		t.Errorf("parseFound = %+v, %v; want %+v", got, err, want)
 	}
-	for _, bad := range []string{"I could not find any brands.", `{"brands": "none"}`} {
+	if empty, err := parseFound(`{"brands":[]}`); err != nil || len(empty) != 0 {
+		t.Fatalf("empty brands list = %v, %v", empty, err)
+	}
+	for _, bad := range []string{`{}`, `{"brands":null}`, "I could not find any brands.", `{"brands": "none"}`} {
 		if _, err := parseFound(bad); err == nil {
 			t.Errorf("parseFound(%q) succeeded, want an error so the read is retried", bad)
 		}

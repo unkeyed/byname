@@ -99,6 +99,9 @@ func parseFound(text string) ([]Found, error) {
 	if err := json.Unmarshal([]byte(text[start:end+1]), &reply); err != nil {
 		return nil, fmt.Errorf("the reply is not the JSON asked for: %w", err)
 	}
+	if reply.Brands == nil {
+		return nil, errors.New("the reply must include a brands array")
+	}
 	out := []Found{}
 	for _, f := range reply.Brands {
 		f.Name = panel.DisplayName(f.Name)
