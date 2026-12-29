@@ -92,15 +92,7 @@ func (t Treg) Call(ctx context.Context, req Request) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	var res Result
-	if resp.StatusCode/100 == 2 {
-		res = e.Decode(body)
-	} else {
-		res = failed("provider HTTP %d", resp.StatusCode)
-	}
-	res.Raw = body
-	res.CostUSD = chargedUSD(resp.Header)
-	res.CallID = resp.Header.Get("X-Treg-Call-Id")
+	res := tregResult(resp, body, e.Decode)
 	if t.Resolve != nil {
 		res.Citations = resolveLinks(ctx, res.Citations, t.Resolve)
 	}
@@ -358,4 +350,17 @@ func resolveLinks(ctx context.Context, links []string, resolve Resolver) []strin
 		}
 	}
 	return citations(out)
+}
+
+func tregResult(resp *http.Response, body []byte, decode func([]byte) Result) Result {
+	var res Result
+	if resp.StatusCode/100 == 2 {
+		res = decode(body)
+	} else {
+		res = failed("provider HTTP %d", resp.StatusCode)
+	}
+	res.Raw = body
+	res.CostUSD = chargedUSD(resp.Header)
+	res.CallID = resp.Header.Get("X-Treg-Call-Id")
+	return res
 }

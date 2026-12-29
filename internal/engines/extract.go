@@ -23,16 +23,7 @@ func (t Treg) Extract(ctx context.Context, url, idempotencyKey string) (Result, 
 	if err != nil {
 		return Result{}, err
 	}
-	var res Result
-	if resp.StatusCode/100 == 2 {
-		res = parseExtract(body)
-	} else {
-		res = failed("provider HTTP %d", resp.StatusCode)
-	}
-	res.Raw = body
-	res.CostUSD = chargedUSD(resp.Header)
-	res.CallID = resp.Header.Get("X-Treg-Call-Id")
-	return res, nil
+	return tregResult(resp, body, parseExtract), nil
 }
 
 func parseExtract(raw []byte) Result {

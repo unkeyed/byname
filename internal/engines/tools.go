@@ -93,16 +93,7 @@ func (t Treg) Ask(ctx context.Context, task LLMTask) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	var res Result
-	if resp.StatusCode/100 == 2 {
-		res = parseDataForSEOLLM(body)
-	} else {
-		res = failed("provider HTTP %d", resp.StatusCode)
-	}
-	res.Raw = body
-	res.CostUSD = chargedUSD(resp.Header)
-	res.CallID = resp.Header.Get("X-Treg-Call-Id")
-	return res, nil
+	return tregResult(resp, body, parseDataForSEOLLM), nil
 }
 
 // SplitForLLM splits text into at most LLMContextMessages parts of at
