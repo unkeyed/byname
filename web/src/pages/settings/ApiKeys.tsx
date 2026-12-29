@@ -68,18 +68,16 @@ export function CreateKeyForm({ onCreated }: { onCreated: (k: CreatedKey) => voi
   );
 }
 
-export function NewKey({ k, onDone }: { k: CreatedKey; onDone?: () => void }) {
+function NewKey({ k, onDone }: { k: CreatedKey; onDone: () => void }) {
   return (
     <div className="rounded-surface border border-line-strong bg-surface p-3">
       <div className="mb-2 flex items-start justify-between gap-2">
         <div className="min-w-0 text-sm">
           <span className="font-medium [overflow-wrap:anywhere]">“{k.name}” created.</span> <span className="text-muted">Copy the key now. It is shown only once.</span>
         </div>
-        {onDone && (
-          <Button size="sm" variant="ghost" onClick={onDone} className="-my-1">
-            Done
-          </Button>
-        )}
+        <Button size="sm" variant="ghost" onClick={onDone} className="-my-1">
+          Done
+        </Button>
       </div>
       <CopyField value={k.key} />
     </div>
