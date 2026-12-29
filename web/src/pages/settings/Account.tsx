@@ -93,7 +93,7 @@ export function Account() {
       <SettingsHeader title="Account" />
       <div className="space-y-3 empty:hidden">
         <UrlNotice providers={providers} />
-        <SingleMethodWarning a={a} />
+        <SingleMethodWarning a={a} providers={providers} passwordLogin={options.data.password_login} />
         {!a.recent && (
           <Card className="flex flex-col gap-3 p-3 sm:flex-row sm:items-center">
             <p className="min-w-0 flex-1 text-sm text-muted">Changing how you sign in needs a sign-in from the last 15 minutes. Confirm it&apos;s you first.</p>
@@ -115,8 +115,9 @@ export function Account() {
 }
 
 /** Warns when losing one passkey or login would lock the person out. */
-function SingleMethodWarning({ a }: { a: AccountData }) {
-  const methods = a.passkeys.length + a.identities.length + (a.password && a.totp ? 1 : 0);
+function SingleMethodWarning({ a, providers, passwordLogin }: { a: AccountData; providers: SignInProvider[]; passwordLogin: boolean }) {
+  const linked = a.identities.filter((i) => providers.some((p) => p.id === i.provider));
+  const methods = a.passkeys.length + linked.length + (passwordLogin && a.password && a.totp ? 1 : 0);
   if (methods > 1) return null;
   return (
     <Card className="flex items-start gap-2 border-warn p-3">
@@ -124,7 +125,7 @@ function SingleMethodWarning({ a }: { a: AccountData }) {
       <p className="min-w-0 flex-1 text-sm">
         You have one way to sign in. If you lose it, only someone with access to Byname&apos;s server can let you back in with{" "}
         <code className="font-mono text-xs">byname recover</code>. Add a second passkey below, such as your phone or a security key
-        {a.identities.length === 0 ? ", or connect a login" : ""}.
+        {linked.length === 0 && providers.length > 0 ? ", or connect a login" : ""}.
       </p>
     </Card>
   );
