@@ -21,7 +21,10 @@ type signInResponse struct {
 
 // writeSignIn sets the cookie a sign-in step earned. A new session replaces
 // the one the browser held, so re-verifying never piles up sessions.
-func (s *server) writeSignIn(w http.ResponseWriter, r *http.Request, in auth.SignIn) error {
+func (s *server) writeSignIn(w http.ResponseWriter, r *http.Request, in auth.SignIn, err error) error {
+	if err != nil {
+		return err
+	}
 	if in.Pending != "" {
 		s.users.SetPendingCookie(w, in.Pending)
 		writeJSON(w, http.StatusOK, signInResponse{Status: "second_factor", SecondFactors: in.SecondFactors})
@@ -96,10 +99,7 @@ func (s *server) passkeyFinish(w http.ResponseWriter, r *http.Request, _ core.Ac
 		return err
 	}
 	in, err := s.users.FinishPasskeyLogin(r.Context(), b.Handle, b.Credential, s.users.ClientOf(r))
-	if err != nil {
-		return err
-	}
-	return s.writeSignIn(w, r, in)
+	return s.writeSignIn(w, r, in, err)
 }
 
 func (s *server) passwordLogin(w http.ResponseWriter, r *http.Request, _ core.Actor) error {
@@ -111,10 +111,7 @@ func (s *server) passwordLogin(w http.ResponseWriter, r *http.Request, _ core.Ac
 		return err
 	}
 	in, err := s.users.PasswordLogin(r.Context(), b.Email, b.Password, s.users.ClientOf(r))
-	if err != nil {
-		return err
-	}
-	return s.writeSignIn(w, r, in)
+	return s.writeSignIn(w, r, in, err)
 }
 
 func (s *server) secondFactor(w http.ResponseWriter, r *http.Request, _ core.Actor) error {
@@ -130,10 +127,7 @@ func (s *server) secondFactorCode(w http.ResponseWriter, r *http.Request, _ core
 		return err
 	}
 	in, err := s.users.SecondFactorCode(r.Context(), s.users.Cookie(r, auth.PendingCookie), b.Code, s.users.ClientOf(r))
-	if err != nil {
-		return err
-	}
-	return s.writeSignIn(w, r, in)
+	return s.writeSignIn(w, r, in, err)
 }
 
 func (s *server) secondFactorPasskeyBegin(w http.ResponseWriter, r *http.Request, _ core.Actor) error {
@@ -147,10 +141,7 @@ func (s *server) secondFactorPasskeyFinish(w http.ResponseWriter, r *http.Reques
 		return err
 	}
 	in, err := s.users.FinishSecondFactorPasskey(r.Context(), s.users.Cookie(r, auth.PendingCookie), b.Handle, b.Credential, s.users.ClientOf(r))
-	if err != nil {
-		return err
-	}
-	return s.writeSignIn(w, r, in)
+	return s.writeSignIn(w, r, in, err)
 }
 
 func withError(path string, err error) string {
@@ -274,10 +265,7 @@ func (s *server) signupPasskeyFinish(w http.ResponseWriter, r *http.Request, _ c
 		return err
 	}
 	in, err := s.users.FinishPasskeySignup(r.Context(), b.Handle, b.Credential, s.users.ClientOf(r))
-	if err != nil {
-		return err
-	}
-	return s.writeSignIn(w, r, in)
+	return s.writeSignIn(w, r, in, err)
 }
 
 func (s *server) logout(w http.ResponseWriter, r *http.Request, _ core.Actor) error {
