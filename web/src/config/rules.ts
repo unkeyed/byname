@@ -141,7 +141,7 @@ export function suggestQuestions(input: SuggestInput): DraftQuestion[] {
   const base = { category: bare(input.category), audience: bare(input.audience), job: bare(input.job) };
   const rivals = input.competitors.slice(0, 3);
   // Each competitor is paired with the next, so three competitors make three "vs" questions and two make one.
-  const fills: Fill[] = rivals.map((rival, i) => ({ ...base, rival, other: rivals.length > 2 || i === 0 ? (rivals[(i + 1) % rivals.length] ?? "") : "" }));
+  const fills: Fill[] = rivals.map((rival, i) => ({ ...base, rival, other: rivals.length > 2 || (rivals.length === 2 && i === 0) ? (rivals[(i + 1) % rivals.length] ?? "") : "" }));
   const out: DraftQuestion[] = [];
   for (const t of templates)
     for (const v of t.perRival ? fills : [{ ...base, rival: "", other: "" }]) {
