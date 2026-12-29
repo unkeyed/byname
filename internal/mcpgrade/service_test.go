@@ -254,7 +254,7 @@ func TestRunGradesAndStores(t *testing.T) {
 	}
 }
 
-func TestRunRefreshesAnExpiredToken(t *testing.T) {
+func TestRunPersistsRotatedRefreshTokenWithUnchangedAccessToken(t *testing.T) {
 	e := newEnv(t)
 	srv := mcpgradetest.New(t, true)
 	srv.ShortLived()

@@ -410,7 +410,7 @@ func (s *Service) accessToken(ctx context.Context, sealed string) (string, error
 		return "", err
 	case err != nil:
 		return "", fmt.Errorf("%w: could not refresh the MCP server sign-in: %s", core.ErrUpstream, errLine(err))
-	case tok.AccessToken != g.Token.AccessToken:
+	case tok != g.Token:
 		// Compare-and-set, so a sign-in that lands meanwhile wins.
 		next, err := s.sealGrant(grant{Client: g.Client, Token: tok})
 		if err != nil {

@@ -37,7 +37,7 @@ type Server struct {
 	redirects  map[string][]string // client ID to its redirect URIs
 	codes      map[string]code
 	access     map[string]bool
-	refresh    map[string]bool
+	refresh    map[string]string // single-use refresh token to access token
 	expiresIn  int
 	refreshes  int
 	outage     bool
@@ -53,7 +53,7 @@ type code struct {
 // answers anyone.
 func New(t testing.TB, signIn bool) *Server {
 	t.Helper()
-	s := &Server{signIn: signIn, redirects: map[string][]string{}, codes: map[string]code{}, access: map[string]bool{}, refresh: map[string]bool{}}
+	s := &Server{signIn: signIn, redirects: map[string][]string{}, codes: map[string]code{}, access: map[string]bool{}, refresh: map[string]string{}}
 	srv := mcp.NewServer(&mcp.Implementation{Name: "northwind", Title: "Northwind", Version: "1.0.0"}, nil)
 	mcp.AddTool(srv, &mcp.Tool{Name: "search", Description: "Searches Northwind's documentation and returns the best pages."},
 		func(context.Context, *mcp.CallToolRequest, struct{}) (*mcp.CallToolResult, struct{}, error) {
@@ -150,6 +150,7 @@ func (s *Server) token(w http.ResponseWriter, r *http.Request) {
 	refused := func(why string) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_grant", "error_description": why})
 	}
+	var access string
 	switch f.Get("grant_type") {
 	case "authorization_code":
 		c, ok := s.codes[f.Get("code")]
@@ -169,12 +170,17 @@ func (s *Server) token(w http.ResponseWriter, r *http.Request) {
 			refused("resource must be " + s.URL)
 			return
 		}
+	access = rand.Text()
 	case "refresh_token":
 		if s.outage {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "temporarily_unavailable"})
 			return
 		}
-		if !s.refresh[f.Get("refresh_token")] {
+		token := f.Get("refresh_token")
+		// Rotate only the refresh token, so comparing access tokens misses the change.
+		access = s.refresh[token]
+		delete(s.refresh, token)
+		if access == "" {
 			refused("unknown or revoked refresh token")
 			return
 		}
@@ -183,8 +189,8 @@ func (s *Server) token(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "unsupported_grant_type"})
 		return
 	}
-	access, refresh := rand.Text(), rand.Text()
-	s.access[access], s.refresh[refresh] = true, true
+	refresh := rand.Text()
+	s.access[access], s.refresh[refresh] = true, access
 	body := map[string]any{"access_token": access, "token_type": "Bearer", "refresh_token": refresh}
 	if s.expiresIn > 0 {
 		body["expires_in"] = s.expiresIn
