@@ -492,6 +492,21 @@ func TestClientOf(t *testing.T) {
 	}
 }
 
+func TestAccountReflectsCurrentRole(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	_, admin := f.firstUser("admin@example.com")
+	_, mate := f.teammate(admin, "mate@example.com")
+	cur := f.current(mate)
+	if got := f.mustAccount(cur).User.Role; got != core.Editor {
+		t.Fatalf("invited role = %q, want editor", got)
+	}
+	f.exec(`UPDATE users SET role = 'viewer' WHERE id = $1`, cur.UserID)
+	if got := f.mustAccount(cur).User.Role; got != core.Viewer {
+		t.Fatalf("updated role = %q, want viewer", got)
+	}
+}
+
 func TestInviteIsSingleUse(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)

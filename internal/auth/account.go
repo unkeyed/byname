@@ -32,11 +32,11 @@ type Account struct {
 func (u *Users) Account(ctx context.Context, cur Current) (Account, error) {
 	a := Account{Recent: cur.Recent}
 	err := u.db.QueryRow(ctx, `
-		SELECT id, email, name, created_at, password_hash IS NOT NULL,
+		SELECT id, email, name, role, created_at, password_hash IS NOT NULL,
 			EXISTS (SELECT 1 FROM totp WHERE user_id = $1),
 			(SELECT count(*) FROM recovery_codes WHERE user_id = $1)
 		FROM users WHERE id = $1`, cur.UserID).Scan(
-		&a.User.ID, &a.User.Email, &a.User.Name, &a.User.CreatedAt, &a.Password, &a.TOTP, &a.RecoveryCodesLeft)
+		&a.User.ID, &a.User.Email, &a.User.Name, &a.User.Role, &a.User.CreatedAt, &a.Password, &a.TOTP, &a.RecoveryCodesLeft)
 	if err != nil {
 		return a, err
 	}
