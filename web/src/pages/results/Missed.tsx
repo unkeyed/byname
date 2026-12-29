@@ -11,7 +11,6 @@ import { HandledList, MarkedPages, MarkHandled } from "./Handled";
 import { AnalyticsActions } from "./AnalyticsActions";
 import { ViewHeader } from "./Header";
 import { Instead } from "./Questions";
-import { LeftOutBadge } from "./Scoring";
 import { Tabs, useTab } from "./Tabs";
 
 const tabs = [
@@ -120,7 +119,6 @@ function pitchByCompetitor(pages: SourcePage[]): Map<string, SourcePage[]> {
     if (!p.outreach || !p.check) continue;
     for (const c of p.check.competitors) by.set(c, [...(by.get(c) ?? []), p]);
   }
-  for (const list of by.values()) list.sort((a, b) => b.citations - a.citations);
   return by;
 }
 
@@ -210,7 +208,6 @@ function MissedQuestions({ filter }: { filter: ResultsFilter }) {
                       </button>
                       <div className="flex flex-wrap items-center gap-x-2 text-xs text-faint">
                         {g.question.group}
-                        <LeftOutBadge question={g.question} />
                       </div>
                     </div>
                     <MarkedPages pages={g.pages} />

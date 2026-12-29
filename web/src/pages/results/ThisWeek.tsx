@@ -352,7 +352,7 @@ const quote = (s: string) => `â€œ${s.length > 70 ? `${s.slice(0, 68).trimEnd()}â
 /** Each rule turns data into to-dos, or none when there is nothing behind it. Order is the order shown. */
 const todoRules: ((d: WeekData) => NextAction[])[] = [
   (d) => {
-    const never = d.gaps.filter((g) => g.named === 0 && g.question.counts_in_scores);
+    const never = d.gaps.filter((g) => g.named === 0);
     const shown: Item[] = never.slice(0, 3).map((g) => {
       const answer = g.pairs.find((p) => p.missed_answer_id)?.missed_answer_id;
       const samplesNamedYou = g.pairs.some((p) => p.named_answers > 0);
