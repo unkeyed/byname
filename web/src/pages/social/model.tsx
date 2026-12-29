@@ -3,6 +3,7 @@ import { api, type Costs, type Engagement, type SocialMention, type SocialNetwor
 import { money } from "../../money";
 import { keys } from "../../queries";
 import { cx, Icon, type IconName } from "../../ui";
+import { count as formatCount, day, dayRange } from "../search/model";
 
 /** How the app shows each network: its name, its mark, and how its authors are written. */
 export const networks: Record<SocialNetwork, { title: string; icon?: IconName; mark?: string; prefix: string; byName?: boolean }> = {
@@ -72,7 +73,7 @@ export function authorLabel(network: SocialNetwork, handle: string, name: string
   return n.prefix + handle;
 }
 
-const count = new Intl.NumberFormat();
+export { formatCount };
 
 /** The counts the network gave, as "31 likes · 3 replies". A count it did not give is left out, not shown as 0. */
 export function engagementParts(network: SocialNetwork, e: Engagement): string[] {
@@ -86,10 +87,8 @@ export function engagementParts(network: SocialNetwork, e: Engagement): string[]
           [e.replies, comments ? "comment" : "reply", comments ? "comments" : "replies"],
           [e.reposts, "repost", "reposts"],
         ];
-  return parts.filter(([n]) => n !== null).map(([n, one, many]) => `${count.format(n!)} ${n === 1 ? one : many}`);
+  return parts.filter(([n]) => n !== null).map(([n, one, many]) => `${formatCount(n!)} ${n === 1 ? one : many}`);
 }
-
-export const formatCount = (n: number) => count.format(n);
 
 export function mentionDateSource(m: SocialMention) {
   if (!m.posted_approx) return "Posted";
@@ -98,8 +97,7 @@ export function mentionDateSource(m: SocialMention) {
 
 /** "Nov 16 to Nov 22", or one day for a daily digest. */
 export function periodLabel(from: string, to: string): string {
-  const fmt = (d: string) => new Date(d + "T00:00:00Z").toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
-  return from === to ? fmt(from) : `${fmt(from)} to ${fmt(to)}`;
+  return from === to ? day(from) : dayRange(from, to);
 }
 
 /** Where to read the post, and a title for the link. */
