@@ -28,6 +28,9 @@ test("social views, draft previews and decisions stay with the active entity", a
     location,
     fetch: async (path: string, init: RequestInit) => {
       calls.push({ path, method: init.method, body: init.body && JSON.parse(String(init.body)), signal: init.signal! });
+      if (path.endsWith("/matching/preview") || path.endsWith("/matching")) {
+        return new Promise<Response>((_, reject) => init.signal!.addEventListener("abort", () => reject(init.signal!.reason), { once: true }));
+      }
       return new Response("{}");
     },
   });
@@ -39,14 +42,14 @@ test("social views, draft previews and decisions stay with the active entity", a
   });
   const controller = new AbortController();
   const draft = { mode: "custom" as const, topics: ["C++"] };
-  await api.social.previewMatching(draft, controller.signal);
+  const preview = api.social.previewMatching(draft, controller.signal);
   controller.abort();
-  assert.ok(calls[1].signal.aborted);
+  await assert.rejects(preview, { name: "AbortError" });
   assert.ok(!calls[0].signal.aborted);
-  await api.social.putMatching(draft);
+  const update = api.social.putMatching(draft);
   location.pathname = "/e/other/social";
   syncEntity();
-  assert.ok(calls[2].signal.aborted);
+  await assert.rejects(update, { name: "AbortError" });
   const reviews = [{ id: 4, decision: "auto" as const }, { id: 8, decision: "keep" as const }];
   await api.social.review(reviews);
   assert.deepEqual(calls.slice(1).map(({ path, method, body }) => [path, method, body]), [
