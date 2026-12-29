@@ -181,6 +181,8 @@
   --text-3xl: 1.875rem;
   --text-3xl--line-height: 2.25rem;
   --text-3xl--letter-spacing: -0.035em;
+  --text-4xl: 2.25rem;
+  --text-4xl--line-height: 2.5rem;
 
   --radius-inner: 0.375rem;
   --radius-control: 0.5625rem;
