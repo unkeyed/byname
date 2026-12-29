@@ -8064,9 +8064,11 @@ components:
                   branded:
                     type: boolean
     GoalInput:
+      $ref: "#/components/schemas/GoalFields"
+      unevaluatedProperties: false
+    GoalFields:
       type: object
       required: [provider, metric, window_days, target, due_on]
-      additionalProperties: false
       properties:
         provider:
           type: string
@@ -8086,7 +8088,7 @@ components:
           format: date
     Goal:
       allOf:
-        - $ref: "#/components/schemas/GoalInput"
+        - $ref: "#/components/schemas/GoalFields"
         - type: object
           required: [id, progress]
           properties:
