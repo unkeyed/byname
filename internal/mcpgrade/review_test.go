@@ -226,7 +226,7 @@ func TestStartReviewNeedsAGradeToolsAndAToken(t *testing.T) {
 		t.Errorf("StartReview without a grade = %v, want ErrInvalid", err)
 	}
 	e.graded("v1")
-	if _, err := e.svc.StartReview(e.ctx); !errors.Is(err, core.ErrInvalid) {
+	if _, err := e.svc.StartReview(e.ctx); !errors.Is(err, core.ErrInvalid) || !strings.Contains(err.Error(), "no tools") {
 		t.Errorf("StartReview of a grade with no tools = %v, want ErrInvalid", err)
 	}
 	e.graded("v1", "a")
