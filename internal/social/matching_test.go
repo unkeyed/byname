@@ -407,7 +407,11 @@ func TestDigestAlertOnlyQuotesRelevantPosts(t *testing.T) {
 
 func TestMatchingInputLimits(t *testing.T) {
 	e := unkey(t)
-	for _, topics := range [][]string{nil, {""}, {" "}, {"?"}, {"---"}, {strings.Repeat("界", 81)}, make([]string, 41)} {
+	valid := []string{"API keys", "C++", "認証", strings.Repeat("界", 80)}
+	for i := len(valid); i < 40; i++ {
+		valid = append(valid, fmt.Sprintf("test %d", i))
+	}
+	for _, topics := range [][]string{nil, {""}, {" "}, {"?"}, {"---"}, {strings.Repeat("界", 81)}, append(valid, "one more")} {
 		in := social.MatchingInput{Mode: "custom", Topics: topics}
 		if _, err := e.svc.PreviewMatching(e.ctx, in); !errors.Is(err, core.ErrInvalid) {
 			t.Errorf("preview accepted %q: %v", topics, err)
@@ -415,10 +419,6 @@ func TestMatchingInputLimits(t *testing.T) {
 		if _, err := e.svc.PutMatching(e.ctx, in); !errors.Is(err, core.ErrInvalid) {
 			t.Errorf("save accepted %q: %v", topics, err)
 		}
-	}
-	valid := []string{"API keys", "C++", "認証", strings.Repeat("界", 80)}
-	for i := len(valid); i < 40; i++ {
-		valid = append(valid, fmt.Sprintf("test %d", i))
 	}
 	if got, err := e.svc.PutMatching(e.ctx, social.MatchingInput{Mode: "custom", Topics: valid}); err != nil || !slices.Equal(got.Topics, valid) {
 		t.Fatalf("valid topics: %+v, %v", got, err)
