@@ -198,7 +198,7 @@ func serve(t *testing.T, srv *httptest.Server, publicURL string, pool *pgxpool.P
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = io.WriteString(w, `<div id="root"></div>`)
 	}))
-	srv.Config.Handler = InEntity(reg, authn, log, mux)
+	srv.Config.Handler = SecurityHeaders(u, InEntity(reg, authn, log, mux))
 	srv.Start()
 	t.Cleanup(srv.Close)
 	return client{t: t, base: srv.URL, origin: publicURL, setupToken: token, db: pool, reg: reg, svc: reg.Default().Services, treg: treg, resend: resend, google: google, bing: bing, github: github}
