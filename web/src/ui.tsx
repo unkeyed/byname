@@ -246,27 +246,16 @@ export function CopyField({ value, label }: { value: string; label?: string }) {
   );
 }
 
-export function CodeBlock({ code, label }: { code: string; label?: string }) {
-  const pre = (
-    <pre className="min-w-0 flex-1 px-3 py-2.5 font-mono text-xs leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">
-      <code>{code}</code>
-    </pre>
-  );
-  if (!label) {
-    return (
-      <div className="flex items-start rounded-surface border border-line bg-header">
-        {pre}
-        <CopyButton text={code} className="m-1.5" />
-      </div>
-    );
-  }
+export function CodeBlock({ code, label }: { code: string; label: string }) {
   return (
     <div className="rounded-surface border border-line bg-header">
       <div className="flex items-center justify-between gap-2 border-b border-line py-1 pr-1.5 pl-3 text-xs font-medium text-muted">
         <span className="min-w-0 truncate">{label}</span>
         <CopyButton text={code} />
       </div>
-      {pre}
+      <pre className="min-w-0 flex-1 px-3 py-2.5 font-mono text-xs leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">
+        <code>{code}</code>
+      </pre>
     </div>
   );
 }
