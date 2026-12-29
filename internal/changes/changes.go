@@ -62,7 +62,6 @@ type Options struct {
 	// GitHubBaseURL replaces https://api.github.com, for tests and local
 	// development against a fake.
 	GitHubBaseURL string
-	HTTPClient    *http.Client
 	Now           func() time.Time
 	// InspectionsPerDay caps URL Inspection calls per Search Console day.
 	// Google allows 2,000 per property; the default spends at most 200.
@@ -73,9 +72,6 @@ func New(db db.Pool, search Search, o Options) *Service {
 	if o.GitHubBaseURL == "" {
 		o.GitHubBaseURL = "https://api.github.com"
 	}
-	if o.HTTPClient == nil {
-		o.HTTPClient = &http.Client{Timeout: time.Minute}
-	}
 	if o.Now == nil {
 		o.Now = time.Now
 	}
@@ -83,7 +79,7 @@ func New(db db.Pool, search Search, o Options) *Service {
 		o.InspectionsPerDay = 200
 	}
 	return &Service{db: db, search: search, alerts: o.Alerts, secrets: o.Secrets, github: strings.TrimSuffix(o.GitHubBaseURL, "/"),
-		http: o.HTTPClient, now: o.Now, cap: o.InspectionsPerDay}
+		http: &http.Client{Timeout: time.Minute}, now: o.Now, cap: o.InspectionsPerDay}
 }
 
 // Kind is what happened to the page.
