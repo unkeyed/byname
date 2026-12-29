@@ -160,18 +160,17 @@ func TestTregRejectsBadRequestsWithoutCalling(t *testing.T) {
 
 func TestTregReadsCostAndCallID(t *testing.T) {
 	body := fixture(t, "dataforseo", claudeAPI.ID+".forced-search.synthetic.json")
-	usd := func(v float64) *float64 { return &v }
 	for _, tc := range []struct {
 		name    string
 		headers map[string]string
 		want    *float64
 	}{
-		{"metered call", map[string]string{"X-Treg-Cost-Micro": "55000"}, usd(0.055)},
+		{"metered call", map[string]string{"X-Treg-Cost-Micro": "55000"}, new(0.055)},
 		{"no cost header is missing, not free", nil, nil},
 		{"unreadable cost header is missing", map[string]string{"X-Treg-Cost-Micro": "n/a"}, nil},
 		{"idempotent replay records the first charge", map[string]string{
 			"X-Treg-Idempotent-Replay": "true", "X-Treg-Cost-Micro": "0", "X-Treg-Original-Cost-Micro": "55000",
-		}, usd(0.055)},
+		}, new(0.055)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			srv, _ := tregServer(t, func(w http.ResponseWriter, r *http.Request) {

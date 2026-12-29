@@ -69,7 +69,7 @@ type Spec struct {
 var (
 	chatGPTScraper = Endpoint{
 		ID: "dataforseo.x.ai-optimization-chat-gpt-llm-scraper-live-advanced", Family: "dataforseo",
-		SampleCostUSD: usd(0.004),
+		SampleCostUSD: new(0.004),
 		MaxCostUSD:    0.01,
 		Native:        "/v3/ai_optimization/chat_gpt/llm_scraper/live/advanced",
 		Method:        http.MethodPost, Search: SearchByApp,
@@ -77,7 +77,7 @@ var (
 	}
 	claudeAPI = Endpoint{
 		ID: "dataforseo.x.ai-optimization-claude-llm-responses-live", Family: "dataforseo",
-		SampleCostUSD: usd(0.055),
+		SampleCostUSD: new(0.055),
 		MaxCostUSD:    0.10,
 		Native:        "/v3/ai_optimization/claude/llm_responses/live", NativeModels: "/v3/ai_optimization/claude/llm_responses/models",
 		Method: http.MethodPost, Search: SearchForceable,
@@ -86,7 +86,7 @@ var (
 	}
 	chatGPTAPI = Endpoint{
 		ID: "dataforseo.x.ai-optimization-chat-gpt-llm-responses-live", Family: "dataforseo",
-		SampleCostUSD: usd(0.073),
+		SampleCostUSD: new(0.073),
 		MaxCostUSD:    0.15,
 		Native:        "/v3/ai_optimization/chat_gpt/llm_responses/live", NativeModels: "/v3/ai_optimization/chat_gpt/llm_responses/models",
 		Method: http.MethodPost, Search: SearchForceable,
@@ -95,7 +95,7 @@ var (
 	}
 	geminiAPI = Endpoint{
 		ID: "dataforseo.x.ai-optimization-gemini-llm-responses-live", Family: "dataforseo",
-		SampleCostUSD: usd(0.060),
+		SampleCostUSD: new(0.060),
 		MaxCostUSD:    0.12,
 		Native:        "/v3/ai_optimization/gemini/llm_responses/live", NativeModels: "/v3/ai_optimization/gemini/llm_responses/models",
 		Method: http.MethodPost, Search: SearchEnableOnly,
@@ -104,7 +104,7 @@ var (
 	}
 	perplexityAPI = Endpoint{
 		ID: "dataforseo.x.ai-optimization-perplexity-llm-responses-live", Family: "dataforseo",
-		SampleCostUSD: usd(0.0061),
+		SampleCostUSD: new(0.0061),
 		MaxCostUSD:    0.02,
 		Native:        "/v3/ai_optimization/perplexity/llm_responses/live", NativeModels: "/v3/ai_optimization/perplexity/llm_responses/models",
 		Method: http.MethodPost, Search: SearchAlways,
@@ -113,7 +113,7 @@ var (
 	}
 	geminiScrape = Endpoint{
 		ID: "cloro.ai-search.gemini.scrape", Family: "cloro",
-		SampleCostUSD: usd(0.0024),
+		SampleCostUSD: new(0.0024),
 		MaxCostUSD:    0.01,
 		Native:        "/v1/monitor/gemini",
 		Method:        http.MethodPost, Search: SearchByApp,
@@ -121,7 +121,7 @@ var (
 	}
 	googleAIMode = Endpoint{
 		ID: "cloro.google.serp.ai_mode", Family: "cloro",
-		SampleCostUSD: usd(0.0024),
+		SampleCostUSD: new(0.0024),
 		MaxCostUSD:    0.01,
 		Native:        "/v1/monitor/aimode",
 		Method:        http.MethodPost, Search: SearchByApp,
@@ -129,7 +129,7 @@ var (
 	}
 	googleOrganic = Endpoint{
 		ID: "cloro.google.serp.organic", Family: "cloro",
-		SampleCostUSD: usd(0.0028),
+		SampleCostUSD: new(0.0028),
 		MaxCostUSD:    0.02,
 		Native:        "/v1/monitor/google",
 		Method:        http.MethodPost, Search: SearchByApp,
@@ -137,7 +137,7 @@ var (
 	}
 	bingAIMode = Endpoint{
 		ID: "cloro.bing.serp.ai_mode", Family: "cloro",
-		SampleCostUSD: usd(0.0024),
+		SampleCostUSD: new(0.0024),
 		MaxCostUSD:    0.01,
 		Native:        "/v1/monitor/bing/aimode",
 		Method:        http.MethodPost, Search: SearchByApp,
@@ -145,7 +145,7 @@ var (
 	}
 	bingCopilot = Endpoint{
 		ID: "serpapi.x.bing-copilot", Family: "serpapi",
-		SampleCostUSD: usd(0.015),
+		SampleCostUSD: new(0.015),
 		MaxCostUSD:    0.03,
 		Native:        "/search.json",
 		Method:        http.MethodGet, Search: SearchByApp,
@@ -153,7 +153,7 @@ var (
 	}
 	braveAIMode = Endpoint{
 		ID: "serpapi.x.brave-ai-mode", Family: "serpapi",
-		SampleCostUSD: usd(0.015),
+		SampleCostUSD: new(0.015),
 		MaxCostUSD:    0.03,
 		Native:        "/search.json",
 		Method:        http.MethodGet, Search: SearchByApp,
@@ -177,8 +177,6 @@ var registry = []Spec{
 	{ClaudeApp, "Claude app", claudeAPI, FidelityApproximation},
 	{PerplexityApp, "Perplexity app", perplexityAPI, FidelityApproximation},
 }
-
-func usd(v float64) *float64 { return &v }
 
 // Lookup returns the registry row for a surface.
 func Lookup(s Surface) (Spec, bool) {
