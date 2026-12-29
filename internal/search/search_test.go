@@ -340,6 +340,32 @@ func TestGoogleUsesEarliestPartialBoundaryAcrossReports(t *testing.T) {
 	}
 }
 
+func TestPartialOnlyTrafficHasNoFinalWindows(t *testing.T) {
+	e := newEnv(t)
+	e.fake.SetRows(domainProperty, site(e.day(1), 10, 100))
+	e.fake.SetFirstIncomplete(e.day(1))
+	e.connectServiceAccount(domainProperty)
+	e.sync()
+	daily := must(e.svc.Daily(e.ctx, search.Google, search.Range{}))
+	if daily.LatestFinal != "" || len(daily.Days) != 1 || daily.Days[0].Final || daily.Days[0].Clicks != 10 {
+		t.Fatalf("partial day missing or finalized: %+v", daily)
+	}
+	sum := must(e.svc.Summary(e.ctx, search.Google))
+	if sum.Current != nil || sum.Previous != nil || sum.Site != domainProperty {
+		t.Fatalf("unexpected partial summary: %+v", sum)
+	}
+	pages := must(e.svc.TopPages(e.ctx, search.Google, search.Top{}))
+	queries := must(e.svc.TopQueries(e.ctx, search.Google, search.Top{}))
+	brand := must(e.svc.Brand(e.ctx, search.Google, search.Range{}))
+	if pages.To != "" || queries.To != "" || len(brand.Points) != 0 {
+		t.Fatalf("unexpected partial windows: %+v %+v %+v", pages, queries, brand)
+	}
+	goal := must(e.svc.UpsertGoal(e.ctx, search.GoalInput{Provider: search.Google, Metric: search.MetricClicks, WindowDays: 28, Target: 5, DueOn: "2028-03-15"}))
+	if goal.Progress != nil {
+		t.Fatalf("partial clicks counted toward goal: %+v", goal.Progress)
+	}
+}
+
 func TestFinalAndPartialDays(t *testing.T) {
 	e := newEnv(t)
 	for n := 6; n >= 1; n-- {

@@ -122,7 +122,7 @@ func (s *Service) progress(ctx context.Context, goals []Goal) error {
 			if err != nil {
 				return err
 			}
-			if ok {
+			if ok && got.hasFinal {
 				sc = &got
 			}
 			scopes[g.Provider] = sc

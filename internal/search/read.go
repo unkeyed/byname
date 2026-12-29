@@ -58,7 +58,7 @@ type Period struct {
 type Summary struct {
 	Provider Provider `json:"provider"`
 	Site     string   `json:"site" jsonschema:"empty when nothing is synced yet"`
-	Current  *Period  `json:"current" jsonschema:"null when nothing is synced yet"`
+	Current  *Period  `json:"current" jsonschema:"null until a day is final"`
 	Previous *Period  `json:"previous" jsonschema:"the window before current; null without data there"`
 }
 
@@ -80,8 +80,7 @@ type scope struct {
 	spec  providerSpec
 	site  string
 	first day // the earliest stored day
-	// latest is the latest stored day and final the latest final one, or
-	// latest when none is final yet.
+	// latest is the latest stored day and final the latest finalized day, if any.
 	latest, final day
 	hasFinal      bool
 	// anchor is the day every window ends on: final, or for a provider
@@ -108,10 +107,11 @@ func (s *Service) scope(ctx context.Context, p Provider) (scope, bool, error) {
 	if sc.site == "" || first == nil {
 		return sc, false, nil
 	}
-	sc.first, sc.latest, sc.final = dayOf(*first), dayOf(*last), dayOf(*last)
-	if final != nil {
-		sc.final, sc.hasFinal = dayOf(*final), true
+	sc.first, sc.latest = dayOf(*first), dayOf(*last)
+	if final == nil {
+		return sc, true, nil
 	}
+	sc.final, sc.hasFinal = dayOf(*final), true
 	sc.anchor = sc.final
 	if sp.StepDays > 1 {
 		var week *time.Time
@@ -132,7 +132,7 @@ func (s *Service) scope(ctx context.Context, p Provider) (scope, bool, error) {
 func (s *Service) Summary(ctx context.Context, p Provider) (Summary, error) {
 	sc, ok, err := s.scope(ctx, p)
 	out := Summary{Provider: p, Site: sc.site}
-	if err != nil || !ok {
+	if err != nil || !ok || !sc.hasFinal {
 		return out, err
 	}
 	terms, err := s.terms.BrandedTerms(ctx)
@@ -231,7 +231,9 @@ func (s *Service) Daily(ctx context.Context, p Provider, r Range) (DailySeries, 
 	if err != nil || !ok {
 		return out, err
 	}
-	out.LatestFinal = sc.final.String()
+	if sc.hasFinal {
+		out.LatestFinal = sc.final.String()
+	}
 	from, to, err := r.resolve(sc.latest)
 	if err != nil {
 		return out, err
@@ -334,7 +336,7 @@ func (s *Service) Brand(ctx context.Context, p Provider, r Range) (BrandSeries, 
 	out.Terms = terms
 	sc, ok, err := s.scope(ctx, p)
 	out.Site = sc.site
-	if err != nil || !ok {
+	if err != nil || !ok || !sc.hasFinal {
 		return out, err
 	}
 	from, to, err := r.resolve(sc.anchor)
@@ -443,7 +445,7 @@ func (s *Service) TopPages(ctx context.Context, p Provider, t Top) (PageList, er
 	}
 	sc, ok, err := s.scope(ctx, p)
 	out.Site = sc.site
-	if err != nil || !ok {
+	if err != nil || !ok || !sc.hasFinal {
 		return out, err
 	}
 	w := window(sc.anchor, days, sc.spec.StepDays)
@@ -508,7 +510,7 @@ func (s *Service) TopQueries(ctx context.Context, p Provider, t Top) (QueryList,
 	}
 	sc, ok, err := s.scope(ctx, p)
 	out.Site = sc.site
-	if err != nil || !ok {
+	if err != nil || !ok || !sc.hasFinal {
 		return out, err
 	}
 	w := window(sc.anchor, days, sc.spec.StepDays)
