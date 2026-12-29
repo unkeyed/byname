@@ -74,6 +74,15 @@ func (e *env) pairID(t *testing.T, s engines.Surface) int64 {
 	return id
 }
 
+func requireMatch[T any](t *testing.T, values []T, matches func(T) bool) T {
+	t.Helper()
+	i := slices.IndexFunc(values, matches)
+	if i < 0 {
+		t.Fatalf("missing expected %T in %+v", *new(T), values)
+	}
+	return values[i]
+}
+
 func TestRunsAnswersAndCompare(t *testing.T) {
 	e := setup(t)
 	first := e.check(t)
@@ -154,17 +163,16 @@ func TestRunsAnswersAndCompare(t *testing.T) {
 		t.Fatal(err)
 	}
 	claudePair := e.pairID(t, engines.ClaudeCode)
-	for _, s := range share {
-		if s.Pair.ID != claudePair {
-			continue
-		}
-		p := s.Points[0]
-		if p.Mentions != 4 || len(p.Brands) != 2 || p.Brands[0].Share != 0.5 {
-			t.Fatalf("claude share on run 1 = %+v, want Northwind and Contoso at half each and Redis left out", p)
-		}
-		if p := s.Points[1]; p.Mentions != 2 || len(p.Brands) != 1 || p.Brands[0].Name != "Contoso" || p.Brands[0].Share != 1 {
-			t.Fatalf("claude share on run 2 = %+v, want all Contoso", p)
-		}
+	s := requireMatch(t, share, func(s results.ShareSeries) bool { return s.Pair.ID == claudePair })
+	if len(s.Points) != 2 {
+		t.Fatalf("want both Claude checks, got %+v", s.Points)
+	}
+	p := s.Points[0]
+	if p.Mentions != 4 || len(p.Brands) != 2 || p.Brands[0].Share != 0.5 {
+		t.Fatalf("claude share on run 1 = %+v, want Northwind and Contoso at half each and Redis left out", p)
+	}
+	if p := s.Points[1]; p.Mentions != 2 || len(p.Brands) != 1 || p.Brands[0].Name != "Contoso" || p.Brands[0].Share != 1 {
+		t.Fatalf("claude share on run 2 = %+v, want all Contoso", p)
 	}
 }
 
@@ -287,12 +295,11 @@ func TestSeriesFollowQuestionVersionsAndSplitOnFidelity(t *testing.T) {
 	if len(rates) != 7 {
 		t.Fatalf("%d rate series, want 6 pairs plus Claude's approximation series", len(rates))
 	}
-	for _, r := range rates {
-		if r.Pair.ID == claudePair && r.Fidelity == "model_match" {
-			if len(r.Points) != 2 || *r.Points[0].MentionRate != 1 || *r.Points[1].MentionRate != 0 || *r.Points[0].CitationRate != 1 {
-				t.Fatalf("claude rates = %+v, want mention rate 1 then 0", r.Points)
-			}
-		}
+	r := requireMatch(t, rates, func(r results.RateSeries) bool {
+		return r.Pair.ID == claudePair && r.Fidelity == "model_match"
+	})
+	if len(r.Points) != 2 || *r.Points[0].MentionRate != 1 || *r.Points[1].MentionRate != 0 || *r.Points[0].CitationRate != 1 {
+		t.Fatalf("claude rates = %+v, want mention rate 1 then 0", r.Points)
 	}
 	jobs, err := e.results.Jobs(ctx, 0)
 	if err != nil || len(jobs) != 3 || jobs[0].RunID == nil || *jobs[0].RunID != third || jobs[0].SpendUSD == nil {
@@ -398,8 +405,9 @@ func TestScreens(t *testing.T) {
 		if len(c.Columns) != 2 || c.Columns[0].Answered != 4 {
 			t.Fatalf("columns = %+v, want one per Claude model with 4 answers", c.Columns)
 		}
-		for _, cell := range c.Columns[0].Cells {
-			if cell.BrandID == c.Brands[1].BrandID && (cell.Named != 2 || cell.Rate != 0.5) {
+		for _, col := range c.Columns {
+			cell := requireMatch(t, col.Cells, func(cell results.HeatCell) bool { return cell.BrandID == c.Brands[1].BrandID })
+			if cell.Named != 2 || cell.Rate != 0.5 {
 				t.Errorf("Northwind cell = %+v, want named in 2 of 4", cell)
 			}
 		}
@@ -418,7 +426,7 @@ func TestScreens(t *testing.T) {
 			t.Fatalf("table = %+v, want 2 questions by 2 Claude models, changes since run %d", tbl, first)
 		}
 		for _, row := range tbl.Rows {
-			if row.Named != 0 || row.Lost != 2 || row.Answered != 2 || row.BestPosition != nil || row.Question.Text == "" {
+			if len(row.Cells) != len(tbl.Columns) || row.Named != 0 || row.Lost != 2 || row.Answered != 2 || row.BestPosition != nil || row.Question.Text == "" {
 				t.Errorf("row = %+v, want both models lost", row)
 			}
 			for _, c := range row.Cells {
@@ -444,6 +452,9 @@ func TestScreens(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		if len(c.Pairs) != 14 {
+			t.Fatalf("got %d changes, want two questions on seven pairs", len(c.Pairs))
+		}
 		for _, p := range c.Pairs {
 			if p.Question.ID != p.QuestionID || p.Question.Text == "" || p.Pair.ID != p.PairID || p.Pair.Surface == "" {
 				t.Fatalf("pair change = %+v, want its question and pair", p)
@@ -457,13 +468,18 @@ func TestScreens(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		models := map[string]bool{}
 		for _, s := range h.Series {
 			if s.Pair.Surface != engines.ClaudeCode {
 				continue
 			}
+			models[s.Pair.Model] = true
 			if s.Answered != 2 || s.Named != 1 || s.Cited != 1 || s.BestPosition == nil || *s.BestPosition != 1 {
 				t.Errorf("%s history = %+v, want named and cited once at #1 in 2 runs", s.Pair.Model, s)
 			}
+		}
+		if len(models) != 2 {
+			t.Fatalf("want histories for both Claude models, got %v", models)
 		}
 	})
 }
@@ -520,12 +536,9 @@ func TestACellOfSeveralAnswersReadsAsMostOfThem(t *testing.T) {
 	if c.Counts[panel.Gained] != 3 || c.Counts[panel.Unchanged] != 1 || c.Net != 3 {
 		t.Fatalf("counts %v net %d, want 3 cells most answers newly named you and 1 unchanged", c.Counts, c.Net)
 	}
-	for _, p := range c.Pairs {
-		if p.QuestionID == q2 && p.PairID == perplexity {
-			if a := p.After; a == nil || a.Answered != 2 || a.Named != 2 || !a.Mentioned || len(a.AnswerIDs) != 3 || a.AnswerID != a.AnswerIDs[0] {
-				t.Errorf("after = %+v, want 2 of 2 answered named, all 3 answers listed", a)
-			}
-		}
+	change := requireMatch(t, c.Pairs, func(p results.PairChange) bool { return p.QuestionID == q2 && p.PairID == perplexity })
+	if a := change.After; a == nil || a.Answered != 2 || a.Named != 2 || !a.Mentioned || len(a.AnswerIDs) != 3 || a.AnswerID != a.AnswerIDs[0] {
+		t.Errorf("after = %+v, want 2 of 2 answered named, all 3 answers listed", a)
 	}
 	// 10 of 11 answers name you against 4 of 12 a check before. Stratified
 	// by cell, statsmodels' StratifiedTable.test_null_odds(correction=True)
@@ -540,16 +553,12 @@ func TestACellOfSeveralAnswersReadsAsMostOfThem(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, s := range h.Series {
-		if s.Pair.ID != perplexity {
-			continue
-		}
-		if len(s.Points) != 2 || s.Answered != 2 || s.Named != 1 {
-			t.Fatalf("perplexity history = %+v, want one point per check, named on the later one", s)
-		}
-		if p := s.Points[1]; p.Answered != 3 || p.Named != 2 || !p.Mentioned || len(p.AnswerIDs) != 3 || p.Summary != "Gained mention at #1" {
-			t.Errorf("later point = %+v, want 2 of 3 named, all 3 answers listed, gained", p)
-		}
+	s := requireMatch(t, h.Series, func(s results.HistorySeries) bool { return s.Pair.ID == perplexity })
+	if len(s.Points) != 2 || s.Answered != 2 || s.Named != 1 {
+		t.Fatalf("perplexity history = %+v, want one point per check, named on the later one", s)
+	}
+	if p := s.Points[1]; p.Answered != 3 || p.Named != 2 || !p.Mentioned || len(p.AnswerIDs) != 3 || p.Summary != "Gained mention at #1" {
+		t.Errorf("later point = %+v, want 2 of 3 named, all 3 answers listed, gained", p)
 	}
 
 	table, err := e.results.RunQuestions(ctx, after, results.Scope{})
@@ -559,29 +568,27 @@ func TestACellOfSeveralAnswersReadsAsMostOfThem(t *testing.T) {
 	if r := table.Rows[0]; r.Answered != 2 || r.Named != 2 || r.Gained != 2 {
 		t.Errorf("first row = %+v, want both cells answered, mostly named and gained", r)
 	}
-	for i, sr := range table.Columns {
-		c := table.Rows[1].Cells[i]
-		if sr.Pair.ID == perplexity && (c.Answered != 2 || c.Named != 2 || !c.Mentioned || len(c.AnswerIDs) != 3 || c.AnswerID != c.AnswerIDs[0] || c.Status != engines.StatusOK) {
-			t.Errorf("perplexity cell = %+v, want 2 of 2 answered named, all 3 answers listed", c)
-		}
+	i := slices.IndexFunc(table.Columns, func(s results.Series) bool { return s.Pair.ID == perplexity })
+	if i < 0 || len(table.Rows[1].Cells) != len(table.Columns) {
+		t.Fatalf("missing Perplexity column or cells: %+v", table)
+	}
+	cell := table.Rows[1].Cells[i]
+	if cell == nil || cell.Answered != 2 || cell.Named != 2 || !cell.Mentioned || len(cell.AnswerIDs) != 3 || cell.AnswerID != cell.AnswerIDs[0] || cell.Status != engines.StatusOK {
+		t.Errorf("perplexity cell = %+v, want 2 of 2 answered named, all 3 answers listed", cell)
 	}
 
 	gaps, err := e.results.Gaps(ctx, before, results.Scope{})
 	if err != nil || gaps.Answered != 12 || len(gaps.Gaps) != 2 {
 		t.Fatalf("gaps = %+v %v, want both questions of the earlier check", gaps, err)
 	}
-	for _, g := range gaps.Gaps {
-		if g.Question.ID != q2 {
-			continue
-		}
-		if g.Engines != 2 || g.Named != 1 || len(g.Pairs) != 2 {
-			t.Fatalf("gap = %+v, want 2 pairs, most answers naming you on 1", g)
-		}
-		if p := g.Pairs[0]; p.Pair.ID != claude || p.Named || p.Answered != 3 || p.NamedAnswers != 1 || len(p.AnswerIDs) != 3 {
-			t.Errorf("claude = %+v, want 1 of 3 named, not most", p)
-		} else if p.MissedAnswer == nil || *p.MissedAnswer != p.AnswerIDs[1] {
-			t.Errorf("claude = %+v, want the second sample as evidence because the first named you", p)
-		}
+	g := requireMatch(t, gaps.Gaps, func(g results.Gap) bool { return g.Question.ID == q2 })
+	if g.Engines != 2 || g.Named != 1 || len(g.Pairs) != 2 {
+		t.Fatalf("gap = %+v, want 2 pairs, most answers naming you on 1", g)
+	}
+	if p := g.Pairs[0]; p.Pair.ID != claude || p.Named || p.Answered != 3 || p.NamedAnswers != 1 || len(p.AnswerIDs) != 3 {
+		t.Errorf("claude = %+v, want 1 of 3 named, not most", p)
+	} else if p.MissedAnswer == nil || *p.MissedAnswer != p.AnswerIDs[1] {
+		t.Errorf("claude = %+v, want the second sample as evidence because the first named you", p)
 	}
 	allNamed, err := e.results.Gaps(ctx, after, results.Scope{})
 	if err != nil || allNamed.RunID != after || allNamed.Answered != 11 || allNamed.Gaps == nil || len(allNamed.Gaps) != 0 {
@@ -607,10 +614,9 @@ func TestACellOfSeveralAnswersReadsAsMostOfThem(t *testing.T) {
 	if err != nil || len(b.Lines) != 2 || b.Answered != 6 || b.Named != 5 {
 		t.Fatalf("brief = %+v %v, want one line per pair, 5 of 6 answers named you", b, err)
 	}
-	for _, l := range b.Lines {
-		if l.Pair.ID == perplexity && (l.Answered != 3 || l.Named != 2 || l.State != results.LineNamed || len(l.AnswerIDs) != 3 || l.AnswerID != l.AnswerIDs[0]) {
-			t.Errorf("perplexity line = %+v, want 2 of 3 named, named most of the time, all 3 answers listed", l)
-		}
+	l := requireMatch(t, b.Lines, func(l results.BriefLine) bool { return l.Pair.ID == perplexity })
+	if l.Answered != 3 || l.Named != 2 || l.State != results.LineNamed || len(l.AnswerIDs) != 3 || l.AnswerID != l.AnswerIDs[0] {
+		t.Errorf("perplexity line = %+v, want 2 of 3 named, named most of the time, all 3 answers listed", l)
 	}
 	for _, want := range []string{
 		"got 6 answers, 3 from each app and model.",
@@ -634,19 +640,20 @@ func TestACellOfSeveralAnswersReadsAsMostOfThem(t *testing.T) {
 	if err != nil || c.Counts[panel.Lost] != 1 {
 		t.Fatalf("compare = %+v %v, want the tied cell lost", c, err)
 	}
-	for _, p := range c.Pairs {
-		if p.PairID == claude && p.QuestionID == q1 && (p.After == nil || p.After.Mentioned || p.After.Position != nil || p.After.Named != 1 || p.After.Answered != 2) {
-			t.Errorf("tied after = %+v, want 1 of 2 named, not mentioned, no position", p.After)
-		}
+	change = requireMatch(t, c.Pairs, func(p results.PairChange) bool { return p.PairID == claude && p.QuestionID == q1 })
+	if change.After == nil || change.After.Mentioned || change.After.Position != nil || change.After.Named != 1 || change.After.Answered != 2 {
+		t.Errorf("tied after = %+v, want 1 of 2 named, not mentioned, no position", change.After)
 	}
 	table, err = e.results.RunQuestions(ctx, tied, results.Scope{})
 	if err != nil || len(table.Rows) != 2 || table.Rows[0].Question.ID != q1 {
 		t.Fatalf("tied table = %+v %v, want both questions, the tied one first", table, err)
 	}
-	for i, sr := range table.Columns {
-		if c := table.Rows[0].Cells[i]; sr.Pair.ID == claude && (c == nil || c.Mentioned || c.Position != nil || c.Named != 1) {
-			t.Errorf("tied cell = %+v, want 1 of 2 named and no position", c)
-		}
+	i = slices.IndexFunc(table.Columns, func(s results.Series) bool { return s.Pair.ID == claude })
+	if i < 0 || len(table.Rows[0].Cells) != len(table.Columns) {
+		t.Fatalf("missing Claude column or cells: %+v", table)
+	}
+	if c := table.Rows[0].Cells[i]; c == nil || c.Mentioned || c.Position != nil || c.Named != 1 {
+		t.Errorf("tied cell = %+v, want 1 of 2 named and no position", c)
 	}
 	if r := table.Rows[0]; r.Named != 0 || r.BestPosition != nil {
 		t.Errorf("tied row = %+v, want no cell naming you and no best position", r)
@@ -655,13 +662,12 @@ func TestACellOfSeveralAnswersReadsAsMostOfThem(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, s := range h.Series {
-		if s.Pair.ID != claude {
-			continue
-		}
-		if p := s.Points[len(s.Points)-1]; p.RunID != tied || p.Mentioned || p.Position != nil || p.Named != 1 || p.Summary != "Lost mention (was #1)" {
-			t.Errorf("tied point = %+v, want 1 of 2 named, no position, lost", p)
-		}
+	s = requireMatch(t, h.Series, func(s results.HistorySeries) bool { return s.Pair.ID == claude })
+	if len(s.Points) != 3 {
+		t.Fatalf("want all three Claude checks, got %+v", s.Points)
+	}
+	if p := s.Points[len(s.Points)-1]; p.RunID != tied || p.Mentioned || p.Position != nil || p.Named != 1 || p.Summary != "Lost mention (was #1)" {
+		t.Errorf("tied point = %+v, want 1 of 2 named, no position, lost", p)
 	}
 	if _, err := e.db.Exec(ctx, `INSERT INTO citation(answer_id,ord,url,domain,is_self)
 		SELECT id,1,'https://example.org/'||sample,'example.org',false FROM answer WHERE run_id = $1 AND question_id = $2`, tied, q1); err != nil {
@@ -682,10 +688,9 @@ func TestACellOfSeveralAnswersReadsAsMostOfThem(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, r := range prompts.Rows {
-		if r.Question.ID == q1 && (len(r.NamedBy) != 0 || r.BestPosition != nil) {
-			t.Errorf("tied prompt = %+v, want no pair naming you and no best position", r)
-		}
+	r := requireMatch(t, prompts.Rows, func(r results.PromptRow) bool { return r.Question.ID == q1 })
+	if len(r.NamedBy) != 0 || r.BestPosition != nil {
+		t.Errorf("tied prompt = %+v, want no pair naming you and no best position", r)
 	}
 	b, err = e.results.Brief(ctx, q1, tied, results.Scope{})
 	if err != nil || len(b.Lines) != 1 {
