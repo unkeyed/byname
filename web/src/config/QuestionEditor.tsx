@@ -41,9 +41,8 @@ const modes = [
 type Mode = (typeof modes)[number]["id"];
 
 /**
- * Saving
- * makes a new version; when current questions changed or went, a dialog
- * maps each to the question that carries it on, or retires it.
+ * Saving creates a version. The dialog maps edited or removed questions
+ * to their successors so their history can continue.
  */
 export function QuestionEditor({ footer = defaultFooter, onSaved, submitLabel, history }: { footer?: Footer; onSaved?: () => unknown; submitLabel?: string; history?: boolean }) {
   const [partial, setPartial] = useState<Error | null>(null);
@@ -113,14 +112,15 @@ function EditorBody({
         }),
       );
       const failed = results.flatMap((result, i) => result.status === "rejected" ? [set.questions[i].text] : []);
+      const questions = results.map((result, i) => result.status === "fulfilled" ? result.value : set.questions[i]);
       if (failed.length) {
         setCarry(null);
         setPartial(new Error(`Questions saved. Check and reapply the scoring choices for these questions: ${failed.join(" · ")}`));
-        qc.setQueryData(keys.questionSet, set);
+        qc.setQueryData(keys.questionSet, { ...set, questions });
         await Promise.all([keys.questionSet, keys.questionSets, keys.social, keys.costs].map((queryKey) => qc.invalidateQueries({ queryKey })));
         return null;
       }
-      return { ...set, questions: results.flatMap((r) => r.status === "fulfilled" ? [r.value] : []) };
+      return { ...set, questions };
     },
     onSuccess: async (set) => {
       if (!set) return;
