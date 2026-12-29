@@ -11,10 +11,8 @@ export const useCredentials = () => {
   return useQuery({ queryKey: keys.credentials, queryFn: async () => (await api.credentials.list()) ?? [], enabled: admin });
 };
 
-const treg = (c: { kind: CredentialKind }) => c.kind === "treg";
-
 export function testTone(status: string) {
-  return status === "ok" ? "success" : status ? "danger" : "neutral";
+  return status === "ok" ? "success" : "danger";
 }
 
 /**
@@ -50,7 +48,7 @@ export function CredentialForm({
   const incomplete = !secret.trim() || (compact && kind === "treg" && personal && !orgValue.trim());
   const save = useReauthMutation({
     mutationFn: async () => {
-      await api.credentials.set(kind, secret.trim(), treg({ kind }) ? orgValue.trim() || undefined : undefined);
+      await api.credentials.set(kind, secret.trim(), kind === "treg" ? orgValue.trim() || undefined : undefined);
       return api.credentials.test(kind);
     },
     onSuccess: async () => {
@@ -80,7 +78,7 @@ export function CredentialForm({
             />
           </Field>
         </div>
-        {treg({ kind }) && personal && (
+        {kind === "treg" && personal && (
           <div className={compact ? "sm:w-48" : undefined}>
             <Field label="Treg team slug">
               <input className={inputClass} value={orgValue} onChange={(e) => setOrgValue(e.target.value)} autoCapitalize="none" spellCheck={false} placeholder="my-team" />
@@ -98,7 +96,7 @@ export function CredentialForm({
           </Button>
         </div>
       </div>
-      {treg({ kind }) && (compact ? (
+      {kind === "treg" && (compact ? (
         <div className="flex flex-wrap items-center justify-between gap-x-3 text-xs text-muted">
           <span>Saving the token is free.</span>
           <button type="button" className="min-h-11 underline underline-offset-2 hover:text-fg md:min-h-6"
@@ -120,7 +118,7 @@ export function ProviderKeyList() {
   return (
     <Card>
       <ul aria-label="Provider keys" className="divide-y divide-line">
-        {list.data.filter((c) => !treg(c)).map((c) => (
+        {list.data.filter((c) => c.kind !== "treg").map((c) => (
           <CredentialRow key={c.kind} c={c} />
         ))}
       </ul>
