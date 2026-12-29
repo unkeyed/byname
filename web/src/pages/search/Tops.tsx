@@ -3,21 +3,13 @@ import { api, type SearchStatus, type SearchTotals } from "../../api";
 import { dataVersion, keys } from "../../queries";
 import { Badge, Button, Card, CardHeader, cx, ErrorNote, Icon, inputClass, Pending, ScrollX, selectClass } from "../../ui";
 import { useView } from "../../view";
+import { pagePath } from "../changes/model";
 import { AnalyticsActions } from "../results/AnalyticsActions";
 import { Segmented } from "../results/Header";
 import { count, ctr, dayRange, figureInfo, position } from "./model";
 
 const sourceLimit = 200;
 const pageSize = 15;
-
-function pagePath(url: string): string {
-  try {
-    const u = new URL(url);
-    return u.pathname + u.search;
-  } catch {
-    return url;
-  }
-}
 
 type Row = SearchTotals & { value: string; previous_clicks?: number; branded?: boolean };
 const fields = ["clicks", "impressions", "ctr", "position", "change"] as const;
