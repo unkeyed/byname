@@ -180,7 +180,11 @@ func TestTestingTheGatewayKeyCallsTheGatewayOfEveryEntity(t *testing.T) {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			calls.Add(1)
 			w.WriteHeader(code)
-			fmt.Fprint(w, `{"data":[{"id":"m"}],"error":{"message":"bad key"}}`)
+			if code == http.StatusOK {
+				fmt.Fprint(w, `{"data":[{"id":"m"}]}`)
+			} else {
+				fmt.Fprint(w, `{"error":{"message":"bad key"}}`)
+			}
 		}))
 		t.Cleanup(srv.Close)
 		return srv, &calls
