@@ -124,12 +124,15 @@ async function checkPage(path, robots, index) {
   assert.equal(page.primaryImageOfPage.url, image.href);
   if (path === "/") {
     assert.equal(node("WebApplication").name, "Byname");
-    assert.ok(node("FAQPage").mainEntity.length);
   } else {
     assert.equal(page.breadcrumb.itemListElement.at(-1).item, url);
   }
+  const faq = node("FAQPage");
+  if (path === "/" || path === "/cost" || /^\/(blog|alternatives)\//.test(path)) {
+    assert.ok(Array.isArray(faq?.mainEntity) && faq.mainEntity.length, "Missing FAQ questions");
+  }
   const content = text(main).replace(/\s+/g, " ");
-  for (const question of node("FAQPage")?.mainEntity ?? []) {
+  for (const question of faq?.mainEntity ?? []) {
     assert.ok(content.includes(question.name), question.name);
     assert.ok(content.includes(question.acceptedAnswer.text), "Answer missing from the page");
   }
