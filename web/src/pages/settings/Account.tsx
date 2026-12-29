@@ -229,7 +229,7 @@ function TwoFactor({ a }: { a: AccountData }) {
       setCodes(r.recovery_codes);
     },
   });
-  const disable = useAccountMutation({ mutationFn: api.account.totpDisable });
+  const disable = useAccountMutation({ mutationFn: api.account.totpDisable, onSuccess: () => setCodes(null) });
   const regenerate = useAccountMutation({ mutationFn: api.account.regenerateRecoveryCodes, onSuccess: (r) => setCodes(r.recovery_codes) });
   const submit = (e: FormEvent) => {
     e.preventDefault();
