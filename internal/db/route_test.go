@@ -23,17 +23,7 @@ func TestBoundLanesReachTheEntity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	open := func() *pgxpool.Pool {
-		cfg := base.Config()
-		cfg.MaxConns = 1
-		p, err := pgxpool.NewWithConfig(ctx, cfg)
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(p.Close)
-		return p
-	}
-	lanes := db.Lanes{Web: open(), Jobs: open(), Locks: open()}
+	lanes := singleConnectionLanes(t, base)
 	kyring := db.In(lanes, w.Schema)
 	bg := db.Background(ctx)
 
@@ -41,6 +31,7 @@ func TestBoundLanesReachTheEntity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer held.Rollback(ctx)
 	short, cancel := context.WithTimeout(bg, 200*time.Millisecond)
 	defer cancel()
 	if _, err := kyring.Exec(short, `SELECT 1`); err == nil {

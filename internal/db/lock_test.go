@@ -48,6 +48,7 @@ func TestEntityLocksAreTheirOwn(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		defer conn.Release()
 		var got bool
 		if err := conn.QueryRow(ctx, `SELECT pg_try_advisory_lock(`+key+`)`).Scan(&got); err != nil {
 			t.Fatal(err)
@@ -58,7 +59,6 @@ func TestEntityLocksAreTheirOwn(t *testing.T) {
 		if got {
 			_, _ = conn.Exec(ctx, `SELECT pg_advisory_unlock(`+key+`)`)
 		}
-		conn.Release()
 	}
 }
 

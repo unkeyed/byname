@@ -62,18 +62,7 @@ func TestReportLimitIsSharedAcrossEntities(t *testing.T) {
 
 func TestBackgroundWorkCannotTakeRequestConnections(t *testing.T) {
 	ctx := context.Background()
-	base := testdb.New(t).Config()
-	open := func() *pgxpool.Pool {
-		cfg := base.Copy()
-		cfg.MaxConns = 1
-		p, err := pgxpool.NewWithConfig(ctx, cfg)
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(p.Close)
-		return p
-	}
-	lanes := db.Lanes{Web: open(), Jobs: open(), Locks: open()}
+	lanes := singleConnectionLanes(t, testdb.New(t))
 
 	bg := db.Background(ctx)
 	held, err := lanes.Begin(bg)
@@ -98,18 +87,7 @@ func TestBackgroundWorkCannotTakeRequestConnections(t *testing.T) {
 
 func TestJobsHoldingLocksStillGetConnectionsForTheirWork(t *testing.T) {
 	ctx := db.Background(context.Background())
-	base := testdb.New(t).Config()
-	open := func(n int32) *pgxpool.Pool {
-		cfg := base.Copy()
-		cfg.MaxConns = n
-		p, err := pgxpool.NewWithConfig(context.Background(), cfg)
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(p.Close)
-		return p
-	}
-	lanes := db.Lanes{Web: open(1), Jobs: open(1), Locks: open(1)}
+	lanes := singleConnectionLanes(t, testdb.New(t))
 
 	// Two jobs each take a lock and then query, as the scheduler's jobs do.
 	// With locks held on work connections, each would wait for the other's.
@@ -137,4 +115,20 @@ func TestJobsHoldingLocksStillGetConnectionsForTheirWork(t *testing.T) {
 			t.Fatalf("a job holding a lock could not run its query: %v", err)
 		}
 	}
+}
+
+func singleConnectionLanes(t *testing.T, base *pgxpool.Pool) db.Lanes {
+	t.Helper()
+	ctx := t.Context()
+	open := func() *pgxpool.Pool {
+		cfg := base.Config()
+		cfg.MaxConns = 1
+		p, err := pgxpool.NewWithConfig(ctx, cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(p.Close)
+		return p
+	}
+	return db.Lanes{Web: open(), Jobs: open(), Locks: open()}
 }
