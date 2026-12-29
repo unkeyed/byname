@@ -61,15 +61,6 @@ func (r *paidReader) enter(ctx context.Context, wait time.Duration) bool {
 	return false
 }
 
-func (r *paidReader) leave() {
-	if r.monthCap != nil {
-		r.budget.Lock()
-		r.pending--
-		r.budget.Unlock()
-	}
-	<-r.slots
-}
-
 // admit reserves the extraction ceiling until the actual charge is stored.
 // Serialize the cheap budget checks, not the HTTP requests to different hosts.
 func (s *Service) admit(ctx context.Context, r *paidReader) (bool, error) {

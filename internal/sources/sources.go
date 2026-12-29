@@ -339,10 +339,19 @@ func (s *Service) fetchAll(ctx context.Context, job int64, due []string) (int, e
 					continue
 				}
 				p, call, err := s.readThroughTreg(ctx, &f, paid, p)
+				// Replace the reservation with the stored charge atomically.
+				// Otherwise a concurrent admission can count the same page twice.
+				if paid.monthCap != nil {
+					paid.budget.Lock()
+					paid.pending--
+				}
 				if ctx.Err() == nil || call != nil {
 					store(p, call, err)
 				}
-				paid.leave()
+				if paid.monthCap != nil {
+					paid.budget.Unlock()
+				}
+				<-paid.slots
 			}
 		})
 	}
