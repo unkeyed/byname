@@ -29,7 +29,6 @@ export const keys = {
   questionSets: ["question-sets"] as const,
   credentials: ["credentials"] as const,
   onboarding: ["onboarding"] as const,
-  estimate: ["estimate"] as const,
   /** Under results, so a finished check refreshes the month's spend. */
   costs: ["results", "costs"] as const,
   /** Everything a check changes sits under this prefix, so a finished run refreshes it in one call. */

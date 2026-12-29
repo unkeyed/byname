@@ -60,12 +60,6 @@ export interface Entity {
   default: boolean;
 }
 
-export interface Status {
-  version: string;
-  /** Whether someone has finished setting up the brand, surfaces and questions. */
-  onboarded: boolean;
-}
-
 export interface Key {
   id: KeyID;
   name: string;
@@ -2244,8 +2238,6 @@ export const api = {
     reauthCode: (code: string) => request<void>("POST", "/v1/account/reauth/code", { body: { code } }),
   },
 
-  status: () => request<Status>("GET", "/v1/status"),
-
   keys: {
     list: () => request<Key[]>("GET", "/v1/keys"),
     create: (body: KeyOptions) => request<CreatedKey>("POST", "/v1/keys", { body }),
@@ -2325,7 +2317,6 @@ export const api = {
     /** 400 naming what is missing. Sets the first scheduled check. */
     finish: () => request<Onboarding>("POST", "/v1/onboarding/finish"),
   },
-  estimate: () => request<Estimate>("GET", "/v1/estimate"),
   costs: () => request<Costs>("GET", "/v1/costs"),
 
   runs: {

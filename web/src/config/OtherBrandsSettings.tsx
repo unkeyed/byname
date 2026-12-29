@@ -31,7 +31,6 @@ function Form({ s }: { s: Settings }) {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: keys.otherBrandsSettings });
       void qc.invalidateQueries({ queryKey: keys.costs });
-      void qc.invalidateQueries({ queryKey: keys.estimate });
     },
   });
   const n = Number(limit);

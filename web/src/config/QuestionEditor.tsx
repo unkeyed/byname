@@ -128,7 +128,6 @@ function EditorBody({
       qc.setQueryData(keys.questionSet, set);
       void qc.invalidateQueries({ queryKey: keys.questionSets });
       void qc.invalidateQueries({ queryKey: keys.social });
-      void qc.invalidateQueries({ queryKey: keys.estimate });
       void qc.invalidateQueries({ queryKey: keys.costs });
       await onSaved?.();
     },

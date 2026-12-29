@@ -21,7 +21,6 @@ export function useSaveSettings(onSaved?: (v: SettingsView) => unknown) {
       qc.setQueryData(keys.settings, v);
       void qc.invalidateQueries({ queryKey: keys.surfaces });
       void qc.invalidateQueries({ queryKey: keys.brands });
-      void qc.invalidateQueries({ queryKey: keys.estimate });
       void qc.invalidateQueries({ queryKey: keys.costs });
       forgetNaming(qc);
       return onSaved?.(v);

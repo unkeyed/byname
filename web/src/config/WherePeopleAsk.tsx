@@ -158,7 +158,6 @@ function Body({
     setSaveErrors(errors);
     setSaving(false);
     setTried(false);
-    void qc.invalidateQueries({ queryKey: keys.estimate });
     void qc.invalidateQueries({ queryKey: keys.credentials });
     void qc.invalidateQueries({ queryKey: keys.costs });
     return errors;
@@ -194,7 +193,7 @@ function Body({
     }
   };
   const allPairs = surfaces.flatMap(testable);
-  const testAll = () => Promise.all(allPairs.filter((p) => !testing.has(p.id)).map(runTest)).then(() => qc.invalidateQueries({ queryKey: keys.estimate }));
+  const testAll = () => Promise.all(allPairs.filter((p) => !testing.has(p.id)).map(runTest));
 
   const selected = surfaces.filter((s) => draftOf(s).enabled);
   const incomplete = selected.find((s) => draftProblem(s, draftOf(s)));
@@ -267,7 +266,6 @@ function Body({
         return ok;
       }),
     );
-    void qc.invalidateQueries({ queryKey: keys.estimate });
     void qc.invalidateQueries({ queryKey: keys.costs });
     const bad = results.filter((ok) => !ok).length;
     if (bad) {
