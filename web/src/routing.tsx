@@ -21,6 +21,7 @@ export const rootRouter = createBrowserRouter([
   { path: "/invite/:token", element: <AcceptInvite /> },
   { path: "/setup/:token", element: <Setup /> },
   { path: "/oauth/consent", element: <Consent /> },
+  { path: "/e", element: <Navigate to="/" replace /> },
   { path: "/e/*", element: null },
   { path: "*", element: <ToDefault /> },
 ]);
