@@ -301,8 +301,8 @@ function DailyCard({ status, from }: { status: SearchStatus; from: string }) {
       <div className={cx(daily.isPlaceholderData && "opacity-60")}>
         <DailyChart engine={status.title} days={daily.data.days} from={from} latestFinal={daily.data.latest_final_day} markers={google ? markers.data?.map((m) => ({
           ...m,
-          onOpen: m.change_ids?.length === 1 ? () => openChange(m.change_ids[0]) :
-            m.change_ids?.length > 1 ? () => setOnDay(m.change_ids) : undefined,
+          onOpen: m.change_ids.length === 1 ? () => openChange(m.change_ids[0]) :
+            m.change_ids.length > 1 ? () => setOnDay(m.change_ids) : undefined,
         })) : undefined} />
       </div>
     );
