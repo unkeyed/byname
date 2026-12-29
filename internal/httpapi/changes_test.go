@@ -145,12 +145,7 @@ func TestChangeToolsOverMCP(t *testing.T) {
 	editor := anon.withKey(t, person, core.ConfigWrite)
 	editor.call("POST", "/v1/changes", map[string]string{"url": "https://www.northwind.example/contact", "kind": "edit", "merged_at": "2026-11-01"}, http.StatusCreated, nil)
 	editor.call("POST", "/v1/control-pages", map[string]string{"url": "https://www.northwind.example/docs", "hold_until": time.Now().UTC().AddDate(0, 1, 0).Format(time.DateOnly)}, http.StatusOK, nil)
-	_, tok := connect(t, anon, person, "changes reader")
-	cs, err := mcpSession(anon, tok.AccessToken)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer cs.Close()
+	cs := readerSession(t, anon, person, "changes reader")
 	var id int64
 	if err := anon.db.QueryRow(context.Background(), `SELECT id FROM change`).Scan(&id); err != nil {
 		t.Fatal(err)

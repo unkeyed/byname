@@ -122,12 +122,7 @@ func TestBrandLogoIsServedSandboxed(t *testing.T) {
 
 func TestOtherBrandsToolsOverMCP(t *testing.T) {
 	anon, person := newLocalServer(t)
-	_, tok := connect(t, anon, person, "other brands reader")
-	cs, err := mcpSession(anon, tok.AccessToken)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer cs.Close()
+	cs := readerSession(t, anon, person, "other brands reader")
 	for _, name := range []string{"list_other_brands", "list_hidden_brands", "get_other_brands_settings", "get_brand_backfill", "list_logos"} {
 		res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: name})
 		if err != nil || res.IsError {

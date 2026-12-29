@@ -255,12 +255,7 @@ func TestMCPToolsServeTheSameResults(t *testing.T) {
 	}
 	person.call("GET", "/v1/questions", nil, http.StatusOK, &questions)
 
-	_, tok := connect(t, anon, person, "results reader")
-	cs, err := mcpSession(anon, tok.AccessToken)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer cs.Close()
+	cs := readerSession(t, anon, person, "results reader")
 	for name, args := range map[string]map[string]any{
 		"get_settings": nil, "list_brands": nil, "get_questions": nil, "list_question_sets": nil,
 		"get_question_set": {"id": 1}, "list_surfaces": nil, "list_surface_models": {"surface": "claude_code"},

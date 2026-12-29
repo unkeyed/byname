@@ -186,6 +186,17 @@ func connectTo(t *testing.T, anon, person client, name, resource string) (string
 	return id, tok
 }
 
+func readerSession(t *testing.T, anon, person client, name string) *mcp.ClientSession {
+	t.Helper()
+	_, tok := connect(t, anon, person, name)
+	cs, err := mcpSession(anon, tok.AccessToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { cs.Close() })
+	return cs
+}
+
 func mcpSession(c client, token string) (*mcp.ClientSession, error) {
 	return mcpSessionAt(c, "/mcp", token)
 }
@@ -713,12 +724,7 @@ var mcpTools = map[string]string{
 // MCP server does not have, or needs another scope than its tool.
 func TestEveryAPIKeyRouteHasAnMCPTool(t *testing.T) {
 	anon, person := newLocalServer(t)
-	_, tok := connect(t, anon, person, "parity check")
-	cs, err := mcpSession(anon, tok.AccessToken)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer cs.Close()
+	cs := readerSession(t, anon, person, "parity check")
 	list, err := cs.ListTools(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)

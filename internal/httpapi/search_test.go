@@ -296,12 +296,7 @@ func TestSearchToolsOverMCP(t *testing.T) {
 	seedGoogle(anon.google)
 	editor := anon.withKey(t, person, core.ConfigWrite)
 	editor.call("PUT", "/v1/settings", checkstest.Settings(), http.StatusOK, nil)
-	_, tok := connect(t, anon, person, "search reader")
-	cs, err := mcpSession(anon, tok.AccessToken)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer cs.Close()
+	cs := readerSession(t, anon, person, "search reader")
 	call := func(name string, args map[string]any) {
 		t.Helper()
 		res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: name, Arguments: args})

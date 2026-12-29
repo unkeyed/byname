@@ -177,12 +177,7 @@ func TestSocialOverHTTP(t *testing.T) {
 func TestSocialToolsOverMCP(t *testing.T) {
 	anon, person := newLocalServer(t)
 	seedMentions(t, anon)
-	_, tok := connect(t, anon, person, "social reader")
-	cs, err := mcpSession(anon, tok.AccessToken)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer cs.Close()
+	cs := readerSession(t, anon, person, "social reader")
 	for name, args := range map[string]map[string]any{
 		"list_social_mentions": {"network": "bluesky", "include_hidden": true}, "get_social_digest": {"day": "2026-11-18"},
 		"get_social_settings": nil, "list_left_out_accounts": nil,
