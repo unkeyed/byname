@@ -334,7 +334,6 @@ claude mcp add --transport http byname \
     return 3 * 0.05 * s * (1 - s) ** 2 + 3 * s * s * (1 - s) + s ** 3;
   };
   const p = (t, a, d, ease = easeOut) => ease(clamp((t - a) / d));
-  const lerp = (a, b, k) => a + (b - a) * k;
 
   // Marks, ported from the site's app.js: an SVG stroke shaped to its box and
   // seeded from its text, so every render draws the same hand.
@@ -439,24 +438,21 @@ claude mcp add --transport http byname \
   for (const h of $$("[data-words]")) {
     const a = Number(h.dataset.words);
     let i = 0;
-    const wrap = (node) => {
-      for (const child of [...node.childNodes]) {
-        if (child.nodeType === 3) {
-          const frag = document.createDocumentFragment();
-          for (const part of child.textContent.split(/(\s+)/)) {
-            if (!part) continue;
-            if (/^\s+$/.test(part)) { frag.append(part); continue; }
-            const w = document.createElement("span");
-            w.className = "w"; w.textContent = part; w.dataset.in = (a + i++ * 0.14).toFixed(2); w.dataset.fx = "word";
-            frag.append(w);
-          }
-          child.replaceWith(frag);
-        } else if (child.classList.contains("mk")) {
-          child.dataset.in = (a + i++ * 0.14).toFixed(2); child.dataset.fx = "word";
+    for (const child of [...h.childNodes]) {
+      if (child.nodeType === 3) {
+        const frag = document.createDocumentFragment();
+        for (const part of child.textContent.split(/(\s+)/)) {
+          if (!part) continue;
+          if (/^\s+$/.test(part)) { frag.append(part); continue; }
+          const w = document.createElement("span");
+          w.className = "w"; w.textContent = part; w.dataset.in = (a + i++ * 0.14).toFixed(2); w.dataset.fx = "word";
+          frag.append(w);
         }
+        child.replaceWith(frag);
+      } else if (child.classList.contains("mk")) {
+        child.dataset.in = (a + i++ * 0.14).toFixed(2); child.dataset.fx = "word";
       }
-    };
-    wrap(h);
+    }
   }
 
   const sceneOf = (el) => T[el.closest("[data-scene]").dataset.scene][0];
@@ -518,9 +514,10 @@ claude mcp add --transport http byname \
 
     const shift = 1 - p(t, T.answer[0] + 5.6, 0.9, easeInOut);
     $("desk").style.translate = `${shift * 232}px 0`;
-    $("track").style.transform = `translateX(${lerp(56, 56 - 484, p(t, T.gap[0] + 6.4, 1.0, easeInOut))}px)`;
-    $("missed").style.opacity = Math.min(Number($("missed").style.opacity), 1 - p(t, T.gap[0] + 6.4, 0.7));
-    $("missed-arrow").style.opacity = 1 - p(t, T.gap[0] + 6.4, 0.7);
+    $("track").style.transform = `translateX(${56 - 484 * p(t, T.gap[0] + 6.4, 1.0, easeInOut)}px)`;
+    const gapOpacity = 1 - p(t, T.gap[0] + 6.4, 0.7);
+    $("missed").style.opacity = Math.min(Number($("missed").style.opacity), gapOpacity);
+    $("missed-arrow").style.opacity = gapOpacity;
   }
 
   window.DURATION = DURATION;
