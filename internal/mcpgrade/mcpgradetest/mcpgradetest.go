@@ -33,16 +33,16 @@ type Server struct {
 
 	signIn bool
 
-	mu         sync.Mutex
-	redirects  map[string][]string // client ID to its redirect URIs
-	codes      map[string]code
-	access     map[string]bool
-	refresh    map[string]string // single-use refresh token to access token
-	expiresIn  int
-	refreshes  int
-	outage     bool
-	authHeader []string
-	agents     []string
+	mu        sync.Mutex
+	redirects map[string][]string // client ID to its redirect URIs
+	codes     map[string]code
+	access    map[string]bool
+	refresh   map[string]string // single-use refresh token to access token
+	expiresIn int
+	refreshes int
+	outage    bool
+	sawAccess bool
+	agents    []string
 }
 
 type code struct {
@@ -65,10 +65,11 @@ func New(t testing.TB, signIn bool) *Server {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/mcp", func(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
-		s.authHeader = append(s.authHeader, r.Header.Get("Authorization"))
 		s.agents = append(s.agents, r.UserAgent())
-		bearer, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		ok := !s.signIn || s.access[bearer]
+		bearer, present := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		valid := present && s.access[bearer]
+		s.sawAccess = s.sawAccess || valid
+		ok := !s.signIn || valid
 		s.mu.Unlock()
 		if !ok {
 			w.Header().Set("WWW-Authenticate", fmt.Sprintf(`Bearer resource_metadata="%s/.well-known/oauth-protected-resource/mcp"`, s.Issuer))
@@ -170,7 +171,7 @@ func (s *Server) token(w http.ResponseWriter, r *http.Request) {
 			refused("resource must be " + s.URL)
 			return
 		}
-	access = rand.Text()
+		access = rand.Text()
 	case "refresh_token":
 		if s.outage {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "temporarily_unavailable"})
@@ -253,10 +254,7 @@ func (s *Server) Refreshes() int {
 func (s *Server) SawAccessToken() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return slices.ContainsFunc(s.authHeader, func(h string) bool {
-		b, ok := strings.CutPrefix(h, "Bearer ")
-		return ok && s.access[b]
-	})
+	return s.sawAccess
 }
 
 // Agents are the User-Agent headers the endpoint saw.

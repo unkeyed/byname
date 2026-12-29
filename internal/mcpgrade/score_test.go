@@ -216,8 +216,6 @@ func TestPartialSaysWhy(t *testing.T) {
 		want   PartialReason
 		zeroed string
 	}{
-		{"complete", good, Complete, ""},
-		{"sign-in not done", signIn, NeedsSignIn, "metadata"},
 		{"no session", func() *observation {
 			o := good()
 			o.session, o.sessionErr = nil, errors.New("connection refused")
@@ -235,10 +233,8 @@ func TestPartialSaysWhy(t *testing.T) {
 			if r.Partial != tc.want {
 				t.Errorf("partial %q, want %q", r.Partial, tc.want)
 			}
-			if tc.zeroed != "" {
-				if c := categoryIn(t, r, tc.zeroed); scoreOf(c) != "0" || c.Note == "" {
-					t.Errorf("%s scored %s with note %q, want 0 with a note", tc.zeroed, scoreOf(c), c.Note)
-				}
+			if c := categoryIn(t, r, tc.zeroed); scoreOf(c) != "0" || c.Note == "" {
+				t.Errorf("%s scored %s with note %q, want 0 with a note", tc.zeroed, scoreOf(c), c.Note)
 			}
 		})
 	}

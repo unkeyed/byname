@@ -88,7 +88,6 @@ type fake struct {
 	endless      bool
 	checkVersion bool
 	signIn       bool
-	token        string
 	prm          bool
 	s256         bool
 
@@ -136,7 +135,7 @@ func (f *fake) saw(r *http.Request) {
 
 func (f *fake) serveMCP(w http.ResponseWriter, r *http.Request) {
 	f.saw(r)
-	if f.signIn && r.Header.Get("Authorization") != "Bearer "+f.token {
+	if f.signIn && r.Header.Get("Authorization") != "Bearer secret" {
 		w.Header().Set("WWW-Authenticate", fmt.Sprintf(`Bearer realm="fake", resource_metadata="%s/.well-known/oauth-protected-resource/mcp"`, f.url))
 		http.Error(w, "sign in", http.StatusUnauthorized)
 		return
@@ -314,7 +313,7 @@ func TestGradeSignIn(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			f := &fake{toolsJSON: `[]`, signIn: true, token: "secret", prm: tc.prm, s256: tc.s256}
+			f := &fake{toolsJSON: `[]`, signIn: true, prm: tc.prm, s256: tc.s256}
 			r := grade(t, Target{URL: f.start(t)})
 			for id, want := range tc.want {
 				wantStatus(t, r, id, want)
@@ -330,7 +329,7 @@ func TestGradeSignIn(t *testing.T) {
 
 func TestGradeWithToken(t *testing.T) {
 	f := &fake{toolsJSON: `[{"name":"lookup","description":"Looks up one customer record.","inputSchema":{"type":"object"}}]`,
-		signIn: true, token: "secret", prm: true, s256: true}
+		signIn: true, prm: true, s256: true}
 	r := grade(t, Target{URL: f.start(t), Token: "secret"})
 	if !r.Server.SignedIn || len(r.Tools) != 1 {
 		t.Errorf("a token should open the session: %+v, %d tools", r.Server, len(r.Tools))
@@ -374,7 +373,7 @@ func TestGradeErrorsOnlyWhenContextEnds(t *testing.T) {
 }
 
 func TestGradeSendsTokenOnlyToEndpoint(t *testing.T) {
-	f := &fake{toolsJSON: `[]`, signIn: true, token: "secret", prm: true, s256: true}
+	f := &fake{toolsJSON: `[]`, signIn: true, prm: true, s256: true}
 	endpoint := f.start(t)
 	registry := newRecorder(t, func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, `{"servers":[]}`) })
 	grade(t, Target{URL: endpoint, Token: "secret", RegistryURL: registry.URL})
