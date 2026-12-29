@@ -41,6 +41,18 @@ func listTools(t *testing.T) []*mcp.Tool {
 	return tools.Tools
 }
 
+func TestPairRetriesCanChargeAgain(t *testing.T) {
+	for _, tool := range listTools(t) {
+		if tool.Name == "test_pair" {
+			if tool.Annotations == nil || tool.Annotations.IdempotentHint {
+				t.Fatal("test_pair must not advertise paid retries as idempotent")
+			}
+			return
+		}
+	}
+	t.Fatal("test_pair missing")
+}
+
 // TestEveryToolNamesItsScope fails when a tool does not say which one scope
 // a caller needs, the MCP side of TestEveryRouteHasAnAccessClass.
 func TestEveryToolNamesItsScope(t *testing.T) {

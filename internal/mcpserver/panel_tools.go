@@ -223,7 +223,7 @@ func addConfigTools(srv *mcp.Server, svc app.Services) {
 		func(ctx context.Context, _ core.Actor, _ noInput) (config.Onboarding, error) {
 			return svc.Instance.FinishOnboarding(ctx)
 		})
-	addTool(srv, core.ConfigWrite, &mcp.Tool{Name: "test_pair", Annotations: &mcp.ToolAnnotations{DestructiveHint: new(false), IdempotentHint: true, OpenWorldHint: new(true)},
+	addTool(srv, core.ConfigWrite, &mcp.Tool{Name: "test_pair", Annotations: &mcp.ToolAnnotations{DestructiveHint: new(false), OpenWorldHint: new(true)},
 		Description: "Make one short paid call for an AI app and model through its route. Reports the status, the reported cost, whether it searched and linked to sources, and sets its accuracy label (fidelity) from what it showed. POST /v1/pairs/{id}/test."},
 		func(ctx context.Context, _ core.Actor, in byID) (config.PairTest, error) {
 			return c.TestPair(ctx, in.ID)
