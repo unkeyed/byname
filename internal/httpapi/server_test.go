@@ -58,7 +58,7 @@ func TestRoutesMatchOpenAPI(t *testing.T) {
 	}
 }
 
-var requirement = regexp.MustCompile(`^        - (apiKey|session): \[(.*)\]$`)
+var requirement = regexp.MustCompile(`^        - (apiKey|session|ingestBearer|ingestQuery): \[(.*)\]$`)
 
 // specOperations reads "method /path" -> access from the paths section of
 // an OpenAPI document laid out like openapi.yaml: paths at two spaces,
@@ -106,6 +106,12 @@ func specOperations(t *testing.T, doc []byte) map[string]access {
 		switch {
 		case r == nil:
 			t.Errorf("%q states no security", op)
+		case op == "post /ingest/crawlers":
+			// The handler checks its own token outside session and API key auth.
+			if !slices.Equal(r, []string{"ingestBearer:", "ingestQuery:"}) {
+				t.Errorf("%q must require an ingest token via bearer or query, got %v", op, r)
+			}
+			ops[op] = public
 		case len(r) == 0:
 			ops[op] = public
 		case slices.Equal(r, []string{"session:"}):

@@ -3505,13 +3505,9 @@ paths:
         Vector and Fluent Bit send it, is read as that line. The ingest token
         goes in Authorization as a bearer token or in ?token=, and is checked
         before the body is read. Resending a batch adds nothing.
-      security: []
-      parameters:
-        - name: token
-          in: query
-          schema:
-            type: string
-          description: The ingest token, for drains that take only a URL. Authorization wins when both are set.
+      security:
+        - ingestBearer: []
+        - ingestQuery: []
       requestBody:
         required: true
         content:
@@ -5116,6 +5112,15 @@ paths:
 
 components:
   securitySchemes:
+    ingestBearer:
+      type: http
+      scheme: bearer
+      description: The crawler ingest token. Authorization takes precedence over the query parameter.
+    ingestQuery:
+      type: apiKey
+      in: query
+      name: token
+      description: The crawler ingest token for drains that take only a URL.
     apiKey:
       type: http
       scheme: bearer
