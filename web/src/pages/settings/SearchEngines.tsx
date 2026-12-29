@@ -6,7 +6,7 @@ import { keys, storeEngine, useSearchProviders, useSearchSites } from "../../que
 import { Badge, Button, Card, ConfirmButton, ErrorNote, Field, Icon, inputClass, Pending, RelativeTime, Spinner, cx } from "../../ui";
 import { dayList, dayRange, fullDay, lastDay, siteName } from "../search/model";
 import { useReauthMutation } from "./Reauth";
-import { SettingsHeader, SettingsSubhead } from "./Settings";
+import { ConnectionDetails, SettingsHeader, SettingsSubhead } from "./Settings";
 
 const kindInfo = { domain: "Domain property", url_prefix: "URL-prefix property" } as const;
 
@@ -286,16 +286,7 @@ function Connected({ s }: { s: SearchStatus }) {
   return (
     <div className="space-y-8">
       <div>
-        <Card>
-          <dl className="divide-y divide-line">
-            {rows.map(([k, v]) => (
-              <div key={k} className="grid grid-cols-1 gap-0.5 px-4 py-2.5 text-sm sm:grid-cols-[9rem_minmax(0,1fr)] sm:gap-4">
-                <dt className="text-xs font-medium text-muted sm:text-sm sm:font-normal">{k}</dt>
-                <dd className="min-w-0">{v}</dd>
-              </div>
-            ))}
-          </dl>
-        </Card>
+        <ConnectionDetails rows={rows} />
         {s.site && !picking && (
           <Button className="mt-3" onClick={() => setPicking(true)}>
             Change site

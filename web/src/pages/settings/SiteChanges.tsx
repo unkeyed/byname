@@ -5,10 +5,10 @@ import { api, type ChangeSettings, type PathRule, type RepoStatus } from "../../
 import { NumberField, SubmitButton } from "../../config/forms";
 import { formatNumber, parseNumber } from "../../config/rules";
 import { keys, useChangeSettings, useRepo, useSettings } from "../../queries";
-import { Badge, Button, Card, ConfirmButton, cx, ErrorNote, Field, focusInPlace, Icon, inputClass, Pending, RelativeTime } from "../../ui";
+import { Badge, Button, ConfirmButton, cx, ErrorNote, Field, focusInPlace, Icon, inputClass, Pending, RelativeTime } from "../../ui";
 import { useZone } from "../changes/model";
 import { useReauthMutation } from "./Reauth";
-import { SettingsHeader, SettingsSubhead } from "./Settings";
+import { ConnectionDetails, SettingsHeader, SettingsSubhead } from "./Settings";
 
 export function SiteChanges() {
   const repo = useRepo();
@@ -97,16 +97,7 @@ function Status({ r }: { r: RepoStatus }) {
           <span>The token expires soon. Create a new one on GitHub and paste it below, or merges stop being picked up.</span>
         </p>
       )}
-      <Card>
-        <dl className="divide-y divide-line">
-          {rows.map(([k, v]) => (
-            <div key={k} className="grid grid-cols-1 gap-0.5 px-4 py-2.5 text-sm sm:grid-cols-[9rem_minmax(0,1fr)] sm:gap-4">
-              <dt className="text-xs font-medium text-muted sm:text-sm sm:font-normal">{k}</dt>
-              <dd className="min-w-0">{v}</dd>
-            </div>
-          ))}
-        </dl>
-      </Card>
+      <ConnectionDetails rows={rows} />
       {r.connected && (
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <Button onClick={() => test.mutate()} disabled={test.isPending}>

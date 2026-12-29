@@ -4,7 +4,7 @@ import { mcpChecker } from "../../nav";
 import { searchPages } from "../../pageSearch";
 import { useMe } from "../../queries";
 import { useEntity } from "../../routing";
-import { Button, cx, EmptyState, Icon, inputClass, LoadBoundary, PageHeader, reportBody, scrollArea, selectClass, type IconName } from "../../ui";
+import { Button, Card, cx, EmptyState, Icon, inputClass, LoadBoundary, PageHeader, reportBody, scrollArea, selectClass, type IconName } from "../../ui";
 import { Account } from "./Account";
 import { Apps } from "./Apps";
 import { ApiKeys } from "./ApiKeys";
@@ -169,6 +169,21 @@ export function Settings() {
 
 export function SettingsHeader({ title }: { title: string }) {
   return <h2 className="mb-6 text-[1.5rem] leading-tight font-semibold tracking-tight">{title}</h2>;
+}
+
+export function ConnectionDetails({ rows }: { rows: [string, ReactNode][] }) {
+  return (
+    <Card>
+      <dl className="divide-y divide-line">
+        {rows.map(([k, v]) => (
+          <div key={k} className="grid grid-cols-1 gap-0.5 px-4 py-2.5 text-sm sm:grid-cols-[9rem_minmax(0,1fr)] sm:gap-4">
+            <dt className="text-xs font-medium text-muted sm:text-sm sm:font-normal">{k}</dt>
+            <dd className="min-w-0">{v}</dd>
+          </div>
+        ))}
+      </dl>
+    </Card>
+  );
 }
 
 export function SettingsSubhead({ children, className }: { children: ReactNode; className?: string }) {
