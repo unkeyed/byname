@@ -63,7 +63,6 @@ const WAVES = {
   saw: (ph, dt) => 2 * ph - 1 - blep(ph, dt),
   square: (ph, dt) => (ph < 0.5 ? 1 : -1) + blep(ph, dt) - blep((ph + 0.5) % 1, dt),
   tri: (ph) => 1 - 4 * Math.abs(ph - 0.5),
-  sine: (ph) => Math.sin(TAU * ph),
 };
 
 function adsr(t, len, a, d, s, r) {
@@ -390,8 +389,8 @@ const SONGS = {
         : n === build ? (u) => glide(u, bar(n), bar(n + 1), 1200, 9000)
         : g.quiet(n) ? 1600 : 9000;
       if (g.quiet(n) || n < 0) epiano(bar(n), c, BAR, { gain: 0.12, wow: 1, cut, verb: 0.45 });
-      else for (const b of stabs) if (n < last || b < 3.5) epiano(bar(n, b), c, BEAT * 0.4, { gain: 0.11, wow: 1, cut, verb: 0.25, echo: 0.08, duck: 0.5 });
-      if (n >= g.back && n < g.end) synth(bar(n), c.map((x) => x + 12), n === last ? BAR - BEAT / 2 : BAR, { voices: 5, detune: 18, cut: n >= g.lift ? (u) => glide(u, bar(g.lift), bar(g.end), 1500, 6000) : 2200, a: 0.1, r: n === last ? 0.03 : 0.3, gain: 0.035, verb: 0.4, duck: 0.6 });
+      else for (const b of stabs) epiano(bar(n, b), c, BEAT * 0.4, { gain: 0.11, wow: 1, cut, verb: 0.25, echo: 0.08, duck: 0.5 });
+      if (n >= g.back) synth(bar(n), c.map((x) => x + 12), n === last ? BAR - BEAT / 2 : BAR, { voices: 5, detune: 18, cut: n >= g.lift ? (u) => glide(u, bar(g.lift), bar(g.end), 1500, 6000) : 2200, a: 0.1, r: n === last ? 0.03 : 0.3, gain: 0.035, verb: 0.4, duck: 0.6 });
     }
 
     const line = [[0.5, 0, 0.45], [1.5, 0, 0.45], [2.5, 0, 0.3], [2.75, 12, 0.2], [3.5, 0, 0.45]];
@@ -490,7 +489,6 @@ const SONGS = {
     }
 
     for (let n = g.groove; n < g.end; n++) {
-      if (!g.full(n) && n < g.lift) continue;
       if (g.full(n)) {
         if (!g.rest(bar(n, 2))) { snare(bar(n, 2), { gain: 0.3, decay: 0.22, tone: 170, verb: 0.45 }); clap(bar(n, 2), { gain: 0.12, tail: 0.2, verb: 0.45 }); }
         for (let b = 0; b < 4; b += n % 4 === 3 && b >= 3 ? 0.25 : 0.5) if (!g.rest(bar(n, b))) hat(bar(n, b), { gain: b % 1 ? 0.03 : 0.02, decay: 0.035, pan: 0.25 });
