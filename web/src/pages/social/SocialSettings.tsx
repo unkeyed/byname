@@ -15,6 +15,7 @@ const maxTerms = 5;
 const fetchEvery = [1, 3, 6, 12, 24];
 
 export function SocialSettings() {
+  const [saved, setSaved] = useState(false);
   const settings = useSocialSettings();
   const costs = useCosts();
   const leftOut = useLeftOut();
@@ -46,7 +47,7 @@ export function SocialSettings() {
                 <MatchingButton matching={settings.data.matching} />
               </div>
             </section>
-            <SearchForm key={JSON.stringify([settings.data.enabled, settings.data.custom_terms, settings.data.terms, settings.data.fetch_every_hours, settings.data.digest_cadence, settings.data.digest_weekday, settings.data.networks.map((n) => n.enabled)])} s={settings.data} costs={costs.data?.social} canEdit={canEdit} />
+            <SearchForm saved={saved} setSaved={setSaved} key={JSON.stringify([settings.data.enabled, settings.data.custom_terms, settings.data.terms, settings.data.fetch_every_hours, settings.data.digest_cadence, settings.data.digest_weekday, settings.data.networks.map((n) => n.enabled)])} s={settings.data} costs={costs.data?.social} canEdit={canEdit} />
           </>
         )}
         <LeftOutSection canEdit={canEdit} />
@@ -56,7 +57,7 @@ export function SocialSettings() {
   );
 }
 
-function SearchForm({ s, costs, canEdit }: { s: Settings; costs: Costs["social"] | undefined; canEdit: boolean }) {
+function SearchForm({ s, costs, canEdit, saved, setSaved }: { saved: boolean; setSaved: (value: boolean) => void; s: Settings; costs: Costs["social"] | undefined; canEdit: boolean }) {
   const admin = useIsAdmin();
   const [on, setOn] = useState(s.enabled);
   const [terms, setTerms] = useState<string[]>(s.custom_terms ? s.terms : []);
@@ -64,7 +65,6 @@ function SearchForm({ s, costs, canEdit }: { s: Settings; costs: Costs["social"]
   const [every, setEvery] = useState(s.fetch_every_hours);
   const [cadence, setCadence] = useState(s.digest_cadence);
   const [weekday, setWeekday] = useState(s.digest_weekday);
-  const [saved, setSaved] = useState(false);
   const save = useSaveSocial(() => setSaved(true));
   const cleaned = terms.map((t) => t.trim()).filter(Boolean);
   const submit = (e: FormEvent) => {
@@ -82,7 +82,7 @@ function SearchForm({ s, costs, canEdit }: { s: Settings; costs: Costs["social"]
   const defaults = s.default_terms.map((t) => `"${t}"`).join(" and ");
 
   return (
-    <form onSubmit={submit} className="space-y-10">
+    <form onChange={() => setSaved(false)} onSubmit={submit} className="space-y-10">
       <section>
         <label className="flex items-start gap-3 rounded-surface border border-line bg-surface p-4 text-sm shadow-raised transition-colors has-checked:border-accent has-checked:bg-accent-soft">
           <input type="checkbox" className="mt-0.5" checked={on} disabled={!canEdit} onChange={(e) => setOn(e.target.checked)} />
@@ -103,7 +103,7 @@ function SearchForm({ s, costs, canEdit }: { s: Settings; costs: Costs["social"]
         </p>
         <div className="space-y-2">
           {canEdit && terms.length < maxTerms && (
-            <Button size="sm" onClick={() => setTerms([...terms, ""])}>
+            <Button size="sm" onClick={() => { setSaved(false); setTerms([...terms, ""]); }}>
               <Icon name="plus" className="size-3.5" />
               Add a term
             </Button>
@@ -120,7 +120,7 @@ function SearchForm({ s, costs, canEdit }: { s: Settings; costs: Costs["social"]
                 onChange={(e) => setTerms(terms.map((v, j) => (j === i ? e.target.value : v)))}
               />
               {canEdit && (
-                <Button variant="ghost" onClick={() => setTerms(terms.filter((_, j) => j !== i))} aria-label={`Remove search term ${i + 1}`} className="w-9 shrink-0 px-0">
+                <Button variant="ghost" onClick={() => { setSaved(false); setTerms(terms.filter((_, j) => j !== i)); }} aria-label={`Remove search term ${i + 1}`} className="w-9 shrink-0 px-0">
                   <Icon name="x" className="size-3.5" />
                 </Button>
               )}
