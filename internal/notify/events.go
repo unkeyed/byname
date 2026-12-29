@@ -531,7 +531,7 @@ func (p SocialDigestPayload) message() Message {
 		for _, t := range top {
 			by := fmt.Sprintf("%s on %s", t.Author, t.network.Title)
 			if t.Engagement > 0 {
-				by += ", " + count(t.Engagement, engagementNoun(t.network.Network, true), engagementNoun(t.network.Network, false))
+				by += ", " + engagementCount(t.network.Network, t.Engagement)
 			}
 			m.Lines = append(m.Lines, fmt.Sprintf("%s: “%s” %s", by, t.Text, t.URL))
 		}
@@ -615,15 +615,12 @@ var engagementNouns = map[string][2]string{
 	"linkedin":   {"reaction or comment", "reactions and comments"},
 }
 
-func engagementNoun(network string, one bool) string {
+func engagementCount(network string, total int) string {
 	n, ok := engagementNouns[network]
 	if !ok {
 		n = [2]string{"like, reply or repost", "likes, replies and reposts"}
 	}
-	if one {
-		return n[0]
-	}
-	return n[1]
+	return count(total, n[0], n[1])
 }
 
 func shortDay(day string) string {
