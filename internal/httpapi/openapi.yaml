@@ -4309,11 +4309,7 @@ paths:
         - session: []
       responses:
         "200":
-          description: The handle and the options for navigator.credentials.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/CeremonyStart"
+          $ref: "#/components/responses/CeremonyStart"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -4328,11 +4324,7 @@ paths:
       security:
         - session: []
       requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/CeremonyFinish"
+        $ref: "#/components/requestBodies/CeremonyFinish"
       responses:
         "201":
           description: The passkey.
@@ -4580,11 +4572,7 @@ paths:
         - session: []
       responses:
         "200":
-          description: The handle and the options for navigator.credentials.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/CeremonyStart"
+          $ref: "#/components/responses/CeremonyStart"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -4601,11 +4589,7 @@ paths:
       security:
         - session: []
       requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/CeremonyFinish"
+        $ref: "#/components/requestBodies/CeremonyFinish"
       responses:
         "204":
           description: Confirmed.
@@ -4672,11 +4656,7 @@ paths:
       security: []
       responses:
         "200":
-          description: The handle and the options for navigator.credentials.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/CeremonyStart"
+          $ref: "#/components/responses/CeremonyStart"
         "503":
           $ref: "#/components/responses/Unavailable"
   /auth/passkey/finish:
@@ -4686,11 +4666,7 @@ paths:
       summary: Finish a passkey sign-in. A passkey needs no second factor.
       security: []
       requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/CeremonyFinish"
+        $ref: "#/components/requestBodies/CeremonyFinish"
       responses:
         "200":
           description: Signed in (Set-Cookie carries the session), or a second factor is due (Set-Cookie carries byname_pending).
@@ -4794,11 +4770,7 @@ paths:
       security: []
       responses:
         "200":
-          description: The handle and the options for navigator.credentials.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/CeremonyStart"
+          $ref: "#/components/responses/CeremonyStart"
         "400":
           $ref: "#/components/responses/BadRequest"
         "503":
@@ -4810,11 +4782,7 @@ paths:
       summary: Complete the pending login with a passkey.
       security: []
       requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/CeremonyFinish"
+        $ref: "#/components/requestBodies/CeremonyFinish"
       responses:
         "200":
           description: Signed in (Set-Cookie carries the session), or a second factor is due (Set-Cookie carries byname_pending).
@@ -5021,11 +4989,7 @@ paths:
                   type: string
       responses:
         "200":
-          description: The handle and the options for navigator.credentials.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/CeremonyStart"
+          $ref: "#/components/responses/CeremonyStart"
         "400":
           $ref: "#/components/responses/BadRequest"
         "404":
@@ -5039,11 +5003,7 @@ paths:
       summary: Create the account with its passkey and sign in. Uses up the setup link or invite.
       security: []
       requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/CeremonyFinish"
+        $ref: "#/components/requestBodies/CeremonyFinish"
       responses:
         "200":
           description: Signed in (Set-Cookie carries the session), or a second factor is due (Set-Cookie carries byname_pending).
@@ -5210,7 +5170,20 @@ components:
         minimum: 1
         maximum: 200
         default: 25
+  requestBodies:
+    CeremonyFinish:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/CeremonyFinish"
   responses:
+    CeremonyStart:
+      description: The handle and the options for navigator.credentials.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/CeremonyStart"
     BadRequest:
       description: The request is malformed. The message says which field.
       content:
