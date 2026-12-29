@@ -294,10 +294,10 @@ func (s *Service) Summary(ctx context.Context, days int) (Summary, error) {
 		), hit AS (
 			SELECT width_bucket(at, ARRAY(SELECT start FROM day ORDER BY start)) AS bucket, crawler,
 				count(*) FILTER (WHERE at >= $1) AS hits, count(*) FILTER (WHERE at < $1) AS previous
-			FROM crawler_hit WHERE at >= $2 GROUP BY 1, 2
+			FROM crawler_hit WHERE at >= $2 AND at <= $4 GROUP BY 1, 2
 		)
 		SELECT COALESCE(to_char(date, 'YYYY-MM-DD'), ''), crawler, hits, previous FROM hit LEFT JOIN day USING (bucket)`,
-		pgx.QueryExecModeCacheDescribe, first, before, loc.String(), today.AddDate(0, 0, 1))
+		pgx.QueryExecModeCacheDescribe, first, before, loc.String(), today)
 	if err != nil {
 		return v, err
 	}
@@ -336,7 +336,7 @@ func (s *Service) Summary(ctx context.Context, days int) (Summary, error) {
 	// much faster than in the database's own, which only ties need.
 	rows, err = s.db.Query(ctx, `WITH fetched AS (
 			SELECT host COLLATE "C" AS host, path COLLATE "C" AS path, crawler COLLATE "C" AS crawler, count(*) AS n, max(at) AS last
-			FROM crawler_hit WHERE at >= $1 GROUP BY 1, 2, 3
+			FROM crawler_hit WHERE at >= $1 AND at <= $2 GROUP BY 1, 2, 3
 		), top AS (
 			SELECT host, path, sum(n)::bigint AS hits FROM fetched GROUP BY 1, 2
 			ORDER BY 3 DESC, path COLLATE "default", host COLLATE "default" LIMIT 20
@@ -346,7 +346,7 @@ func (s *Service) Summary(ctx context.Context, days int) (Summary, error) {
 		UNION ALL
 		SELECT NULL, host COLLATE "default", path COLLATE "default", hits, NULL, NULL, array_agg(f.crawler ORDER BY f.n DESC, f.crawler COLLATE "default")
 			FROM top JOIN fetched f USING (host, path) GROUP BY host, path, hits
-		ORDER BY hits DESC, path, host, crawler`, pgx.QueryExecModeCacheDescribe, first)
+		ORDER BY hits DESC, path, host, crawler`, pgx.QueryExecModeCacheDescribe, first, today)
 	if err != nil {
 		return v, err
 	}
@@ -409,8 +409,8 @@ func (s *Service) Hits(ctx context.Context, f HitFilter) (HitPage, error) {
 		at = &t
 	}
 	rows, err := s.db.Query(ctx, `SELECT id, at, crawler, host, path, status, COALESCE(host(ip), ''), user_agent FROM crawler_hit
-		WHERE ($1 = '' OR crawler = $1) AND ($2 = '' OR path = $2) AND ($3::timestamptz IS NULL OR (at, id) < ($3, $4))
-		ORDER BY at DESC, id DESC LIMIT $5`, f.Crawler, f.Path, at, id, f.Limit+1)
+		WHERE at <= $6 AND ($1 = '' OR crawler = $1) AND ($2 = '' OR path = $2) AND ($3::timestamptz IS NULL OR (at, id) < ($3, $4))
+		ORDER BY at DESC, id DESC LIMIT $5`, f.Crawler, f.Path, at, id, f.Limit+1, s.now())
 	if err != nil {
 		return page, err
 	}

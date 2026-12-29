@@ -279,6 +279,8 @@ func TestSummary(t *testing.T) {
 	tok := e.token()
 	at := func(d time.Duration) string { return now.Add(-d).Format(time.RFC3339) }
 	body := `[
+		{"timestamp":"` + at(-time.Hour) + `","url":"https://example.com/later","user_agent":"GPTBot"},
+		{"timestamp":"` + at(-48*time.Hour) + `","url":"https://example.com/future","user_agent":"GPTBot"},
 		{"timestamp":"` + at(time.Hour) + `","url":"https://example.com/pricing?x=1","user_agent":"ChatGPT-User/1.0","status":200},
 		{"timestamp":"` + at(2*time.Hour) + `","url":"https://example.com/pricing","user_agent":"Claude-User/1.0","status":200},
 		{"timestamp":"` + at(26*time.Hour) + `","url":"https://example.com/docs","user_agent":"GPTBot/1.1","status":200},
@@ -288,6 +290,10 @@ func TestSummary(t *testing.T) {
 	]`
 	e.ingest(tok, []byte(body), "")
 
+	page, err := e.svc.Hits(e.ctx, crawlers.HitFilter{})
+	if err != nil || len(page.Hits) != 5 {
+		t.Fatalf("past hits = %d, %v", len(page.Hits), err)
+	}
 	s, err := e.svc.Summary(e.ctx, 7)
 	if err != nil {
 		t.Fatal(err)
@@ -396,6 +402,13 @@ func TestSummaryCountsLocalDaysAcrossClockChanges(t *testing.T) {
 				t.Fatalf("%s: %d days; want 90", zone, len(s.Daily))
 			}
 			for _, d := range s.Daily {
+				if d.Date == s.Daily[len(s.Daily)-1].Date {
+					var throughNow int
+					if err := e.db.QueryRow(e.ctx, `SELECT count(*) FROM crawler_hit WHERE at <= $1 AND (at AT TIME ZONE $2)::date = $3::date`, e.at, zone, d.Date).Scan(&throughNow); err != nil {
+						t.Fatal(err)
+					}
+					want[d.Date] = throughNow
+				}
 				if d.Training != want[d.Date] {
 					t.Errorf("%s %s: %d hits; want %d", zone, d.Date, d.Training, want[d.Date])
 				}
@@ -440,7 +453,7 @@ func TestSummaryOrdersTiesAndTrimsPages(t *testing.T) {
 		t.Fatal(err)
 	}
 	rows, err := e.db.Query(e.ctx, `SELECT host, path, sum(n)::int AS hits, array_agg(crawler ORDER BY n DESC, crawler) AS crawlers
-		FROM (SELECT host, path, crawler, count(*) AS n FROM crawler_hit WHERE at >= '2026-11-30' GROUP BY 1, 2, 3) t
+		FROM (SELECT host, path, crawler, count(*) AS n FROM crawler_hit WHERE at >= '2026-11-30' AND at <= '2026-12-06 12:00Z' GROUP BY 1, 2, 3) t
 		GROUP BY host, path ORDER BY 3 DESC, path, host LIMIT 20`)
 	if err != nil {
 		t.Fatal(err)
@@ -459,7 +472,7 @@ func TestSummaryOrdersTiesAndTrimsPages(t *testing.T) {
 		t.Errorf("tied pages = %+v; want /tie on a.test, then b.test", s.Pages[1:3])
 	}
 
-	rows, err = e.db.Query(e.ctx, `SELECT crawler FROM crawler_hit WHERE at >= '2026-11-30' AND crawler <> 'retired-bot' GROUP BY 1 ORDER BY count(*) DESC, crawler`)
+	rows, err = e.db.Query(e.ctx, `SELECT crawler FROM crawler_hit WHERE at >= '2026-11-30' AND at <= '2026-12-06 12:00Z' AND crawler <> 'retired-bot' GROUP BY 1 ORDER BY count(*) DESC, crawler`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -476,10 +489,10 @@ func TestSummaryOrdersTiesAndTrimsPages(t *testing.T) {
 	if !slices.Equal(got, order) {
 		t.Errorf("crawlers = %v; want %v, without the unknown one or the one seen only before", got, order)
 	}
-	if want := map[string]int{"claude-user": 26, "claudebot": 26, "gptbot": 3}; !maps.Equal(pages, want) {
+	if want := map[string]int{"claude-user": 26, "claudebot": 26, "gptbot": 2}; !maps.Equal(pages, want) {
 		t.Errorf("pages by crawler = %v; want %v", pages, want)
 	}
-	if want := []crawlers.PurposeHits{{Purpose: crawlers.User, Hits: 30}, {Purpose: crawlers.Search}, {Purpose: crawlers.Training, Hits: 41, Previous: 10}}; !slices.Equal(s.Purposes, want) {
+	if want := []crawlers.PurposeHits{{Purpose: crawlers.User, Hits: 30}, {Purpose: crawlers.Search}, {Purpose: crawlers.Training, Hits: 40, Previous: 10}}; !slices.Equal(s.Purposes, want) {
 		t.Errorf("purposes = %+v; want %+v", s.Purposes, want)
 	}
 	if today := s.Daily[6]; today != (crawlers.Day{Date: "2026-12-06", User: 30, Training: 40}) {
