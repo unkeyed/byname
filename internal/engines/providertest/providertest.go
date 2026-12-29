@@ -263,16 +263,8 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
 		fmt.Fprintf(w, `{"error":{"message":"providertest: no route for %s %s %s"}}`, kind, r.Method, c.Path)
 	case !c.Authorized:
-		b, err := load(p.denied)
-		if err != nil && strings.HasPrefix(p.denied, "") {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-		if err != nil || !strings.HasPrefix(p.denied, "") {
-			b = []byte(p.denied)
-		}
 		w.WriteHeader(p.deniedStatus)
-		_, _ = w.Write(b)
+		_, _ = w.Write(s.denied[kind])
 	default:
 		w.WriteHeader(resp.status)
 		_, _ = w.Write(resp.body)
