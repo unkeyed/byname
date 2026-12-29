@@ -463,9 +463,12 @@ func TestAnInstallOutsidePublicUpgrades(t *testing.T) {
 	}
 	kyring := db.In(pool, w.Schema)
 	var key string
+	if _, err := pool.Exec(ctx, `INSERT INTO users (email, role) VALUES ('shared@example.com', 'viewer')`); err != nil {
+		t.Fatal(err)
+	}
 	var users, brands int
 	if err := kyring.QueryRow(ctx, `SELECT page_key('https://www.Example.com/a/'), (SELECT count(*) FROM users), (SELECT count(*) FROM brand)`).
-		Scan(&key, &users, &brands); err != nil || key != "example.com/a" || brands != 0 {
+		Scan(&key, &users, &brands); err != nil || key != "example.com/a" || users != 1 || brands != 0 {
 		t.Fatalf("Kyring: page_key %q, %d users, %d brands, %v; want app's page_key and users and its own empty brand table", key, users, brands, err)
 	}
 	if got, err := db.CurrentEntity(ctx, kyring); err != nil || got.ID != w.ID {
