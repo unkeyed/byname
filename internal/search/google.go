@@ -251,9 +251,8 @@ func (g *google) pull(ctx context.Context, cred credential, site string, want sp
 	return nil
 }
 
-// pullChunk fetches and hands over each dimension for w in turn, so a sync
-// holds one in memory at a time. Days on or after the earliest
-// firstIncompleteDate a response reported are partial.
+// A later dimension can move the partial boundary earlier, so collect
+// all three boundaries before storing any rows as final.
 func (g googleAPI) pullChunk(ctx context.Context, site string, w span, put func(report) error) error {
 	finalBefore := w.to.add(1).String()
 	fetch := func(dims ...string) ([]queryRow, error) {
@@ -267,17 +266,19 @@ func (g googleAPI) pullChunk(ctx context.Context, site string, w span, put func(
 	if err != nil {
 		return err
 	}
-	for _, d := range []struct {
-		dim dim
-		key string
-	}{{queries, "query"}, {pages, "page"}} {
-		rs, err := fetch("date", d.key)
-		if err != nil {
-			return err
-		}
-		if err := put(report{dim: d.dim, span: w, rows: googleRows(rs, finalBefore)}); err != nil {
-			return err
-		}
+	qs, err := fetch("date", "query")
+	if err != nil {
+		return err
+	}
+	ps, err := fetch("date", "page")
+	if err != nil {
+		return err
+	}
+	if err := put(report{dim: queries, span: w, rows: googleRows(qs, finalBefore)}); err != nil {
+		return err
+	}
+	if err := put(report{dim: pages, span: w, rows: googleRows(ps, finalBefore)}); err != nil {
+		return err
 	}
 	return put(report{dim: totals, span: w, rows: googleRows(sums, finalBefore)})
 }

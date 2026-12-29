@@ -326,6 +326,20 @@ func TestInclusiveSearchRange(t *testing.T) {
 	}
 }
 
+func TestGoogleUsesEarliestPartialBoundaryAcrossReports(t *testing.T) {
+	e := newEnv(t)
+	e.fake.SetRows(domainProperty, site(e.day(2), 10, 100))
+	e.fake.SetFirstIncomplete(e.day(1))
+	e.fake.SetPageIncomplete(e.day(2))
+	e.connectServiceAccount(domainProperty)
+	e.sync()
+	for _, table := range []string{"search_site_daily", "search_query_stats", "search_page_stats"} {
+		if n := e.count("SELECT count(*) FROM " + table + " WHERE NOT is_final"); n != 1 {
+			t.Errorf("%s has %d partial rows, want 1", table, n)
+		}
+	}
+}
+
 func TestFinalAndPartialDays(t *testing.T) {
 	e := newEnv(t)
 	for n := 6; n >= 1; n-- {

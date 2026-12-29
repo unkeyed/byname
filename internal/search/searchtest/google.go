@@ -84,6 +84,7 @@ type GoogleFake struct {
 	sites           []Site
 	rows            map[string][]Row
 	firstIncomplete string
+	pageIncomplete  string
 	inspections     map[string]Inspection
 	codes           map[string]grant
 	refresh         map[string]bool
@@ -125,6 +126,13 @@ func (f *GoogleFake) SetRows(site string, rows ...Row) {
 	}
 	kept := slices.DeleteFunc(f.rows[site], func(r Row) bool { return dates[r.Date] })
 	f.rows[site] = append(kept, rows...)
+}
+
+// SetPageIncomplete overrides the partial boundary on page reports.
+func (f *GoogleFake) SetPageIncomplete(day string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.pageIncomplete = day
 }
 
 // SetFirstIncomplete sets the first day Google still revises; "" marks
@@ -415,13 +423,17 @@ func (f *GoogleFake) query(w http.ResponseWriter, r *http.Request) {
 		googleError(w, http.StatusForbidden, "PERMISSION_DENIED", fmt.Sprintf("User does not have sufficient permission for site '%s'. See also: https://support.google.com/webmasters/answer/2451999.", site))
 		return
 	}
+	first := f.firstIncomplete
+	if f.pageIncomplete != "" && slices.Contains(req.Dimensions, "page") {
+		first = f.pageIncomplete
+	}
 	byQuery := slices.Contains(req.Dimensions, "query")
 	groups := map[string]*aggregate{}
 	for _, row := range f.rows[site] {
 		if row.Date < req.StartDate || row.Date > req.EndDate || (byQuery && row.Query == "") {
 			continue
 		}
-		if req.DataState != "all" && f.firstIncomplete != "" && row.Date >= f.firstIncomplete {
+		if req.DataState != "all" && first != "" && row.Date >= first {
 			continue
 		}
 		var keys []string
@@ -469,8 +481,8 @@ func (f *GoogleFake) query(w http.ResponseWriter, r *http.Request) {
 		}
 		resp["rows"] = rows
 	}
-	if req.DataState == "all" && f.firstIncomplete != "" && f.firstIncomplete <= req.EndDate && slices.Contains(req.Dimensions, "date") {
-		resp["metadata"] = map[string]string{"firstIncompleteDate": f.firstIncomplete}
+	if req.DataState == "all" && first != "" && first <= req.EndDate && slices.Contains(req.Dimensions, "date") {
+		resp["metadata"] = map[string]string{"firstIncompleteDate": first}
 	}
 	f.queries = append(f.queries, Query{Site: site, Dimensions: req.Dimensions, StartDate: req.StartDate, EndDate: req.EndDate,
 		StartRow: req.StartRow, RowLimit: limit, DataState: req.DataState, Rows: len(page)})
