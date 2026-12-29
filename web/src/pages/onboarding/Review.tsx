@@ -81,7 +81,7 @@ export function Review({ nav }: { nav: StepNav }) {
   const apps = surfaces.data.filter((app) => est.rows.some((row) => row.surface === app.key));
   const priceKnown = est.unknown_pairs < est.pairs;
   const socialMonth = c.social.month_usd;
-  const cap = s.spend_cap_month_usd ?? c.default_month_cap_usd;
+  const cap = s.spend_cap_month_usd ?? (s.onboarded_at ? null : c.default_month_cap_usd);
   const synced = engines.data?.filter((e) => e.connected && e.site) ?? [];
 
   return (
@@ -107,7 +107,7 @@ export function Review({ nav }: { nav: StepNav }) {
             </p>
           )}
           <p className="text-muted">
-            {s.spend_cap_month_usd == null ? (
+            {cap == null ? "There is no monthly spend cap." : s.spend_cap_month_usd == null ? (
               <>
                 Finishing sets a monthly spend cap of <span className="font-medium text-fg">{money(cap)}</span>, so a mistake can&apos;t run up a bill. You can change it any time in
                 Settings.
@@ -160,7 +160,7 @@ export function Review({ nav }: { nav: StepNav }) {
             {social.data.enabled ? `On, from when setup is finished, for ${money(socialMonth, "about")} a month.` : "Off. You can turn it on later in Settings."}
           </Section>
           <Section title="Schedule and spend caps" step="schedule">
-            {c.checks.paused ? "Scheduled checks paused" : `Every ${plural(s.check_every_days, "day")} at ${s.check_time}`} · {money(s.spend_cap_run_usd)} cap per check · {money(cap)} a month
+            {c.checks.paused ? "Scheduled checks paused" : `Every ${plural(s.check_every_days, "day")} at ${s.check_time}`} · {money(s.spend_cap_run_usd)} cap per check · {cap == null ? "No monthly cap" : `${money(cap)} a month`}
           </Section>
         </div>
       </Card>
