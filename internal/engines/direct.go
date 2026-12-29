@@ -82,6 +82,9 @@ func (a apiAdapter) Call(ctx context.Context, req Request) (Result, error) {
 		return Result{}, err
 	}
 	res := a.api.decode(status, body)
+	if status/100 == 2 && a.api.cost != nil {
+		res.CostUSD = a.api.cost(body)
+	}
 	if a.conn.Resolve != nil {
 		res.Citations = resolveLinks(ctx, res.Citations, a.conn.Resolve)
 	}
@@ -90,11 +93,7 @@ func (a apiAdapter) Call(ctx context.Context, req Request) (Result, error) {
 
 func (api providerAPI) decode(status int, body []byte) Result {
 	res := api.parse(body)
-	if status/100 == 2 {
-		if api.cost != nil {
-			res.CostUSD = api.cost(body)
-		}
-	} else {
+	if status/100 != 2 {
 		res = Result{Status: StatusFailed, Error: httpFailure(status, res)}
 	}
 	res.Raw = body
