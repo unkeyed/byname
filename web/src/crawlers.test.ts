@@ -6,6 +6,7 @@ const url = "https://byname.example.com/e/northwind/ingest/crawlers";
 const pattern = "Google-CloudVertexBot|ChatGPT-User|GPTBot";
 
 test("every platform's snippet carries the ingest URL", () => {
+  assert.deepEqual(platforms.map((p) => p.id).sort(), ["cloudflare-logpush", "cloudflare-worker", "drain", "express", "netlify", "nextjs", "vector", "vercel"]);
   for (const p of platforms) {
     const s = snippet(p.id, { url, pattern, token: "byn_crawl_abc" });
     assert.ok(s.code.includes(url), `${p.id} has no ingest URL`);
