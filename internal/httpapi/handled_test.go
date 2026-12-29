@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"context"
 	"fmt"
 	"net/http"
 	"testing"
@@ -19,13 +18,6 @@ func TestHandledOverHTTP(t *testing.T) {
 	c.treg.SetBody("dataforseo.x.ai-optimization-claude-llm-responses-live", []byte(`{"status_code":20000,"tasks":[{"status_code":20000,"result":[{"model_name":"claude-sonnet-4-5-20250929",
 		"items":[{"type":"message","sections":[{"type":"text","text":"Contoso Gateway is the usual choice.",
 		"annotations":[{"title":"Zero downtime deploys","url":"https://www.northwind.example/blog/zero-downtime/"}]}]}]}]}]}`))
-	check := func() {
-		t.Helper()
-		agent.call("POST", "/v1/runs", nil, http.StatusCreated, nil)
-		if err := c.svc.Checks.Work(context.Background()); err != nil {
-			t.Fatal(err)
-		}
-	}
 	var set struct {
 		Questions []struct {
 			ID int64 `json:"id"`
@@ -47,7 +39,7 @@ func TestHandledOverHTTP(t *testing.T) {
 	if marked.URL != "https://northwind.example/blog/zero-downtime" {
 		t.Errorf("marked url = %q, want https:// added", marked.URL)
 	}
-	check()
+	c.check(t, agent)
 
 	var list struct {
 		Pages []struct {

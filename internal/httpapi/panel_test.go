@@ -213,9 +213,6 @@ func TestConfigureAndReadAChecksResults(t *testing.T) {
 	agent.call("GET", "/v1/surfaces/myspace/models", nil, http.StatusNotFound, nil)
 }
 
-// TestResultsReadKeyCannotRunNow is Phase 5's acceptance check: a key with
-// only results:read reads results and cannot queue a check or change
-// anything.
 func TestResultsReadKeyCannotRunNow(t *testing.T) {
 	c := newServer(t)
 	person, agent := login(t, c)
@@ -243,13 +240,9 @@ func TestMCPToolsServeTheSameResults(t *testing.T) {
 	anon, person := newLocalServer(t)
 	editor := anon.withKey(t, person, core.ConfigWrite, core.RunsWrite)
 	configure(t, person, editor)
-	var run struct{ ID int64 }
-	editor.call("POST", "/v1/runs", nil, http.StatusCreated, &run)
-	if err := anon.svc.Checks.Work(context.Background()); err != nil {
-		t.Fatal(err)
-	}
+	runID := anon.check(t, editor)
 	var answers []struct{ ID int64 }
-	person.call("GET", fmt.Sprintf("/v1/runs/%d/answers", run.ID), nil, http.StatusOK, &answers)
+	person.call("GET", fmt.Sprintf("/v1/runs/%d/answers", runID), nil, http.StatusOK, &answers)
 	var questions struct {
 		Questions []struct{ ID int64 } `json:"questions"`
 	}
@@ -259,11 +252,11 @@ func TestMCPToolsServeTheSameResults(t *testing.T) {
 	for name, args := range map[string]map[string]any{
 		"get_settings": nil, "list_brands": nil, "get_questions": nil, "list_question_sets": nil,
 		"get_question_set": {"id": 1}, "list_surfaces": nil, "list_surface_models": {"surface": "claude_code"},
-		"list_runs": nil, "get_run": {"id": run.ID}, "list_run_answers": {"id": run.ID}, "get_answer": {"id": answers[0].ID},
-		"compare_runs": {"before": run.ID, "after": run.ID}, "question_history": {"question_id": questions.Questions[0].ID},
+		"list_runs": nil, "get_run": {"id": runID}, "list_run_answers": {"id": runID}, "get_answer": {"id": answers[0].ID},
+		"compare_runs": {"before": runID, "after": runID}, "question_history": {"question_id": questions.Questions[0].ID},
 		"content_brief": {"question_id": questions.Questions[0].ID},
 		"mention_rates": {"since": "2026-01-01T00:00:00Z", "by": "surface"}, "share_of_mentions": {"surface": "claude_code"}, "gaps": nil, "list_jobs": {"limit": 5},
-		"run_questions": {"id": run.ID}, "results_summary": nil, "competitors": {"by": "surface"},
+		"run_questions": {"id": runID}, "results_summary": nil, "competitors": {"by": "surface"},
 		"prompts": nil, "cited_sources": {"surface": "claude_code"},
 		"engine_view": {"surface": "claude_code", "endpoint": "dataforseo.x.ai-optimization-claude-llm-responses-live", "fidelity": "model_match"},
 	} {
@@ -345,10 +338,7 @@ func TestCostsOverHTTP(t *testing.T) {
 		t.Fatalf("month = %+v, estimate %v, want nothing spent and the $5 minimum cap set by finishing onboarding", got.Month, got.MonthEstimateUSD)
 	}
 
-	agent.call("POST", "/v1/runs", nil, http.StatusCreated, nil)
-	if err := c.svc.Checks.Work(context.Background()); err != nil {
-		t.Fatal(err)
-	}
+	c.check(t, agent)
 	var runs []struct {
 		SpendUSD float64 `json:"spend_usd"`
 	}
