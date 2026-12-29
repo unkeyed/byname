@@ -1,4 +1,4 @@
-import { Suspense, useState } from "react";
+import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { api, type Costs, type Fidelity, type Pair, type PairTest, type Route, type Surface, type SurfaceGroup, type SurfaceKey } from "../api";
@@ -13,7 +13,7 @@ import { AppMark, CheckEstimate, count, RecommendedApps } from "./AppSummary";
 import { changeRoute, choiceFidelity, fromServer, modelLabel, optionFor, pricePerAnswer, same, selectionEstimate, testable, toInput, validGateway, type Draft } from "./appSelection";
 
 // The recommended apps do not need a model picker or any catalog requests.
-const ModelPicker = lazyPage(() => import("./ModelPicker").then((m) => m.ModelPicker));
+const ModelPicker = lazyPage(() => import("./ModelPicker").then((m) => m.ModelPicker), <Spinner />);
 
 const groupInfo: Record<SurfaceGroup | "recommended", { title: string; detail: string }> = {
   recommended: { title: "Recommended apps", detail: "Start with AI chat and Google Search. On Treg, these apps pick their own models." },
@@ -561,10 +561,8 @@ function SurfaceRow({
           )}
           {opt.takes_model && canEdit ? (
             <fieldset className="mt-3 min-w-0" disabled={busy}>
-              <Suspense fallback={<Spinner />}>
-                <ModelPicker key={opt.route} s={s} draft={draft} opt={opt} onboarding={onboarding}
-                  onChange={(models) => onChange({ models, suggest: false })} testFor={testFor} />
-              </Suspense>
+              <ModelPicker key={opt.route} s={s} draft={draft} opt={opt} onboarding={onboarding}
+                onChange={(models) => onChange({ models, suggest: false })} testFor={testFor} />
             </fieldset>
           ) : pairs.map((p) => (
             <div key={p.id} className="mt-1">

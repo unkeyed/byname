@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, Navigate, NavLink, Outlet, useLocation } from "react-router";
 import { api, ApiError, roleLabel } from "./api";
 import { useCan, useMe } from "./queries";
@@ -13,7 +13,7 @@ import { useView } from "./view";
 import { nav } from "./nav";
 import { QuickNav } from "./components/QuickNav";
 import { useTheme, type ThemeMode } from "./theme";
-import { Avatar, Button, buttonClass, Crumbs, cx, EmptyState, ErrorNote, Icon, LoadBoundary, Logo, NavMenu, PageHeader, Pending, scrollArea, Spinner, useModal, useWide, type IconName } from "./ui";
+import { Avatar, Button, buttonClass, Crumbs, cx, EmptyState, ErrorNote, Icon, LoadBoundary, Logo, NavMenu, PageHeader, scrollArea, Spinner, useModal, useWide, type IconName } from "./ui";
 
 const themes: { mode: ThemeMode; icon: IconName; label: string }[] = [
   { mode: "system", icon: "monitor", label: "System theme" },
@@ -109,7 +109,7 @@ export function Layout() {
                 <NotSetUp />
               </>
             ) : (
-              <Suspense fallback={<Pending />}><Outlet /></Suspense>
+              <Outlet />
             )}
           </LoadBoundary>
         </main>

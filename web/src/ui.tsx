@@ -1,4 +1,4 @@
-import { createContext, lazy, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type ComponentType, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type ComponentType, type ReactNode } from "react";
 import { Link } from "react-router";
 import { ApiError } from "./api";
 import observatory from "./assets/observatory.webp";
@@ -351,15 +351,29 @@ export function RelativeTime({ iso, className }: { iso: string; className?: stri
   );
 }
 
-/** An open tab can outlive a deployment and ask for a chunk that no longer exists. */
-export function lazyPage<P extends object>(load: () => Promise<ComponentType<P>>) {
-  return lazy(async () => {
-    try {
-      return { default: await load() };
-    } catch {
-      return { default: ReloadPage };
-    }
-  });
+/**
+ * A page whose code downloads when it first renders, with fallback in its
+ * place until then. Not React.lazy: React keeps a Suspense fallback it has
+ * shown up for 300 ms, even when the code arrives sooner.
+ *
+ * An open tab can outlive a deployment and ask for a chunk that no longer
+ * exists, so a failed download offers a reload.
+ */
+export function lazyPage<P extends object>(load: () => Promise<ComponentType<P>>, fallback: ReactNode = <Pending />) {
+  let loaded: ComponentType<P> | undefined;
+  let loading: Promise<ComponentType<P>> | undefined;
+  return function LazyPage(props: P) {
+    const [Page, setPage] = useState(() => loaded);
+    useEffect(() => {
+      if (Page) return;
+      loading ??= load().catch(() => ReloadPage);
+      void loading.then((page) => {
+        loaded = page;
+        setPage(() => page);
+      });
+    }, [Page]);
+    return Page ? <Page {...props} /> : fallback;
+  };
 }
 
 function ReloadPage() {
