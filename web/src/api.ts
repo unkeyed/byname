@@ -726,19 +726,7 @@ export type AnswerStatus = "ok" | "no_answer" | "failed";
 export type Outcome = "gained" | "lost" | "moved" | "unchanged" | "not_comparable";
 
 /** One pair's answers to one question: what most of them say. */
-export interface Cell {
-  /** The first sample's answer. */
-  answer_id: number;
-  /** Every sample's answer, in sample order. */
-  answer_ids: number[];
-  status: AnswerStatus;
-  mentioned: boolean;
-  cited: boolean;
-  position: number | null;
-  /** Answers that did not fail; a check can ask each question more than once. */
-  answered: number;
-  /** Answers that named you. mentioned is whether most did. */
-  named: number;
+export interface Cell extends Standing {
   outcome: Outcome;
 }
 
@@ -794,20 +782,10 @@ export interface Comparison {
   pairs: PairChange[];
 }
 
-export interface HistoryPoint {
+export interface HistoryPoint extends Standing {
   run_id: number;
   run_started_at: Timestamp;
-  answer_id: number;
-  answer_ids: number[];
   question_id: number;
-  status: AnswerStatus;
-  mentioned: boolean;
-  cited: boolean;
-  position: number | null;
-  /** Answers that did not fail; a check can ask each question more than once. */
-  answered: number;
-  /** Answers that named you. mentioned is whether most did. */
-  named: number;
   reported_model: string;
   /** The change since this series' previous run, such as "Gained mention at #1 · Northwind cited". */
   summary: string;
@@ -1092,14 +1070,8 @@ export interface Prompts {
   rows: PromptRow[];
 }
 
-export interface SourcePage {
-  url: string;
-  domain: string;
-  is_self: boolean;
+export interface SourcePage extends BriefPage {
   citations: number;
-  answers: number;
-  check: PageCheck | null;
-  outreach: boolean;
 }
 
 export interface SourceDomain {
