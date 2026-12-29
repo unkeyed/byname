@@ -306,8 +306,8 @@ func parseThreads(raw []byte, _ time.Time) (Page, error) {
 			SearchResults *struct {
 				Edges    []json.RawMessage `json:"edges"`
 				PageInfo struct {
-					EndCursor   string  `json:"end_cursor"`
-					HasNextPage bool    `json:"has_next_page"`
+					EndCursor   string `json:"end_cursor"`
+					HasNextPage bool   `json:"has_next_page"`
 				} `json:"page_info"`
 			} `json:"searchResults"`
 		} `json:"data"`
