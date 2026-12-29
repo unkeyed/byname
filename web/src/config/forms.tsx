@@ -55,8 +55,6 @@ export function NumberField({
   value,
   onChange,
   error,
-  disabled,
-  label,
   hint,
   placeholder,
 }: {
@@ -64,8 +62,6 @@ export function NumberField({
   value: string;
   onChange: (v: string) => void;
   error?: string;
-  disabled?: boolean;
-  label?: string;
   hint?: ReactNode;
   placeholder?: string;
 }) {
@@ -74,7 +70,7 @@ export function NumberField({
   return (
     <div>
       <label htmlFor={id} className={labelClass}>
-        {label ?? f.label}
+        {f.label}
       </label>
       <div className="grid grid-cols-[7rem_auto] items-center justify-start gap-2">
         <input
@@ -86,7 +82,6 @@ export function NumberField({
           max={f.max}
           value={value}
           placeholder={placeholder}
-          disabled={disabled}
           aria-invalid={error ? true : undefined}
           aria-describedby={error || hint ? `${id}-note` : undefined}
           onChange={(e) => onChange(e.target.value)}
@@ -124,9 +119,9 @@ export function ReadOnlyNote({ children = "You can see these settings. An admin 
 }
 
 /** A collapsed section, for settings that have good defaults. */
-export function Disclosure({ summary, children, open, onToggle }: { summary: ReactNode; children: ReactNode; open?: boolean; onToggle?: (open: boolean) => void }) {
+export function Disclosure({ summary, children, open }: { summary: ReactNode; children: ReactNode; open?: boolean }) {
   return (
-    <details open={open} onToggle={onToggle && ((e) => onToggle(e.currentTarget.open))} className="group rounded-control border border-line bg-surface shadow-raised">
+    <details open={open} className="group rounded-control border border-line bg-surface shadow-raised">
       <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-control px-3 py-3 text-sm font-medium select-none hover:bg-subtle md:min-h-10 md:py-2 [&::-webkit-details-marker]:hidden">
         <Icon name="right" className="size-3.5 text-muted transition-transform group-open:rotate-90" />
         {summary}
