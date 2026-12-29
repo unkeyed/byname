@@ -95,16 +95,17 @@ func (s *Service) Ingest(ctx context.Context, token string, body io.Reader, enco
 		cols.ua = append(cols.ua, h.UserAgent)
 	}
 	got := Received{Lines: lines, Crawlers: len(hits)}
-	err = s.db.QueryRow(ctx, `WITH added AS (
+	err = s.db.QueryRow(ctx, `WITH received AS (
+			UPDATE instance_settings SET crawler_lines = crawler_lines + $8, crawler_last_received_at = $9
+			RETURNING crawler_pruned_before
+		), added AS (
 			INSERT INTO crawler_hit (at, crawler, host, path, status, ip, user_agent)
 			SELECT at, crawler, host, path, status::smallint, NULLIF(ip, '')::inet, ua
 			FROM unnest($1::timestamptz[], $2::text[], $3::text[], $4::text[], $5::int[], $6::text[], $7::text[])
 				AS t(at, crawler, host, path, status, ip, ua)
+			WHERE at >= coalesce((SELECT crawler_pruned_before FROM received), '-infinity'::timestamptz)
 			ON CONFLICT DO NOTHING
 			RETURNING 1
-		), received AS (
-			-- Postgres runs every data-modifying WITH, read or not.
-			UPDATE instance_settings SET crawler_lines = crawler_lines + $8, crawler_last_received_at = $9
 		)
 		SELECT count(*) FROM added`,
 		cols.at, cols.crawler, cols.host, cols.path, cols.status, cols.ip, cols.ua, lines, s.now()).Scan(&got.New)
@@ -188,8 +189,31 @@ func (s *Service) RotateToken(ctx context.Context) (Token, error) {
 }
 
 func (s *Service) Prune(ctx context.Context) (int64, error) {
-	tag, err := s.db.Exec(ctx, `DELETE FROM crawler_hit WHERE at < $1`, s.now().Add(-Retention))
-	return tag.RowsAffected(), err
+	now := s.now()
+	var removed int64
+	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		// Serialize with ingestion before taking the snapshot for the delete.
+		cutoff := now.Add(-Retention)
+		if _, err := tx.Exec(ctx, `UPDATE instance_settings SET crawler_pruned_before = greatest(crawler_pruned_before, $1)`, cutoff); err != nil {
+			return err
+		}
+		// Quarter-hour buckets preserve local calendar boundaries even if
+		// the instance changes its time zone after pruning.
+		if err := tx.QueryRow(ctx, `WITH expired AS (
+				DELETE FROM crawler_hit WHERE at < $1 RETURNING at, crawler
+			), saved AS (
+				INSERT INTO crawler_count (at, crawler, hits)
+				SELECT date_bin('15 minutes', at, 'epoch'::timestamptz), crawler, count(*)
+				FROM expired WHERE at >= $2 GROUP BY 1, 2
+				ON CONFLICT (at, crawler) DO UPDATE SET hits = crawler_count.hits + excluded.hits
+			)
+			SELECT count(*) FROM expired`, cutoff, now.Add(-2*Retention)).Scan(&removed); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `DELETE FROM crawler_count WHERE at < $1`, now.Add(-2*Retention))
+		return err
+	})
+	return removed, err
 }
 
 type Status struct {
@@ -296,7 +320,9 @@ func (s *Service) Summary(ctx context.Context, days int) (Summary, error) {
 				count(*) FILTER (WHERE at >= $1) AS hits, count(*) FILTER (WHERE at < $1) AS previous
 			FROM crawler_hit WHERE at >= $2 AND at <= $4 GROUP BY 1, 2
 		)
-		SELECT COALESCE(to_char(date, 'YYYY-MM-DD'), ''), crawler, hits, previous FROM hit LEFT JOIN day USING (bucket)`,
+		SELECT COALESCE(to_char(date, 'YYYY-MM-DD'), ''), crawler, hits, previous FROM hit LEFT JOIN day USING (bucket)
+		UNION ALL
+		SELECT '', crawler, 0, sum(hits)::bigint FROM crawler_count WHERE at >= $2 AND at < $1 GROUP BY crawler`,
 		pgx.QueryExecModeCacheDescribe, first, before, loc.String(), today)
 	if err != nil {
 		return v, err

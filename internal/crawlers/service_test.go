@@ -571,6 +571,16 @@ func TestPruneDeletesHitsPastRetention(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err := e.svc.Prune(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.ingest(tok, []byte(`{"timestamp":"`+now.Add(-91*24*time.Hour).Format(time.RFC3339)+`","path":"/old","user_agent":"GPTBot"}`), ""); got.New != 0 {
+		t.Fatal("expired request was counted again")
+	}
+	s, err := e.svc.Summary(e.ctx, 90)
+	if err != nil || s.Purposes[2] != (crawlers.PurposeHits{Purpose: crawlers.Training, Hits: 1, Previous: 1}) {
+		t.Fatalf("after pruning: %+v, %v", s.Purposes, err)
+	}
 	if rows := e.rows(); n != 1 || len(rows) != 1 || rows[0].Path != "/kept" {
 		t.Fatalf("pruned %d, left %+v; want /old gone and /kept kept", n, rows)
 	}
