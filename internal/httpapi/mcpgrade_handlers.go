@@ -15,11 +15,16 @@ func (s *server) mcpServer(w http.ResponseWriter, r *http.Request, _ core.Actor)
 }
 
 func (s *server) setMCPServer(w http.ResponseWriter, r *http.Request, _ core.Actor) error {
-	var b mcpgrade.URLInput
+	var b struct {
+		URL *string `json:"url"`
+	}
 	if err := readJSON(r, &b); err != nil {
 		return err
 	}
-	v, err := s.svc.MCPGrade.SetURL(r.Context(), b.URL)
+	if b.URL == nil {
+		return fmt.Errorf("%w: url is required", core.ErrInvalid)
+	}
+	v, err := s.svc.MCPGrade.SetURL(r.Context(), *b.URL)
 	return respond(w, http.StatusOK, v, err)
 }
 

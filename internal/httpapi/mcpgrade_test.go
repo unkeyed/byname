@@ -162,6 +162,9 @@ func TestMCPServerGradeOverHTTP(t *testing.T) {
 	if code, loc := browserReturn(t, person, callback); code != http.StatusSeeOther || loc != "/e/default/settings/mcp-server?signed_in=1" {
 		t.Fatalf("the admin landing on the callback = %d to %q", code, loc)
 	}
+	for _, body := range []map[string]any{{}, {"url": nil}} {
+		agent.call("PUT", "/v1/mcp-server", body, http.StatusBadRequest, nil)
+	}
 	keep(viewer.call("GET", "/v1/mcp-server", nil, http.StatusOK, &v))
 	if !v.SignedIn {
 		t.Fatal("signed_in is false after an admin signed in")
