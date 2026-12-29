@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -256,9 +257,6 @@ func TestCreateEntityIsIdempotent(t *testing.T) {
 	}
 }
 
-// No entity but the first ever has the slug default, and only the
-// first is renamed from it, so a slug never moves from one entity to
-// another and a replica's stale slug can only name the right entity.
 func TestOnlyTheFirstEntityIsEverDefault(t *testing.T) {
 	ctx := context.Background()
 	pool := testdb.New(t)
@@ -322,17 +320,36 @@ func TestMigrateCatchesEveryEntityUp(t *testing.T) {
 }
 
 func TestSlugMatchesTheMigration(t *testing.T) {
-	ctx := context.Background()
-	pool := testdb.New(t)
-	for _, name := range []string{"Unkey", "Planet Fall", "  --Kyring & Co.--  ", "Ünïcode", "日本", "", "a" + strings.Repeat("-b", 30)} {
-		var want string
-		if err := pool.QueryRow(ctx, `SELECT coalesce(nullif(btrim(left(btrim(regexp_replace(lower($1), '[^a-z0-9]+', '-', 'g'), '-'), 40), '-'), ''), 'default')`,
-			name).Scan(&want); err != nil {
-			t.Fatal(err)
-		}
-		if got := db.Slug(name); got != want || !db.SlugPattern.MatchString(got) {
-			t.Errorf("Slug(%q) = %q, the migration gives %q", name, got, want)
-		}
+	ctx := t.Context()
+	pool := testdb.Through(t, "018_samples.sql")
+	migration, err := os.ReadFile("migrations/019_entities.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"Unkey", "Planet Fall", "  --Kyring & Co.--  ", "Ünïcode", "日本", "a" + strings.Repeat("-b", 30)} {
+		t.Run(name, func(t *testing.T) {
+			tx, err := pool.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer tx.Rollback(ctx)
+			if _, err := tx.Exec(ctx, `INSERT INTO brand (name, kind) VALUES ($1, 'self')`, name); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := tx.Exec(ctx, string(migration)); err != nil {
+				t.Fatal(err)
+			}
+			var want string
+			if err := tx.QueryRow(ctx, "SELECT slug FROM entity").Scan(&want); err != nil {
+				t.Fatal(err)
+			}
+			if got := db.Slug(name); got != want || !db.SlugPattern.MatchString(got) {
+				t.Errorf("Slug(%q) = %q, the migration gives %q", name, got, want)
+			}
+		})
+	}
+	if db.Slug("") != db.ReservedSlug {
+		t.Error("an empty name should use the default slug")
 	}
 }
 
