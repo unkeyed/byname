@@ -229,7 +229,7 @@ export function QuestionsTable({ run, filter }: { run: Run; filter: ResultsFilte
   const desc = view.get("dir") === "desc";
   const groups = [...new Set(rows.map((r) => r.question.group))];
   let shown = rows.filter((r) => (!search || r.question.text.toLowerCase().includes(search)) && (!group || r.question.group === group) && (!keep[result] || keep[result](r)));
-  const sorter = sort.startsWith("c") ? (a: QuestionRow, b: QuestionRow) => cellRank(a.cells[+sort.slice(1)]) - cellRank(b.cells[+sort.slice(1)]) : sorters[sort];
+  const sorter = /^c\d+$/.test(sort) ? (a: QuestionRow, b: QuestionRow) => cellRank(a.cells[+sort.slice(1)]) - cellRank(b.cells[+sort.slice(1)]) : sorters[sort];
   if (sorter) {
     shown = [...shown].sort(sorter);
     if (desc) shown.reverse();
