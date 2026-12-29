@@ -92,12 +92,9 @@ func (s *Service) PutSettings(ctx context.Context, in SettingsInput) (Settings, 
 	if in.MinQuestions != nil && (*in.MinQuestions < 1 || *in.MinQuestions > 50) {
 		return Settings{}, fmt.Errorf("%w: min_questions must be 1 to 50", core.ErrInvalid)
 	}
-	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `UPDATE instance_settings SET find_brands = coalesce($1, find_brands), brand_logos = coalesce($2, brand_logos),
+	_, err := s.db.Exec(ctx, `UPDATE instance_settings SET find_brands = coalesce($1, find_brands), brand_logos = coalesce($2, brand_logos),
 			brand_logo_month_limit = coalesce($3, brand_logo_month_limit), other_brands_min_questions = coalesce($4, other_brands_min_questions),
 			updated_at = now()`, in.Find, in.Logos, in.LogoMonthLimit, in.MinQuestions)
-		return err
-	})
 	if err != nil {
 		return Settings{}, err
 	}
