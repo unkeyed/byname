@@ -117,21 +117,7 @@ function ControlForm({ page, onDone }: { page: ControlPage | null; onDone: () =>
   return (
     <DialogBody>
       <form onSubmit={submit} className="space-y-4">
-        <Field label="Page URL" hint={page ? "To use another page, add it as a new comparison page." : "The full URL, as Search Console reports it. Adding a URL that is already a comparison page updates it."}>
-          <input
-            className={inputClass}
-            type="url"
-            inputMode="url"
-            autoCapitalize="none"
-            spellCheck={false}
-            required
-            disabled={!!page}
-            value={url}
-            onChange={(e) => setUrl(e.target.value)}
-            placeholder="https://www.example.com/pricing"
-            data-autofocus
-          />
-        </Field>
+        <PageURL url={url} setUrl={setUrl} disabled={!!page} hint={page ? "To use another page, add it as a new comparison page." : "The full URL, as Search Console reports it. Adding a URL that is already a comparison page updates it."} />
         <Field label="Don't edit until" hint="The last day it counts. Leave the page unchanged until then.">
           <input className={inputClass} type="date" required value={hold} onChange={(e) => setHold(e.target.value)} />
         </Field>
@@ -147,5 +133,17 @@ function ControlForm({ page, onDone }: { page: ControlPage | null; onDone: () =>
         <ErrorNote error={save.error} />
       </form>
     </DialogBody>
+  );
+}
+
+export function PageURL({ url, setUrl, disabled, hint }: { url: string; setUrl: (value: string) => void; disabled?: boolean; hint: string }) {
+  return (
+    <Field label="Page URL" hint={hint}>
+      <input
+        className={inputClass} type="url" inputMode="url" autoCapitalize="none" spellCheck={false}
+        required disabled={disabled} value={url} onChange={(e) => setUrl(e.target.value)}
+        placeholder="https://www.example.com/pricing" data-autofocus
+      />
+    </Field>
   );
 }

@@ -9,7 +9,7 @@ import { ViewHeader } from "../results/Header";
 import { fullDay } from "../search/model";
 import { Note, settingsPath as searchEnginesPath } from "../search/Search";
 import { ChangeDrawer, ChangeSource, useOpenChange } from "./ChangeDrawer";
-import { ControlPagesCard } from "./ControlPages";
+import { ControlPagesCard, PageURL } from "./ControlPages";
 import { filterChanges } from "./filter";
 import { changeKinds, changeStatus, feed, kindInfo, outcomeInfo, pagePath, siteChangesPath, stageInfo, todayIn, useZone, type Feed, type Zone } from "./model";
 
@@ -380,20 +380,7 @@ function LogForm({ zone, onDone }: { zone: Zone; onDone: () => void }) {
     <DialogBody>
       <form onSubmit={submit} className="space-y-4">
         <p className="text-sm text-muted">For a site without GitHub, or a change made outside it. Byname then waits for Google to see the page and measures the results the same way.</p>
-        <Field label="Page URL" hint="The full URL, as Search Console reports it.">
-          <input
-            className={inputClass}
-            type="url"
-            inputMode="url"
-            autoCapitalize="none"
-            spellCheck={false}
-            required
-            value={url}
-            onChange={(e) => setUrl(e.target.value)}
-            placeholder="https://www.example.com/pricing"
-            data-autofocus
-          />
-        </Field>
+        <PageURL url={url} setUrl={setUrl} hint="The full URL, as Search Console reports it." />
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="What changed">
             <select className={cx(selectClass, "w-full")} value={kind} onChange={(e) => setKind(e.target.value as ChangeKind)}>
