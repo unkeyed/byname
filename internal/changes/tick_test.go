@@ -25,25 +25,23 @@ func (p tickPool) Acquire(ctx context.Context) (*pgxpool.Conn, error) {
 func TestTickRechecksAfterAnotherReplicaFinishes(t *testing.T) {
 	e := newEnv(t, "UTC")
 	e.connect()
-	e.syncCompleted()
 	locks := 0
 	pool := tickPool{e.db, func() {
 		// Another replica finishes just before we take each lock.
 		locks++
-		switch locks {
-		case 1:
-			if err := e.svc.Poll(e.ctx); err != nil {
-				t.Fatal(err)
-			}
-		case 2:
-			if err := e.svc.Watch(e.ctx); err != nil {
-				t.Fatal(err)
-			}
-		default:
+		if locks > 2 {
 			t.Fatal("idle tick tried to acquire a lock")
+		}
+		if err := e.svc.Tick(e.ctx); err != nil {
+			t.Fatal(err)
 		}
 	}}
 	s := changes.New(pool, e.search, changes.Options{Secrets: secretbox.ForTest(), GitHubBaseURL: e.gh.URL, Now: func() time.Time { return e.now }})
+	// Race the poll first, then make only the watch due.
+	if err := s.Tick(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	e.syncCompleted()
 	for range 2 {
 		if err := s.Tick(e.ctx); err != nil {
 			t.Fatal(err)

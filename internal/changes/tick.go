@@ -54,11 +54,6 @@ func (s *Service) pollIfDue(ctx context.Context) error {
 	})
 }
 
-// Poll polls the connected repo now, whether or not it is due.
-func (s *Service) Poll(ctx context.Context) error {
-	return s.locked(ctx, pollLock, []string{"site_changes"}, func() error { return s.pollNow(ctx) })
-}
-
 // pollNow runs one poll as a site_changes job, records how it went and
 // the token expiry GitHub reported, and warns when the token is about to
 // expire.
@@ -102,11 +97,6 @@ func (s *Service) watchIfDue(ctx context.Context) error {
 		}
 		return s.watch(ctx)
 	})
-}
-
-// Watch runs recrawl watch, then verdicts, now.
-func (s *Service) Watch(ctx context.Context) error {
-	return s.locked(ctx, watchLock, []string{"recrawl_watch", "verdicts"}, func() error { return s.watch(ctx) })
 }
 
 func (s *Service) watch(ctx context.Context) error {

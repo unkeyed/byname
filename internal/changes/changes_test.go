@@ -228,7 +228,7 @@ func TestTokenExpiringFiresOnce(t *testing.T) {
 	if err != nil || st.TokenExpiresAt == nil || !st.TokenExpiresAt.Equal(far) || st.ExpiringSoon {
 		t.Fatalf("status %+v, %v; want the expiry GitHub reported, not soon", st, err)
 	}
-	if err := e.svc.Poll(e.ctx); err != nil {
+	if err := e.svc.Tick(e.ctx); err != nil {
 		t.Fatal(err)
 	}
 	if n := e.count(`SELECT count(*) FROM alert WHERE kind = 'token_expiring'`); n != 0 {
