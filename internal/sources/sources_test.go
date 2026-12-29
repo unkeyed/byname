@@ -216,7 +216,7 @@ func TestLimits(t *testing.T) {
 		"/gone":         {"failed", "HTTP 404"},
 	} {
 		p := e.page(t, srv.URL+path)
-		if p.status != want.status || !strings.Contains(p.err, want.err) {
+		if p.status != want.status || (want.err == "" && p.err != "") || !strings.Contains(p.err, want.err) {
 			t.Errorf("%s = %s %q, want %s with %q", path, p.status, p.err, want.status, want.err)
 		}
 		if p.status != "ok" && p.self != nil {
