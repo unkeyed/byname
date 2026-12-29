@@ -103,17 +103,18 @@ function blocks(lines: string[], mark: (text: string) => ReactNode): ReactNode[]
     if (first) {
       const ordered = /\d/.test(first[2]);
       const indent = first[1].length;
-      const items: string[][] = [];
+      const items: string[][] = [[first[3]]];
+      i++;
       while (i < lines.length) {
         const m = item.exec(lines[i]);
         if (m && m[1].length <= indent && /\d/.test(m[2]) === ordered) {
           items.push([m[3]]);
           i++;
-        } else if (items.length && lines[i].trim() && (/^\s/.test(lines[i]) || !startsBlock(lines[i]))) {
+        } else if (lines[i].trim() && (/^\s/.test(lines[i]) || !startsBlock(lines[i]))) {
           // An indented line, or one that just runs on, belongs to the item above; a nested list stays indented so it parses as one.
           items[items.length - 1].push(m ? lines[i] : lines[i].replace(/^\s{1,4}/, ""));
           i++;
-        } else if (!lines[i].trim() && /^\s+\S/.test(lines[i + 1] ?? "") && items.length) {
+        } else if (!lines[i].trim() && /^\s+\S/.test(lines[i + 1] ?? "")) {
           i++;
         } else break;
       }
