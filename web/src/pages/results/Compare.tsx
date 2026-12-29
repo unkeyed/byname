@@ -110,7 +110,7 @@ export function Compare() {
     const pairs = cmp.data?.pairs.filter((p) => (show === "all" ? true : show === "changed" ? ["gained", "lost", "moved"].includes(p.outcome) : p.outcome === show)) ?? [];
     const byQuestion = new Map<number, PairChange[]>();
     for (const p of pairs) byQuestion.set(p.question_id, [...(byQuestion.get(p.question_id) ?? []), p]);
-    const moves = (cmp.data?.pairs ?? []).map(climbed);
+    const moves = (cmp.data?.pairs ?? []).filter((p) => p.question.counts_in_scores).map(climbed);
     const flipped = cmp.data != null && cmp.data.counts.gained + cmp.data.counts.lost > 0;
     const sampled = cmp.data?.pairs.some((p) => (p.before?.answer_ids.length ?? 0) > 1 || (p.after?.answer_ids.length ?? 0) > 1) ?? false;
     const openPair = (p: PairChange) => view.set({ q: p.question_id, qa: null, qv: "compare", qbefore: p.before?.answer_id ?? null, qafter: p.after?.answer_id ?? null, before, after }, { push: true });
