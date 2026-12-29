@@ -13,16 +13,13 @@ import (
 	"github.com/unkeyed/byname/internal/engines"
 	"github.com/unkeyed/byname/internal/engines/tregtest"
 	"github.com/unkeyed/byname/internal/panel"
-	"github.com/unkeyed/byname/internal/secretbox"
-	"github.com/unkeyed/byname/internal/testdb"
 )
 
 var ctx = context.Background()
 
 func newService(t *testing.T, now time.Time) (*config.Service, *tregtest.Server) {
 	t.Helper()
-	treg := tregtest.New(t)
-	svc := config.New(testdb.New(t), config.Options{Secrets: secretbox.ForTest(), TregBaseURL: treg.URL, Now: func() time.Time { return now }})
+	svc, treg, _ := newServiceDB(t, now)
 	return svc, treg
 }
 
