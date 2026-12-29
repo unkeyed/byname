@@ -1,6 +1,3 @@
-// Turns a docs/*.md entry into what the site serves: its title, a one-line
-// description, the HTML with site links and heading anchors, and the raw
-// Markdown with absolute links for agents.
 import type { MarkdownHeading } from "astro";
 import { getCollection, type CollectionEntry } from "astro:content";
 import { labels, origin, repo, sections } from "./site";

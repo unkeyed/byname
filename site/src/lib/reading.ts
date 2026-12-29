@@ -1,6 +1,5 @@
 import type { SitePage } from "./site";
 
-// The page, sitemap, social card and reading lists share the same facts.
 export type GuideGroup = "cost" | "alternatives" | "blog";
 
 export interface Guide extends SitePage {

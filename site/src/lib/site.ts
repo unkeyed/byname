@@ -1,5 +1,3 @@
-// Facts the whole site shares: where it lives, the repository, and the
-// order of the docs.
 export const origin = "https://byname.dev";
 export const repo = "https://github.com/unkeyed/byname";
 
