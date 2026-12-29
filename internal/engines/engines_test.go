@@ -114,6 +114,15 @@ func TestEndpointIDSplitsSeriesByRoute(t *testing.T) {
 		seen[id] = r
 	}
 	gw, _ := RouteOf(ClaudeCode, RouteGateway)
+	for path, want := range map[string]string{
+		"": "gateway:one.example", "/": "gateway:one.example",
+		"/a/v1/": "gateway:one.example/a/v1", "/b/v1": "gateway:one.example/b/v1",
+		"/a%2Fb": "gateway:one.example/a%2Fb",
+	} {
+		if got := gw.EndpointID("https://one.example" + path); got != want {
+			t.Errorf("gateway path %q: got %q, want %q", path, got, want)
+		}
+	}
 	if a, b := gw.EndpointID("https://one.example/v1"), gw.EndpointID("https://two.example/v1"); a == b {
 		t.Errorf("two gateways share endpoint %q", a)
 	}

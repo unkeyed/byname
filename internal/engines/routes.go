@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strings"
 )
 
 // Route is how a surface's calls reach a provider. The values are stored in
@@ -219,7 +220,8 @@ func (rs RouteSpec) EndpointID(baseURL string) string {
 	case RouteGateway:
 		host := baseURL
 		if u, err := url.Parse(baseURL); err == nil && u.Host != "" {
-			host = u.Host
+			// Keep historical host-only IDs for root gateways. Match send's trailing slash handling.
+			host = u.Host + strings.TrimRight(u.EscapedPath(), "/")
 		}
 		return string(RouteGateway) + ":" + host
 	}
