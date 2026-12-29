@@ -348,7 +348,6 @@ export function QuestionsTable({ run, filter }: { run: Run; filter: ResultsFilte
   );
 }
 
-/** What each mark in a questions table means. Marks carry no hover tooltip, so the key is always on screen. */
 export function TableLegend({ first }: { first?: boolean }) {
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line px-4 py-3 text-xs text-muted">

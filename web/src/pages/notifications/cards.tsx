@@ -5,14 +5,8 @@ import { andList, chance, changeLine, normalRange, pct, rangeLabel } from "../..
 import { cx, Icon, RelativeTime, type IconName } from "../../ui";
 import { formatCount, NetworkMark, networks } from "../social/model";
 
-/** What a card needs beyond its payload: earlier checks for the normal range, and AI app names. */
 export type CardContext = { runs: Run[]; surfaces: Surface[] };
 
-/**
- * One notification as a card: what it is about, one sentence, at most two
- * short lines, and the words of its one link. The link goes to the
- * notification's path, the same page its email links to.
- */
 type CardView = {
   icon: IconName;
   tone: CardTone;
@@ -197,7 +191,6 @@ export function NotificationCard({ alert: a, ctx, onOpen }: { alert: Alert; ctx:
   );
 }
 
-/** The social digest's networks, new people, top three posts and left-out note. */
 function DigestBody({ p, onOpen }: { p: SocialDigestPayload; onOpen: () => void }) {
   const possible = p.possible ?? 0;
   const excluded = p.hidden - possible;
@@ -268,7 +261,6 @@ function verdict(m: Move): string {
   return `A real move, ${pct(m.before_rate)} to ${pct(m.after_rate)}. Chance alone gives one this large ${chance(m.p_value)}.`;
 }
 
-/** A search metric on one engine, such as "Bing clicks". */
 const metricWords = (engine: string, m: GoalMetric) =>
   ({ clicks: `${engine} clicks`, impressions: `appearances in ${engine} results`, non_brand_clicks: `clicks from ${engine} searches without your name` })[m];
 
@@ -281,7 +273,6 @@ const verdictTitles: Record<EventPayloads["change_verdict"]["verdict"], string> 
 
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** The page without its scheme, such as northwind.example/pricing. */
 const shortURL = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/$/, "");
 
 const dayFmt = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", timeZone: "UTC" });

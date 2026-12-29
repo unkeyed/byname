@@ -86,10 +86,6 @@ export const settingsRoutes: RouteObject[] = [
   ...sections.flatMap((s) => s.pages).map((p) => ({ path: p.path, element: p.element })),
 ];
 
-/**
- * From lg up, the groups are a list beside the page. Below it they are one
- * select, so the whole list never pushes the page off a phone's screen.
- */
 export function Settings() {
   const me = useMe();
   const { current: brand } = useEntity();
@@ -190,7 +186,6 @@ export function SettingsSubhead({ children, className }: { children: ReactNode; 
   return <h3 className={cx("mb-3 text-sm font-semibold", className)}>{children}</h3>;
 }
 
-/** A searchable directory keeps infrequently used settings easy to discover. */
 function SettingsOverview() {
   const me = useMe();
   const [search, setSearch] = useState("");

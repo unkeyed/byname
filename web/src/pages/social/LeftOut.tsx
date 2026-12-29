@@ -8,11 +8,6 @@ import { NetworkMark, networkOrder, networks } from "./model";
 
 const ours = "Our accounts";
 
-/**
- * The people left out of social, grouped by who they are, and the form that
- * adds one. Onboarding's social step and Settings > Social both show it.
- * empty is shown when nobody is left out yet.
- */
 export function LeftOutEditor({ canEdit, brand = "", empty }: { canEdit: boolean; brand?: string; empty?: ReactNode }) {
   const qc = useQueryClient();
   const list = useLeftOut();

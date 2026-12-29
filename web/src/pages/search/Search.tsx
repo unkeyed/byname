@@ -74,7 +74,6 @@ const toSettings = (label: string) => (
   </Link>
 );
 
-/** No engine is connected and none has numbers kept. */
 export function NoEngine({ admin }: { admin: boolean }) {
   return (
     <EmptyState icon="globe" title="No search engine is connected" action={admin ? toSettings("Connect a search engine") : undefined}>
@@ -84,7 +83,6 @@ export function NoEngine({ admin }: { admin: boolean }) {
   );
 }
 
-/** Why there is nothing to show yet for one engine, and who can fix it. */
 export function NotReady({ state, status: s, admin }: { state: Exclude<SearchState, "ready">; status: SearchStatus; admin: boolean }) {
   if (state === "disconnected") return <NoEngine admin={admin} />;
   if (state === "no_site")

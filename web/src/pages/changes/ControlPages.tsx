@@ -5,7 +5,6 @@ import { keys, useControlPages } from "../../queries";
 import { Badge, Button, Card, CardHeader, ConfirmButton, Dialog, DialogBody, EmptyState, ErrorNote, Field, Icon, inputClass, Pending } from "../../ui";
 import { fullDay } from "../search/model";
 
-/** The comparison pages results are measured against, with add, edit and delete for editors. */
 export function ControlPagesCard({ canEdit }: { canEdit: boolean }) {
   const qc = useQueryClient();
   const pages = useControlPages();

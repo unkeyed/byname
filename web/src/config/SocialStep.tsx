@@ -8,11 +8,6 @@ import { Button, Card, ErrorNote, Pending, SteadyLabel } from "../ui";
 import { money } from "../money";
 import type { Footer } from "./forms";
 
-/**
- * Onboarding's optional social step: what watching social networks does
- * and costs, the switch, which stays off unless turned on, and the people
- * to leave out, starting with the company's own accounts.
- */
 export function SocialStep({ footer, onSaved }: { footer: Footer; onSaved: () => void }) {
   const social = useSocialSettings();
   const costs = useCosts();

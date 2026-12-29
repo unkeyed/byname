@@ -5,7 +5,6 @@ import { dataVersion, keys } from "../../queries";
 import { Badge, Button, Card, CardHeader, ConfirmButton, Dialog, DialogBody, EmptyState, ErrorNote, Field, Icon, inputClass, Pending, selectClass } from "../../ui";
 import { count, dayRange, fullDay, metricHint, metricInfo, windowInfo } from "./model";
 
-/** One engine's goal KPIs: each goal's metric over its trailing window against the target, with add, edit and delete for editors. */
 export function GoalsCard({ status, canEdit }: { status: SearchStatus; canEdit: boolean }) {
   const qc = useQueryClient();
   const goals = useQuery({ queryKey: keys.goals(dataVersion(status)), queryFn: api.goals.list, select: (all) => all.filter((g) => g.provider === status.provider) });

@@ -125,7 +125,6 @@ function Body({ id, listed, canEdit, onClose }: { id: number; listed: Change | u
   );
 }
 
-/** "#123 Title" linking to the pull request, or "Logged by hand". */
 export function ChangeSource({ c, className }: { c: Change; className?: string }) {
   if (c.source === "manual") return <span className={cx("text-muted", className)}>Logged by hand</span>;
   return (
@@ -190,7 +189,6 @@ function Before({ c }: { c: Change }) {
   );
 }
 
-/** One result: its outcome, the days behind it, the three moves against their margins, and the comparison pages used. */
 export function ReadCard({ read }: { read: ChangeRead }) {
   const o = outcomeInfo[read.outcome];
   const interim = read.kind === "interim";

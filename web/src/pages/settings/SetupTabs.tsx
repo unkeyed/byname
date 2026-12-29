@@ -17,7 +17,6 @@ import { RunNowButton } from "../results/RunNow";
 import { DeleteEntity, RenameEntity } from "../../Entities";
 import { SettingsHeader, SettingsSubhead } from "./Settings";
 
-// Settings pages over the same components onboarding uses, so each setup screen exists once.
 
 export function General() {
   return (
@@ -60,7 +59,6 @@ export function WherePeopleAsk() {
   );
 }
 
-/** Settings > Treg: the one token that pays for every AI app's answers. */
 export function Treg() {
   const qc = useQueryClient();
   const list = useCredentials();
@@ -148,7 +146,6 @@ export function ProviderKeys() {
   );
 }
 
-/** Settings > Schedule and limits: when checks run, what they and social searches cost, and the caps. */
 export function ScheduleAndSpending() {
   return (
     <>
@@ -165,7 +162,6 @@ export function ScheduleAndSpending() {
   );
 }
 
-/** When the next check runs, with Pause and Check now. */
 function CheckSchedule() {
   const qc = useQueryClient();
   const settings = useSettings();
@@ -225,7 +221,6 @@ function CheckSchedule() {
   );
 }
 
-/** This month's spend against the cap, and what a check and a month are expected to cost. */
 export function MonthSpend() {
   const costs = useCosts();
   if (costs.isPending) return <Pending />;

@@ -53,7 +53,6 @@ export function Apps() {
   );
 }
 
-/** Every app someone on the team approved, so an admin can cut one off. */
 function ConnectedApps() {
   const qc = useQueryClient();
   const list = useQuery({ queryKey: keys.apps, queryFn: async () => (await api.apps.list()) ?? [] });

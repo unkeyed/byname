@@ -28,7 +28,6 @@ interface Draft {
 const empty: Draft = { name: "", aliases: "", domains: "", kind: "competitor" };
 const toDraft = (b: BrandEntry): Draft => ({ name: b.name, aliases: b.aliases.join(", "), domains: b.domains.join(", "), kind: b.kind === "technology" ? "technology" : "competitor" });
 
-/** Competitors and technologies: onboarding step 2 and Settings > Competitors. Each change saves at once. */
 export function BrandTable() {
   const brands = useBrands();
   const canEdit = useCan("config:write");

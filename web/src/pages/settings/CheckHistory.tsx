@@ -33,7 +33,6 @@ const jobNames: Record<JobKind, string> = {
   verdicts: "Site change results",
 };
 
-/** A search sync names its engine, such as "Search sync (Bing)". */
 const jobName = (j: Job, engines: SearchStatus[] | undefined) => {
   const name = jobNames[j.job] ?? j.job;
   return j.provider ? `${name} (${engines?.find((e) => e.provider === j.provider)?.title ?? j.provider})` : name;
@@ -131,7 +130,6 @@ function CheckRow({ run: r, title }: { run: Run; title: (endpoint: string) => st
   );
 }
 
-/** Settings > Check history: every check with what it cost and how each AI app answered. */
 export function CheckHistory() {
   const runs = useRuns();
   const canRun = useCan("runs:write");
