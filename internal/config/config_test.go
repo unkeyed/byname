@@ -421,3 +421,22 @@ func TestCredentialsAreNeverReturned(t *testing.T) {
 	}
 	is(t, svc.DeleteCredential(ctx, "anthropic"), core.ErrNotFound)
 }
+
+func TestCredentialProbeCannotApproveAReplacementKey(t *testing.T) {
+	svc, treg := newService(t, time.Now())
+	if _, err := svc.SetCredential(ctx, "treg", "original", ""); err != nil {
+		t.Fatal(err)
+	}
+	treg.Before(func(tregtest.Call) *tregtest.Refusal {
+		if _, err := svc.SetCredential(ctx, "treg", "replacement", ""); err != nil {
+			t.Error(err)
+		}
+		return nil
+	})
+	_, err := svc.TestCredential(ctx, "treg")
+	is(t, err, core.ErrConflict)
+	c, err := svc.Credential(ctx, engines.CredentialTreg)
+	if err != nil || !c.Set || c.LastTestedAt != nil || c.LastTestStatus != "" {
+		t.Fatalf("replacement key: %+v %v", c, err)
+	}
+}

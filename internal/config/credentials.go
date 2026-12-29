@@ -239,7 +239,7 @@ func (s *Service) TestCredential(ctx context.Context, rawKind string) (Credentia
 	if err != nil {
 		return Credential{}, err
 	}
-	conn, err := s.conn(ctx, kind)
+	conn, revision, err := s.conn(ctx, kind)
 	if err != nil {
 		return Credential{}, err
 	}
@@ -251,8 +251,13 @@ func (s *Service) TestCredential(ctx context.Context, rawKind string) (Credentia
 	} else {
 		status = probe(ctx, kind, conn)
 	}
-	if _, err := s.db.Exec(ctx, `UPDATE credential SET last_tested_at = $2, last_test_status = $3 WHERE kind = $1`, kind, s.now(), status); err != nil {
+	tag, err := s.db.Exec(ctx, `UPDATE credential SET last_tested_at = $2, last_test_status = $3
+		WHERE kind = $1 AND updated_at = $4`, kind, s.now(), status, revision)
+	if err != nil {
 		return Credential{}, err
+	}
+	if tag.RowsAffected() == 0 {
+		return Credential{}, fmt.Errorf("%w: the key changed during the test; test again", core.ErrConflict)
 	}
 	return s.Credential(ctx, kind)
 }
@@ -360,16 +365,18 @@ func joinSurfaces(ss []engines.Surface) string {
 }
 
 // conn opens the stored key of kind into what an adapter calls with.
-func (s *Service) conn(ctx context.Context, kind engines.CredentialKind) (engines.Conn, error) {
+func (s *Service) conn(ctx context.Context, kind engines.CredentialKind) (engines.Conn, time.Time, error) {
 	var sealed, org string
-	err := s.db.QueryRow(ctx, `SELECT ciphertext, org FROM credential WHERE kind = $1`, kind).Scan(&sealed, &org)
+	var revision time.Time
+	err := s.db.QueryRow(ctx, `SELECT ciphertext, org, updated_at FROM credential WHERE kind = $1`, kind).Scan(&sealed, &org, &revision)
 	if err == pgx.ErrNoRows {
-		return engines.Conn{}, fmt.Errorf("%w: no %s key is set; an admin sets it under Settings > %s", core.ErrInvalid, credentialTitle(kind), settingsPage(kind))
+		return engines.Conn{}, revision, fmt.Errorf("%w: no %s key is set; an admin sets it under Settings > %s", core.ErrInvalid, credentialTitle(kind), settingsPage(kind))
 	}
 	if err != nil {
-		return engines.Conn{}, err
+		return engines.Conn{}, revision, err
 	}
-	return s.open(kind, sealed, org)
+	conn, err := s.open(kind, sealed, org)
+	return conn, revision, err
 }
 
 func (s *Service) open(kind engines.CredentialKind, sealed, org string) (engines.Conn, error) {
@@ -387,7 +394,7 @@ func (s *Service) Treg(ctx context.Context) (engines.Treg, bool, error) {
 	if err := s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM credential WHERE kind = $1)`, engines.CredentialTreg).Scan(&set); err != nil || !set {
 		return engines.Treg{}, false, err
 	}
-	c, err := s.conn(ctx, engines.CredentialTreg)
+	c, _, err := s.conn(ctx, engines.CredentialTreg)
 	if err != nil {
 		return engines.Treg{}, false, err
 	}

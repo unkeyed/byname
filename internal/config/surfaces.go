@@ -250,7 +250,7 @@ func (s *Service) bind(ctx context.Context, key engines.Surface, route engines.R
 	if err != nil {
 		return Binding{}, fmt.Errorf("%w: %v", core.ErrInvalid, err)
 	}
-	conn, err := s.conn(ctx, rs.Credential())
+	conn, _, err := s.conn(ctx, rs.Credential())
 	if err != nil {
 		return Binding{}, err
 	}
