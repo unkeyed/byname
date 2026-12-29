@@ -56,21 +56,6 @@ var CredentialKinds = []CredentialKind{
 	CredentialDataForSEO, CredentialCloro, CredentialSerpApi, CredentialGateway,
 }
 
-// CostReport is how an adapter learns what a call cost. A call with no
-// reported cost is stored as missing, never as $0 and never as an estimate.
-type CostReport string
-
-const (
-	// CostMetered: Treg's X-Treg-Cost-Micro header on every call.
-	CostMetered CostReport = "metered"
-	// CostInBody: the provider's response carries the cost.
-	CostInBody CostReport = "in_body"
-	// CostWhenReported: some gateways put a cost in the response, some do not.
-	CostWhenReported CostReport = "when_reported"
-	// CostNone: billed by tokens with no dollar figure in the response.
-	CostNone CostReport = "none"
-)
-
 // Adapter makes one route's calls.
 type Adapter interface {
 	Call(ctx context.Context, req Request) (Result, error)
@@ -93,8 +78,7 @@ type Conn struct {
 }
 
 // AdapterSpec is one adapter's row in the registry: the route and key it
-// calls with, the surfaces it serves, how it searches and how it reports
-// cost.
+// calls with, the surfaces it serves, and how it searches.
 type AdapterSpec struct {
 	Route      Route
 	Credential CredentialKind
@@ -104,7 +88,6 @@ type AdapterSpec struct {
 	// Search is how the adapter turns on web search. Empty means the pinned
 	// endpoint's, for the routes that call that endpoint.
 	Search SearchControl
-	Cost   CostReport
 	// Endpoint is the id stored on each answer of a provider route.
 	Endpoint string
 	new      func(RouteSpec, Conn) Adapter
@@ -126,20 +109,20 @@ func endpointFamily(family string) func(Spec) bool {
 // adapters is the one list of adapters. Each direct provider stands in for
 // the surfaces whose model it serves; Brave has none.
 var adapters = []AdapterSpec{
-	{Route: RouteTreg, Credential: CredentialTreg, Title: "Treg", serves: everySurface, Cost: CostMetered, new: newTreg, probe: probeTreg},
-	{Route: RouteScraper, Credential: CredentialDataForSEO, Title: "DataForSEO", serves: endpointFamily("dataforseo"), Cost: CostInBody, new: newScraper, probe: probeDataForSEO},
-	{Route: RouteScraper, Credential: CredentialCloro, Title: "cloro", serves: endpointFamily("cloro"), Cost: CostNone, new: newScraper},
-	{Route: RouteScraper, Credential: CredentialSerpApi, Title: "SerpApi", serves: endpointFamily("serpapi"), Cost: CostNone, new: newScraper, probe: probeSerpApi},
+	{Route: RouteTreg, Credential: CredentialTreg, Title: "Treg", serves: everySurface, new: newTreg, probe: probeTreg},
+	{Route: RouteScraper, Credential: CredentialDataForSEO, Title: "DataForSEO", serves: endpointFamily("dataforseo"), new: newScraper, probe: probeDataForSEO},
+	{Route: RouteScraper, Credential: CredentialCloro, Title: "cloro", serves: endpointFamily("cloro"), new: newScraper},
+	{Route: RouteScraper, Credential: CredentialSerpApi, Title: "SerpApi", serves: endpointFamily("serpapi"), new: newScraper, probe: probeSerpApi},
 	{Route: RouteProvider, Credential: CredentialOpenAI, Title: "OpenAI", serves: surfaces(ChatGPTApp, Copilot, BingAIMode, CodexCLI),
-		Search: SearchForceable, Cost: CostNone, Endpoint: "openai.responses", new: newOpenAI, probe: probeOpenAI},
+		Search: SearchForceable, Endpoint: "openai.responses", new: newOpenAI, probe: probeOpenAI},
 	{Route: RouteProvider, Credential: CredentialAnthropic, Title: "Anthropic", serves: surfaces(ClaudeCode, ClaudeApp),
-		Search: SearchForceable, Cost: CostNone, Endpoint: "anthropic.messages", new: newAnthropic, probe: probeAnthropic},
+		Search: SearchForceable, Endpoint: "anthropic.messages", new: newAnthropic, probe: probeAnthropic},
 	{Route: RouteProvider, Credential: CredentialGoogle, Title: "Google Gemini", serves: surfaces(GeminiApp, GoogleAIMode, GoogleAIOverview, GeminiCLI),
-		Search: SearchEnableOnly, Cost: CostNone, Endpoint: "google.generate-content", new: newGoogle, probe: probeGoogle},
+		Search: SearchEnableOnly, Endpoint: "google.generate-content", new: newGoogle, probe: probeGoogle},
 	{Route: RouteProvider, Credential: CredentialPerplexity, Title: "Perplexity", serves: surfaces(PerplexityApp),
-		Search: SearchAlways, Cost: CostInBody, Endpoint: "perplexity.chat-completions", new: newPerplexity},
+		Search: SearchAlways, Endpoint: "perplexity.chat-completions", new: newPerplexity},
 	{Route: RouteGateway, Credential: CredentialGateway, Title: "OpenAI-compatible gateway", serves: everySurface,
-		Search: SearchByModel, Cost: CostWhenReported, new: newGateway, probe: probeGateway},
+		Search: SearchByModel, new: newGateway, probe: probeGateway},
 }
 
 // Adapters returns every adapter row in registry order.
