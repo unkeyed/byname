@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"net/http"
@@ -255,8 +256,13 @@ func TestRecoveryCodeWorksOnce(t *testing.T) {
 	if len(codes) != recoveryCodeCount {
 		t.Fatalf("%d recovery codes, want %d", len(codes), recoveryCodeCount)
 	}
-	if n := f.count(`SELECT count(*) FROM recovery_codes WHERE code_hash = $1`, hashToken(codes[0])); n != 0 {
-		t.Fatal("recovery codes are stored in plain text")
+	hashes := make([][]byte, len(codes))
+	for i, c := range codes {
+		sum := sha256.Sum256([]byte(strings.ReplaceAll(c, "-", "")))
+		hashes[i] = sum[:]
+	}
+	if n := f.count(`SELECT count(*) FROM recovery_codes WHERE user_id = $1 AND code_hash = ANY($2::bytea[])`, f.current(cookie).UserID, hashes); n != len(codes) {
+		t.Fatalf("found %d normalized recovery code hashes, want %d", n, len(codes))
 	}
 
 	pending := func() string {
