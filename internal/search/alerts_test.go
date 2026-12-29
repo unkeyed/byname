@@ -70,16 +70,34 @@ func TestSearchAlertsFireOncePerGoalAndWindow(t *testing.T) {
 }
 
 func TestSearchDoesNotAlertOnASmallMoveOrAShortHistory(t *testing.T) {
-	e := newEnv(t)
-	e.withAlerts()
-	for n := 1; n <= 40; n++ {
-		e.fake.SetRows(prefixProperty, site(e.day(n), 10, 1000))
-	}
-	e.fake.SetFirstIncomplete(e.day(2))
-	e.connectServiceAccount(prefixProperty)
-	e.sync()
-	if n := e.count(`SELECT count(*) FROM alert`); n != 0 {
-		t.Fatalf("%d alerts with 40 days of history and nothing moving, want 0", n)
+	for _, tc := range []struct {
+		name                       string
+		days, before, after, extra int
+	}{
+		{"short history", 40, 10, 20, 0},
+		{"below 25 percent", 58, 19, 20, 0},
+		{"below 20 clicks", 58, 1, 1, 19},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t)
+			e.withAlerts()
+			for n := 1; n <= tc.days; n++ {
+				clicks := tc.before
+				if n <= 30 {
+					clicks = tc.after
+					if n <= 2+tc.extra {
+						clicks++
+					}
+				}
+				e.fake.SetRows(prefixProperty, site(e.day(n), clicks, 1000))
+			}
+			e.fake.SetFirstIncomplete(e.day(2))
+			e.connectServiceAccount(prefixProperty)
+			e.sync()
+			if n := e.count(`SELECT count(*) FROM alert`); n != 0 {
+				t.Fatalf("%d alerts, want 0", n)
+			}
+		})
 	}
 }
 
