@@ -96,7 +96,7 @@ func onboard(t *testing.T, svc *config.Service) {
 
 func TestNothingRunsBeforeOnboardingIsFinished(t *testing.T) {
 	now := time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC)
-	svc, _ := newService(t, now)
+	svc, treg, pool := newServiceDB(t, now)
 
 	state, err := svc.Onboarding(ctx)
 	if err != nil || state.FinishedAt != nil || len(state.Steps) != 8 || state.Steps[0].Saved || len(state.Missing) == 0 {
@@ -145,8 +145,9 @@ func TestNothingRunsBeforeOnboardingIsFinished(t *testing.T) {
 	if err := svc.Ready(ctx); err != nil {
 		t.Fatalf("ready after finishing: %v", err)
 	}
-	again, err := svc.FinishOnboarding(ctx, 0)
-	if err != nil || !again.FinishedAt.Equal(*state.FinishedAt) {
+	later := config.New(pool, config.Options{Secrets: secretbox.ForTest(), TregBaseURL: treg.URL, Now: func() time.Time { return now.Add(time.Hour) }})
+	again, err := later.FinishOnboarding(ctx, 0)
+	if err != nil || again.FinishedAt == nil || !again.FinishedAt.Equal(*state.FinishedAt) {
 		t.Fatalf("finishing twice: %+v %v, want the first finish kept", again, err)
 	}
 }
