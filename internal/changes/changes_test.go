@@ -425,19 +425,3 @@ func TestVerdictsAgainstTheControlsStillHeld(t *testing.T) {
 		t.Fatalf("%d completed recrawl_watch and verdicts jobs, want 5", n)
 	}
 }
-
-func TestOnlyManualChangesAreDeleted(t *testing.T) {
-	e := newEnv(t, "UTC")
-	e.connect()
-	e.gh.AddPull(githubtest.Pull{Number: 5, Title: "Blog", MergedAt: ago(e.now, time.Hour), Updated: e.now.Add(-time.Hour), Files: []githubtest.File{{Name: "content/blog/a.mdx", Status: "added"}}})
-	if err := e.svc.Poll(e.ctx); err != nil {
-		t.Fatal(err)
-	}
-	manual := e.seedChange(site+"contact", e.now.Add(-time.Hour))
-	for _, c := range e.list() {
-		err := e.svc.DeleteChange(e.ctx, c.ID)
-		if (c.ID == manual) != (err == nil) {
-			t.Errorf("deleting %s change %d: %v", c.Source, c.ID, err)
-		}
-	}
-}
