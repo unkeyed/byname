@@ -279,6 +279,12 @@ func DropEntity(ctx context.Context, pool Pool, w Entity) (dropped bool, err err
 		if parseSchema(schema).String() != schema || schema != "entity_"+strconv.FormatInt(w.ID, 10) {
 			return fmt.Errorf("db: refusing to drop schema %q of entity %d", schema, w.ID)
 		}
+		// A replica still using this schema can finish. A later sweep
+		// retries without blocking migrations in the meantime.
+		var idle bool
+		if err := tx.QueryRow(ctx, "SELECT pg_try_advisory_xact_lock("+schemaLock+")", schema).Scan(&idle); err != nil || !idle {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `DROP SCHEMA IF EXISTS `+pgx.Identifier{schema}.Sanitize()+` CASCADE`); err != nil {
 			return err
 		}

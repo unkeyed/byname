@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"sync/atomic"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -15,50 +16,65 @@ type schemaKey struct{}
 
 const pathKey = "byname.schema"
 
-// RouteSchemas points each connection a pool built from cfg hands out at
-// the tables of the entity its query is bound to with In, or at the
-// first entity's when it is bound to none, as sign-in is. Code that
-// queries through such a pool must never SET search_path outside a
-// transaction; SET LOCAL is fine.
-//
-// A connection remembers which binding it last served and skips the
-// server for the next query of that binding. Once a deleted entity's
-// schema is dropped, its path on such a connection would lead to the
-// first entity's tables, so a binding Retire ended fails instead, and
-// every new binding checks its schema on each connection it first uses.
+// Schema locks use the two-integer namespace, separate from job locks.
+// DropEntity takes the exclusive side so a sweep on another replica
+// cannot remove a schema between checking its path and using it.
+const schemaLock = "hashtext('byname.schema'), hashtext($1::text)"
+
+// RouteSchemas binds a connection for the whole checkout, including
+// transactions and lock connections. A stale replica may never have
+// received Retire, so verify every non-home checkout against Postgres.
 func RouteSchemas(cfg *pgxpool.Config) {
 	cfg.PrepareConn = func(ctx context.Context, conn *pgx.Conn) (bool, error) {
 		want, _ := ctx.Value(schemaKey{}).(*binding)
 		if want != nil && want.retired.Load() {
 			return true, ErrRetired
 		}
-		if want != nil && want.schema == Home {
-			want = nil
-		}
-		data := conn.PgConn().CustomData()
-		if have, _ := data[pathKey].(*binding); have == want {
+		if want == nil || want.schema == Home {
 			return true, nil
 		}
-		if want == nil {
-			if _, err := conn.Exec(ctx, `RESET search_path`); err != nil {
-				return false, err
-			}
-			delete(data, pathKey)
-			return true, nil
-		}
-		// A schema that is missing, or that the role cannot use, would
-		// leave the install's own schema first on the path and hand out
-		// the first entity's rows, so that fails here instead.
-		var first string
-		if err := conn.QueryRow(ctx, setPath, pgx.Identifier{want.schema.String()}.Sanitize(), false).Scan(nil, &first); err != nil {
+		name := want.schema.String()
+		b := &pgx.Batch{}
+		b.Queue("SELECT pg_advisory_lock_shared("+schemaLock+")", name)
+		queuePath(b, want.schema, false)
+		if err := conn.SendBatch(ctx, b).Close(); err != nil {
+			// Destroy the session, which may already own the lock.
 			return false, err
 		}
-		if first != want.schema.String() {
-			return false, fmt.Errorf("db: entity schema %s is missing or not usable", want.schema)
-		}
-		data[pathKey] = want
+		conn.PgConn().CustomData()[pathKey] = name
 		return true, nil
 	}
+	cfg.AfterRelease = func(conn *pgx.Conn) bool {
+		data := conn.PgConn().CustomData()
+		name, ok := data[pathKey].(string)
+		if !ok {
+			return true
+		}
+		delete(data, pathKey)
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		b := &pgx.Batch{}
+		b.Queue("RESET search_path")
+		b.Queue("SELECT pg_advisory_unlock_shared("+schemaLock+")", name)
+		return conn.SendBatch(ctx, b).Close() == nil
+	}
+}
+
+func queuePath(b *pgx.Batch, schema Schema, local bool) {
+	var name *string
+	if schema != Home {
+		name = new(pgx.Identifier{schema.String()}.Sanitize())
+	}
+	b.Queue(setPath, name, local).QueryRow(func(row pgx.Row) error {
+		var first *string
+		if err := row.Scan(nil, &first); err != nil {
+			return err
+		}
+		if schema != Home && (first == nil || *first != schema.String()) {
+			return fmt.Errorf("db: entity schema %s is missing or not usable", schema)
+		}
+		return nil
+	})
 }
 
 // In is p with every query, transaction and lock connection bound to
@@ -139,23 +155,10 @@ func ReadEach(ctx context.Context, pool Pool, all []Entity, queue func(*pgx.Batc
 	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		b := &pgx.Batch{}
 		for _, w := range all {
-			var schema *string // null leaves the role's own path, Home's
 			if w.Schema != Home {
-				s := pgx.Identifier{w.Schema.String()}.Sanitize()
-				schema = &s
+				b.Queue("SELECT pg_advisory_xact_lock_shared("+schemaLock+")", w.Schema.String())
 			}
-			b.Queue(setPath, schema, true).QueryRow(func(row pgx.Row) error {
-				var first *string
-				if err := row.Scan(nil, &first); err != nil {
-					return err
-				}
-				// As in RouteSchemas, a missing schema would read the
-				// first entity's tables.
-				if w.Schema != Home && (first == nil || *first != w.Schema.String()) {
-					return fmt.Errorf("db: entity schema %s is missing or not usable", w.Schema)
-				}
-				return nil
-			})
+			queuePath(b, w.Schema, true)
 			queue(b, w)
 		}
 		return tx.SendBatch(ctx, b).Close()

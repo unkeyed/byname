@@ -100,10 +100,6 @@ func TestAMissingEntitySchemaFailsInsteadOfReadingPublic(t *testing.T) {
 	}
 }
 
-// A connection skips the server for a binding it served last. Once a
-// deleted entity's schema is dropped, neither the binding Retire ended
-// nor a new one for the same schema may reach the first entity's tables
-// through such a connection.
 func TestADroppedSchemaNeverRoutesToTheFirstEntity(t *testing.T) {
 	ctx := context.Background()
 	pool := testdb.New(t)
@@ -123,14 +119,52 @@ func TestADroppedSchemaNeverRoutesToTheFirstEntity(t *testing.T) {
 	if err := in.QueryRow(ctx, `SELECT samples FROM instance_settings`).Scan(&samples); err != nil {
 		t.Fatal(err)
 	}
-	db.Retire(in)
 	if _, err := pool.Exec(ctx, `DROP SCHEMA `+w.Schema.String()+` CASCADE`); err != nil {
 		t.Fatal(err)
 	}
+	if err := in.QueryRow(ctx, `SELECT samples FROM instance_settings`).Scan(&samples); err == nil {
+		t.Fatal("a replica that missed retirement read the first entity")
+	}
+	db.Retire(in)
 	if err := in.QueryRow(ctx, `SELECT samples FROM instance_settings`).Scan(&samples); !errors.Is(err, db.ErrRetired) {
 		t.Fatalf("a query through a retired binding = %v, want ErrRetired", err)
 	}
 	if err := db.In(one, w.Schema).QueryRow(ctx, `SELECT samples FROM instance_settings`).Scan(&samples); err == nil {
 		t.Fatal("a new binding to the dropped schema read instance_settings on a connection that had its path, want an error")
+	}
+}
+
+func TestSweepWaitsForBoundConnections(t *testing.T) {
+	ctx := t.Context()
+	pool := testdb.New(t)
+	w, err := db.CreateEntity(ctx, pool, "Planetfall", "planetfall")
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := db.In(pool, w.Schema)
+	conn, err := in.Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Release()
+	if _, err := db.DeleteEntity(ctx, pool, w.Slug); err != nil {
+		t.Fatal(err)
+	}
+	if dropped, err := db.DropEntity(ctx, pool, w); err != nil || dropped {
+		t.Fatalf("drop while checked out = %v, %v", dropped, err)
+	}
+	conn.Release()
+	for deadline := time.Now().Add(5 * time.Second); ; {
+		dropped, err := db.DropEntity(ctx, pool, w)
+		if err != nil || !dropped && time.Now().After(deadline) {
+			t.Fatalf("drop after release = %v, %v", dropped, err)
+		}
+		if dropped {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if _, err := in.Exec(ctx, "UPDATE instance_settings SET samples = 2"); err == nil {
+		t.Fatal("a stale replica wrote to the first entity")
 	}
 }
