@@ -313,8 +313,8 @@ func loadAuthConfig(port string) (auth.Config, error) {
 	var c auth.Config
 	raw := cmp.Or(os.Getenv("PUBLIC_URL"), "http://localhost:"+port)
 	u, err := url.Parse(raw)
-	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || strings.Trim(u.Path, "/") != "" || u.RawQuery != "" {
-		return c, fmt.Errorf("PUBLIC_URL must be an origin such as https://byname.example.com, got %q", raw)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Hostname() == "" || u.User != nil || (u.Path != "" && u.Path != "/") || u.RawPath != "" || u.RawQuery != "" || u.ForceQuery || strings.Contains(raw, "#") {
+		return c, fmt.Errorf("PUBLIC_URL must be an origin such as https://byname.example.com")
 	}
 	if u.Scheme == "http" && u.Hostname() != "localhost" && u.Hostname() != "127.0.0.1" {
 		return c, fmt.Errorf("PUBLIC_URL must use https unless its host is localhost: passkeys need a secure origin and session cookies must not travel in the clear, got %q", raw)
