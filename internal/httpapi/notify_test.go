@@ -117,11 +117,11 @@ func TestACheckNotifiesEveryChannelWithTheComparison(t *testing.T) {
 	if gained == 0 || lost == 0 {
 		t.Fatalf("compare = %+v, want the check to gain and lose something", cmp)
 	}
-	apps := "AI apps"
+	unit := "combinations"
 	if gained == 1 {
-		apps = "AI app"
+		unit = "combination"
 	}
-	started, stopped := fmt.Sprintf("%d %s started naming you on a question", gained, apps), fmt.Sprintf("%d stopped naming you on one", lost)
+	started, stopped := fmt.Sprintf("you gained a mention in %d question, app and model %s", gained, unit), fmt.Sprintf("lost a mention in %d", lost)
 	title := fmt.Sprintf("Check #%d: no real change", second)
 	if m := cmp.Move; m.Real {
 		more := "more"
@@ -132,7 +132,7 @@ func TestACheckNotifiesEveryChannelWithTheComparison(t *testing.T) {
 	}
 	since := fmt.Sprintf("Since check #%d, %s and %s.", first, started, stopped)
 	if moved := cmp.Counts["moved"]; moved > 0 {
-		since = fmt.Sprintf("Since check #%d, %s, %s and %d moved your position on one.", first, started, stopped, moved)
+		since = fmt.Sprintf("Since check #%d, %s, %s and changed position in %d.", first, started, stopped, moved)
 	}
 
 	mail := r.smtp.Mail()
