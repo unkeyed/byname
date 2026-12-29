@@ -247,11 +247,13 @@ function AddQuestions({
   };
   const addBulk = () => {
     const parsed = mode === "csv" ? questionsFromCSV(bulk, clean(bulkGroup) || "General") : questionsFromLines(bulk, clean(bulkGroup) || "General");
-    const rejected = parsed.flatMap((q) => {
+    const rejected: { q: DraftQuestion; why: string }[] = [];
+    const valid = parsed.filter((q) => {
       const why = questionError(q.group, q.text);
-      return why ? [{ q, why }] : [];
+      if (why) rejected.push({ q, why });
+      return !why;
     });
-    const { added, dropped } = onAdd(parsed.filter((q) => !questionError(q.group, q.text)));
+    const { added, dropped } = onAdd(valid);
     setReport({ added: added.length, dropped, rejected });
     if (added.length) setBulk("");
   };
