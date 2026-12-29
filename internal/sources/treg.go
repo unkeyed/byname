@@ -24,8 +24,8 @@ const paidAtOnce = 4
 
 // paidReader reads pages through Treg for one round.
 type paidReader struct {
-	treg engines.Treg
-	job  int64
+	treg     engines.Treg
+	job      int64
 	monthCap *float64
 	loc      *time.Location
 	// stopped is set once Treg refuses a call in a way the round's next call
@@ -42,6 +42,9 @@ type paidReader struct {
 // stored. It reports false when none frees up within wait or before ctx ends;
 // the page then stays due.
 func (r *paidReader) enter(ctx context.Context, wait time.Duration) bool {
+	if wait <= 0 || ctx.Err() != nil {
+		return false
+	}
 	select {
 	case r.slots <- struct{}{}:
 		return true
@@ -70,14 +73,14 @@ func (r *paidReader) leave() {
 // admit reserves the extraction ceiling until the actual charge is stored.
 // Serialize the cheap budget checks, not the HTTP requests to different hosts.
 func (s *Service) admit(ctx context.Context, r *paidReader) (bool, error) {
-	if r.stopped.Load() {
-		return false, nil
-	}
 	if r.monthCap == nil {
-		return true, nil
+		return !r.stopped.Load(), nil
 	}
 	r.budget.Lock()
 	defer r.budget.Unlock()
+	if r.stopped.Load() {
+		return false, nil
+	}
 	now := s.o.Now().In(r.loc)
 	start := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, r.loc)
 	var capped bool
