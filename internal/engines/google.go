@@ -3,6 +3,7 @@ package engines
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -134,6 +135,7 @@ func parseGoogle(raw []byte) Result {
 // the "models/" prefix the list puts on each name.
 func parseGoogleModels(raw []byte) ([]Model, error) {
 	var resp struct {
+		Error  *apiError `json:"error"`
 		Models []struct {
 			Name    string   `json:"name"`
 			Methods []string `json:"supportedGenerationMethods"`
@@ -142,10 +144,20 @@ func parseGoogleModels(raw []byte) ([]Model, error) {
 	if err := json.Unmarshal(raw, &resp); err != nil {
 		return nil, fmt.Errorf("google model list: %w", err)
 	}
+	if resp.Error != nil {
+		return nil, fmt.Errorf("model list: %s", resp.Error)
+	}
+	if resp.Models == nil {
+		return nil, errors.New("model list: missing models array")
+	}
 	var models []Model
 	for _, m := range resp.Models {
 		if slices.Contains(m.Methods, "generateContent") {
-			models = append(models, Model{Name: strings.TrimPrefix(m.Name, "models/")})
+			name := strings.TrimPrefix(m.Name, "models/")
+			if strings.TrimSpace(name) == "" {
+				return nil, errors.New("model list: missing model name")
+			}
+			models = append(models, Model{Name: name})
 		}
 	}
 	return models, nil

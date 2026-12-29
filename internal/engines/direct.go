@@ -208,15 +208,25 @@ func bearer(r *http.Request, secret string) error {
 // list does not say which models search, so WebSearch stays false.
 func parseModelIDs(raw []byte) ([]Model, error) {
 	var resp struct {
-		Data []struct {
+		Error *apiError `json:"error"`
+		Data  []struct {
 			ID string `json:"id"`
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(raw, &resp); err != nil {
 		return nil, fmt.Errorf("model list: %w", err)
 	}
+	if resp.Error != nil {
+		return nil, fmt.Errorf("model list: %s", resp.Error)
+	}
+	if resp.Data == nil {
+		return nil, errors.New("model list: missing data array")
+	}
 	models := make([]Model, 0, len(resp.Data))
 	for _, m := range resp.Data {
+		if strings.TrimSpace(m.ID) == "" {
+			return nil, errors.New("model list: missing model ID")
+		}
 		models = append(models, Model{Name: m.ID})
 	}
 	return models, nil

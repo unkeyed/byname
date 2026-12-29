@@ -450,3 +450,18 @@ func TestProbes(t *testing.T) {
 		})
 	}
 }
+
+func TestProbeRejectsSuccessfulHTTPWithInvalidModelList(t *testing.T) {
+	srv := providertest.New(t)
+	for kind, path := range map[engines.CredentialKind]string{
+		engines.CredentialOpenAI: "/v1/models", engines.CredentialAnthropic: "/v1/models",
+		engines.CredentialGateway: "/models", engines.CredentialGoogle: "/v1beta/models",
+	} {
+		for _, body := range []string{`{}`, `{"error":{"message":"denied"},"models":[],"data":[]}`, `{"data":[{}],"models":[{"supportedGenerationMethods":["generateContent"]}]}`} {
+			srv.Respond(kind, http.MethodGet, path, http.StatusOK, []byte(body))
+			if err := engines.Probe(t.Context(), kind, srv.Conn(kind)); err == nil {
+				t.Errorf("%s accepted %s", kind, body)
+			}
+		}
+	}
+}
