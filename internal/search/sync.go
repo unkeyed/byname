@@ -66,7 +66,7 @@ func (s *Service) SyncIfDue(ctx context.Context) error {
 			if !slices.Contains(due, sp.Provider) {
 				continue
 			}
-			if err := s.sync(ctx, sp.Provider); err != nil {
+			if err := s.sync(ctx, sp); err != nil {
 				errs = append(errs, fmt.Errorf("%s: %w", sp.Title, err))
 			}
 		}
@@ -80,10 +80,14 @@ func (s *Service) SyncIfDue(ctx context.Context) error {
 // Sync syncs p's connected site now, whether or not it is due, and waits
 // for a sync another process is running to finish first.
 func (s *Service) Sync(ctx context.Context, p Provider) error {
-	if _, err := s.connection(ctx, p); err != nil {
+	sp, err := lookup(p)
+	if err != nil {
 		return err
 	}
-	return s.lockedWait(ctx, func() error { return s.sync(ctx, p) })
+	if _, err := s.connection(ctx, sp); err != nil {
+		return err
+	}
+	return s.lockedWait(ctx, func() error { return s.sync(ctx, sp) })
 }
 
 func (s *Service) locked(ctx context.Context, f func() error) error {
@@ -118,12 +122,9 @@ func (s *Service) underLock(ctx context.Context, f func() error) error {
 // sync pulls what p's stored data is missing and logs a job_run. Each
 // report replaces its span's partial rows and upserts the rest, so a sync
 // that stops halfway, or runs twice, ends in the same rows.
-func (s *Service) sync(ctx context.Context, p Provider) error {
-	sp, err := lookup(p)
-	if err != nil {
-		return err
-	}
-	c, err := s.connection(ctx, p)
+func (s *Service) sync(ctx context.Context, sp providerSpec) error {
+	p := sp.Provider
+	c, err := s.connection(ctx, sp)
 	if err != nil || c.site == "" {
 		return err
 	}
@@ -147,7 +148,7 @@ func (s *Service) sync(ctx context.Context, p Provider) error {
 		err = ferr
 	}
 	if err == nil {
-		if err := s.searchAlerts(ctx, p); err != nil {
+		if err := s.searchAlerts(ctx, sp); err != nil {
 			return fmt.Errorf("search notifications after the sync: %w", err)
 		}
 	}

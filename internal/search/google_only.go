@@ -134,7 +134,7 @@ func (s *Service) FinishGoogleOAuth(ctx context.Context, a core.Actor, cb OAuthC
 	if tok.RefreshToken == "" {
 		return fmt.Errorf("%w: Google sent no refresh token, so Byname could not sync after today; remove Byname's access at myaccount.google.com/permissions and sign in again", core.ErrUpstream)
 	}
-	return s.store(ctx, Google, MethodOAuth, "", tok.RefreshToken)
+	return s.store(ctx, googleSpec, MethodOAuth, "", tok.RefreshToken)
 }
 
 // InspectURL asks Google's URL Inspection (urlInspection.index.inspect)
@@ -144,7 +144,7 @@ func (s *Service) FinishGoogleOAuth(ctx context.Context, a core.Actor, cb OAuthC
 // spends one of the property's 2,000 daily inspections, so recrawl watch
 // calls it for changed pages only.
 func (s *Service) InspectURL(ctx context.Context, pageURL string) (Inspection, error) {
-	c, err := s.connection(ctx, Google)
+	c, err := s.connection(ctx, googleSpec)
 	if err != nil {
 		return Inspection{}, err
 	}

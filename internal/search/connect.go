@@ -122,7 +122,7 @@ func (s *Service) ConnectKey(ctx context.Context, p Provider, key string) (Statu
 	if err != nil {
 		return Status{}, err
 	}
-	if err := s.store(ctx, p, sp.keyMethod, account, key); err != nil {
+	if err := s.store(ctx, sp, sp.keyMethod, account, key); err != nil {
 		return Status{}, err
 	}
 	return s.Status(ctx, p)
@@ -131,15 +131,11 @@ func (s *Service) ConnectKey(ctx context.Context, p Provider, key string) (Statu
 // sealLabel binds a sealed credential to its provider and method.
 func sealLabel(sp providerSpec, m Method) string { return sp.seal + ":" + string(m) }
 
-func (s *Service) store(ctx context.Context, p Provider, m Method, account, secret string) error {
-	sp, err := lookup(p)
-	if err != nil {
-		return err
-	}
-	_, err = s.db.Exec(ctx, `INSERT INTO search_connection (provider, method, account, ciphertext, connected_at) VALUES ($1, $2, $3, $4, $5)
+func (s *Service) store(ctx context.Context, sp providerSpec, m Method, account, secret string) error {
+	_, err := s.db.Exec(ctx, `INSERT INTO search_connection (provider, method, account, ciphertext, connected_at) VALUES ($1, $2, $3, $4, $5)
 		ON CONFLICT (provider) DO UPDATE SET method = excluded.method, account = excluded.account, ciphertext = excluded.ciphertext,
 			connected_at = excluded.connected_at, last_sync_error = NULL`,
-		p, m, account, s.secrets.Seal(secret, sealLabel(sp, m)), s.now())
+		sp.Provider, m, account, s.secrets.Seal(secret, sealLabel(sp, m)), s.now())
 	return err
 }
 
@@ -151,15 +147,11 @@ type conn struct {
 	lastSync *time.Time
 }
 
-func (s *Service) connection(ctx context.Context, p Provider) (conn, error) {
-	sp, err := lookup(p)
-	if err != nil {
-		return conn{}, err
-	}
+func (s *Service) connection(ctx context.Context, sp providerSpec) (conn, error) {
 	var c conn
 	var sealed string
 	var site *string
-	err = s.db.QueryRow(ctx, `SELECT method, ciphertext, site, backfill, last_sync_at FROM search_connection WHERE provider = $1`, p).
+	err := s.db.QueryRow(ctx, `SELECT method, ciphertext, site, backfill, last_sync_at FROM search_connection WHERE provider = $1`, sp.Provider).
 		Scan(&c.cred.method, &sealed, &site, &c.backfill, &c.lastSync)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return c, fmt.Errorf("%w: %s is not connected; an admin connects it under Settings > Search engines", core.ErrInvalid, sp.Title)
@@ -188,11 +180,19 @@ type Site struct {
 
 // Sites lists the sites p's connected account can read.
 func (s *Service) Sites(ctx context.Context, p Provider) ([]Site, error) {
-	c, err := s.connection(ctx, p)
+	sp, err := lookup(p)
 	if err != nil {
 		return nil, err
 	}
-	sites, err := s.adapters[p].sites(ctx, c.cred)
+	return s.sites(ctx, sp)
+}
+
+func (s *Service) sites(ctx context.Context, sp providerSpec) ([]Site, error) {
+	c, err := s.connection(ctx, sp)
+	if err != nil {
+		return nil, err
+	}
+	sites, err := s.adapters[sp.Provider].sites(ctx, c.cred)
 	if err != nil {
 		return nil, err
 	}
@@ -247,7 +247,7 @@ func (s *Service) SetSite(ctx context.Context, p Provider, in SiteInput) (Status
 		return Status{}, err
 	}
 	want := strings.TrimSpace(in.Site)
-	sites, err := s.Sites(ctx, p)
+	sites, err := s.sites(ctx, sp)
 	if err != nil {
 		return Status{}, err
 	}

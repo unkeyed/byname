@@ -38,14 +38,11 @@ var movers = []Metric{MetricClicks, MetricNonBrandClicks}
 // end day, when 28-day clicks or non-brand clicks moved against the 28
 // days before. Both windows must be complete, so a short history never
 // compares a part against a whole.
-func (s *Service) searchAlerts(ctx context.Context, p Provider) error {
+func (s *Service) searchAlerts(ctx context.Context, sp providerSpec) error {
 	if s.alerts == nil {
 		return nil
 	}
-	sp, err := lookup(p)
-	if err != nil {
-		return err
-	}
+	p := sp.Provider
 	goals, err := s.Goals(ctx)
 	if err != nil {
 		return err
