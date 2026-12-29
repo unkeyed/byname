@@ -182,7 +182,7 @@ function MissedQuestions({ filter }: { filter: ResultsFilter }) {
         </div>
       )}
       <p className="text-xs text-muted">
-        Sorted by how many AI apps left you out{hasDemand ? ", then by how often people search for it on Google" : ""}. When two tie, the one whose answers named more competitors comes first.
+        Ranked by opportunity, based on the share of AI apps that left you out{hasDemand ? " and monthly Google search volume" : ""}. When two tie, the one whose answers named more competitors comes first.
       </p>
       {all.length === 0 ? (
         <Card className="px-4 py-10 text-center text-sm text-muted">
