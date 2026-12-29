@@ -467,19 +467,14 @@ func TestARefusalOfOneCallDoesNotStopTheRun(t *testing.T) {
 	}
 }
 
-func TestKilledRunResumes(t *testing.T) {
-	e := setup(t, func(s *config.Settings) { s.Concurrency = 1 })
-	e.treg.SetCost(perplexityLive, nil)
-	ctx, kill := context.WithCancel(context.Background())
-	var mu sync.Mutex
-	calls := 0
+func (e *env) interruptOnCall(t *testing.T, n int32) int64 {
+	t.Helper()
+	ctx, kill := context.WithCancel(t.Context())
+	defer kill()
+	var calls atomic.Int32
 	e.treg.Before(func(c tregtest.Call) *tregtest.Refusal {
-		mu.Lock()
-		defer mu.Unlock()
-		if !strings.HasSuffix(c.Tool, "-models") {
-			if calls++; calls == 5 {
-				kill()
-			}
+		if !strings.HasSuffix(c.Tool, "-models") && calls.Add(1) == n {
+			kill()
 		}
 		return nil
 	})
@@ -487,6 +482,13 @@ func TestKilledRunResumes(t *testing.T) {
 	if err := e.checks.Work(ctx); err != context.Canceled {
 		t.Fatalf("work = %v, want context.Canceled", err)
 	}
+	return id
+}
+
+func TestKilledRunResumes(t *testing.T) {
+	e := setup(t, func(s *config.Settings) { s.Concurrency = 1 })
+	e.treg.SetCost(perplexityLive, nil)
+	id := e.interruptOnCall(t, 5)
 	if r := e.run(t, id); r.Status != checks.Running || r.Answers != 4 {
 		t.Fatalf("after the kill: %+v, want running with the 4 answers stored before it", r)
 	}
@@ -657,23 +659,7 @@ func (e *env) cells(t *testing.T, id int64) map[int]int {
 
 func TestEachQuestionIsAskedSamplesTimesAndResumesWithoutAskingTwice(t *testing.T) {
 	e := setup(t, func(s *config.Settings) { s.Concurrency = 1; s.Samples = 3 })
-	ctx, kill := context.WithCancel(context.Background())
-	var mu sync.Mutex
-	calls := 0
-	e.treg.Before(func(c tregtest.Call) *tregtest.Refusal {
-		mu.Lock()
-		defer mu.Unlock()
-		if !strings.HasSuffix(c.Tool, "-models") {
-			if calls++; calls == 20 {
-				kill()
-			}
-		}
-		return nil
-	})
-	id := e.runNow(t)
-	if err := e.checks.Work(ctx); err != context.Canceled {
-		t.Fatalf("work = %v, want context.Canceled", err)
-	}
+	id := e.interruptOnCall(t, 20)
 	if got := e.cells(t, id); got[1] != 12 || got[2] != 7 || got[3] != 0 {
 		t.Fatalf("after the kill: cells per sample %v, want all 12 cells' first sample and 7 second samples", got)
 	}
