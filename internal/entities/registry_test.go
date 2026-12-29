@@ -23,12 +23,14 @@ import (
 var opts = Options{Version: "test", Secrets: secretbox.ForTest(), Log: slog.New(slog.DiscardHandler)}
 
 type jobCounter struct {
+	builds  int
 	running map[int64]*atomic.Int32
 }
 
 func (c *jobCounter) build(w db.Entity, p db.Pool) (app.Services, func(context.Context)) {
 	svc, _ := Build(w, p, opts)
 	n := &atomic.Int32{}
+	c.builds++
 	c.running[w.ID] = n
 	return svc, func(ctx context.Context) {
 		n.Add(1)
@@ -82,8 +84,8 @@ func TestAnEntityAnotherReplicaMadeGoesLiveOnce(t *testing.T) {
 	}
 	jobs.waitFor(t, made.ID, 1)
 	jobs.waitFor(t, first.Entity.ID, 1)
-	if len(jobs.running) != 2 {
-		t.Fatalf("built %d entities, want each of the 2 built once", len(jobs.running))
+	if jobs.builds != 2 {
+		t.Fatalf("built %d entities, want each of the 2 built once", jobs.builds)
 	}
 
 	if _, err := other.Create(ctx, "Planetfall", "pf"); err != nil {
