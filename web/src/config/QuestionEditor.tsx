@@ -159,7 +159,10 @@ function EditorBody({
       {!canEdit && <ReadOnlyNote />}
       {canEdit && <AddQuestions groups={groups} onAdd={add} brand={brand} competitors={competitors} empty={rows.length === 0} />}
 
-      <QuestionList rows={rows} brand={brand} naming={naming} canEdit={canEdit} onChange={setRows} tried={tried} />
+      <datalist id="question-groups">
+        {groups.map((g) => <option key={g} value={g} />)}
+      </datalist>
+      <QuestionList groups={groups} rows={rows} brand={brand} naming={naming} canEdit={canEdit} onChange={setRows} tried={tried} />
 
       <form onSubmit={submit} noValidate className="space-y-5">
         {canEdit && history && current && (
@@ -289,11 +292,6 @@ function AddQuestions({
                 />
               </Field>
             </div>
-            <datalist id="question-groups">
-              {groups.map((g) => (
-                <option key={g} value={g} />
-              ))}
-            </datalist>
             <NoteSlot>{oneError ? <FieldNote tone="error">{oneError}</FieldNote> : flag?.names_brand && <BrandFlag brand={brand} />}</NoteSlot>
             <div className="flex justify-end">
               <Button onClick={addOne}>
@@ -423,7 +421,7 @@ function BrandFlag({ brand }: { brand: string }) {
   return <FieldNote tone="warn">Names {brand || "your brand"}. Byname still asks it, but leaves it out of your scores, because AI names you when the question does.</FieldNote>;
 }
 
-function QuestionList({ rows, brand, naming, canEdit, onChange, tried }: { rows: Row[]; brand: string; naming: Naming; canEdit: boolean; onChange: (rows: Row[]) => void; tried: boolean }) {
+function QuestionList({ groups, rows, brand, naming, canEdit, onChange, tried }: { groups: string[]; rows: Row[]; brand: string; naming: Naming; canEdit: boolean; onChange: (rows: Row[]) => void; tried: boolean }) {
   const [editing, setEditing] = useState<number | null>(null);
   if (rows.length === 0) {
     return (
@@ -432,7 +430,6 @@ function QuestionList({ rows, brand, naming, canEdit, onChange, tried }: { rows:
       </EmptyState>
     );
   }
-  const groups = [...new Set(rows.map((r) => r.group))];
   const leftOut = rows.filter((r) => naming(clean(r.text))?.names_brand && r.count !== true).length;
   return (
     <Card>
