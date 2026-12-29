@@ -657,7 +657,7 @@ function SearchClicksCard({ s }: { s: SearchStatus }) {
         <DailyChart engine={s.title} days={daily.data.days} from={from} latestFinal={daily.data.latest_final_day} show={["clicks"]} height={200} />
       </div>
     );
-  const partial = s.partial_days.length > 0 ? ` Days after ${day(daily.data?.latest_final_day ?? s.latest_final_day)} are still being counted by ${s.title}.` : "";
+  const partial = !s.latest_final_day ? ` ${s.title} is still counting the first reporting period.` : s.partial_days.length > 0 ? ` Days after ${day(daily.data?.latest_final_day ?? s.latest_final_day)} are still being counted by ${s.title}.` : "";
   return (
     <Card className="min-w-0">
       <CardHeader title={`${s.title} clicks`} description={`${clicks}${partial}`}>

@@ -203,8 +203,10 @@ function Notices({ status: s, admin }: { status: SearchStatus; admin: boolean })
         </summary>
         <div className="mt-2 rounded-control bg-subtle px-4 py-3 leading-relaxed">
           <p className="[overflow-wrap:anywhere]">
-            Totals for {siteName(s.data_site)} include data through {fullDay(s.latest_final_day)},{" "}
-            {s.step_days > 1 ? `the end of the latest week ${s.title} has finished counting.` : `the latest day ${s.title} has finished counting.`}
+            {!s.latest_final_day ? `${s.title} is still counting the first reporting period for ${siteName(s.data_site)}.` : <>
+              Totals for {siteName(s.data_site)} include data through {fullDay(s.latest_final_day)},{" "}
+              {s.step_days > 1 ? `the end of the latest week ${s.title} has finished counting.` : `the latest day ${s.title} has finished counting.`}
+            </>}
             {s.partial_days.length > 0 && <> The shaded days are still being counted and are excluded from totals.</>}
           </p>
           {s.notes.length > 0 && <ul className="mt-2 list-disc space-y-0.5 pl-5">{s.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
