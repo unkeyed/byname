@@ -158,7 +158,7 @@ func TestParseSkipsABrokenRecord(t *testing.T) {
 func TestParseCutsLongFields(t *testing.T) {
 	ua := "GPTBot/1.1 " + strings.Repeat("é", 400)
 	path := "/" + strings.Repeat("a", 3000)
-	hits, _ := parse(t, []byte(`{"ua":"`+ua+`","path":"`+path+`\u0000"}`))
+	hits, _ := parse(t, []byte(`{"ua":"`+ua+`","path":"/a\u0000`+path+`"}`))
 	if len(hits) != 1 {
 		t.Fatalf("hits = %+v", hits)
 	}
