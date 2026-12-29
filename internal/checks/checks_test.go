@@ -225,6 +225,27 @@ func TestMonthlyCapCountsSocialSearches(t *testing.T) {
 	}
 }
 
+func TestMonthlyCapCountsSocialSearchesDuringACheck(t *testing.T) {
+	e := setup(t, func(s *config.Settings) { s.SpendCapMonthUSD = new(0.05) })
+	id := e.runNow(t)
+	var once sync.Once
+	e.treg.Before(func(c tregtest.Call) *tregtest.Refusal {
+		once.Do(func() {
+			if _, err := e.db.Exec(t.Context(), `INSERT INTO social_call (network, route, term, tool, status, cost_usd, called_at)
+				VALUES ('x', 'treg', 'northwind', 'anyapi.x.search.posts', 'ok', 0.04, now())`); err != nil {
+				t.Error(err)
+			}
+		})
+		return nil
+	})
+	if err := e.checks.Work(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if r := e.run(t, id); r.Status != checks.Capped || r.Answers != 1 {
+		t.Fatalf("run = %+v, want only the answer in flight when social spent four cents", r)
+	}
+}
+
 func TestTregRefusalStopsTheRun(t *testing.T) {
 	ctx := context.Background()
 	e := setup(t, nil)

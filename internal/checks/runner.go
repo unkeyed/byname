@@ -42,9 +42,6 @@ type plan struct {
 	runID    int64
 	settings config.SettingsView
 	calls    []call
-	// monthBase is what the month's other runs, social searches and calls
-	// for other brands have spent, since the monthly cap covers them all.
-	monthBase float64
 	// find is whether each answer is read for other brands.
 	find bool
 }
@@ -150,9 +147,6 @@ func (s *Service) RunCheck(ctx context.Context, runID int64) error {
 		return err
 	}
 	out := &outcome{spent: spent}
-	if s.overBudget(p, out) {
-		return s.finish(ctx, runID, out)
-	}
 	s.execute(ctx, p, out)
 	if err := ctx.Err(); err != nil {
 		return err
@@ -227,23 +221,31 @@ func (s *Service) plan(ctx context.Context, runID, setID int64) (plan, *outcome,
 			}
 		}
 	}
-	loc := p.settings.Schedule().Location
-	local := s.now().In(loc)
-	monthStart := time.Date(local.Year(), local.Month(), 1, 0, 0, 0, 0, loc)
-	err = s.db.QueryRow(ctx, `SELECT coalesce(sum(usd), 0)::float8 FROM spend WHERE at >= $2 AND run_id IS DISTINCT FROM $1`, runID, monthStart).Scan(&p.monthBase)
-	return p, nil, err
+	return p, nil, nil
 }
 
 // overBudget stops the run when its spend, or the month's, has reached a cap.
-func (s *Service) overBudget(p plan, out *outcome) bool {
+func (s *Service) overBudget(ctx context.Context, p plan, out *outcome) bool {
 	spent := out.spentSoFar()
 	if spent >= p.settings.SpendCapRunUSD {
 		out.stop(Capped, fmt.Sprintf("stopped asking questions at %s; the spend cap for one check is %s", money.Format(spent), money.Format(p.settings.SpendCapRunUSD)), "")
 		return true
 	}
-	if month := p.settings.SpendCapMonthUSD; month != nil && p.monthBase+spent >= *month {
-		out.stop(Capped, fmt.Sprintf("stopped asking questions: checks and social searches have spent %s this month; the monthly spend cap is %s", money.Format(p.monthBase+spent), money.Format(*month)), "")
-		return true
+	if month := p.settings.SpendCapMonthUSD; month != nil {
+		// Other jobs can spend while this check is running. Count the run
+		// exactly once, alongside the other charges in the same snapshot.
+		loc := p.settings.Schedule().Location
+		local := s.now().In(loc)
+		start := time.Date(local.Year(), local.Month(), 1, 0, 0, 0, 0, loc)
+		var total float64
+		if err := s.db.QueryRow(ctx, `SELECT coalesce(sum(usd), 0)::float8 FROM spend WHERE at >= $1`, start).Scan(&total); err != nil {
+			out.halt(fmt.Errorf("read monthly spend: %w", err))
+			return true
+		}
+		if total >= *month {
+			out.stop(Capped, fmt.Sprintf("stopped asking questions: checks and social searches have spent %s this month; the monthly spend cap is %s", money.Format(total), money.Format(*month)), "")
+			return true
+		}
 	}
 	return false
 }
@@ -320,7 +322,7 @@ func (s *Service) execute(ctx context.Context, p plan, out *outcome) {
 	for {
 		for flying < q.slots && len(q.waiting) > 0 && ctx.Err() == nil {
 			i := q.next()
-			if q.waiting[i].attempt == 0 && (out.stopped() || s.overBudget(p, out)) {
+			if q.waiting[i].attempt == 0 && (out.stopped() || s.overBudget(ctx, p, out)) {
 				q.waiting = slices.DeleteFunc(q.waiting, func(c call) bool { return c.attempt == 0 })
 				continue
 			}
@@ -457,7 +459,7 @@ calls:
 		return end, err
 	}
 	out.setSpent(spent)
-	if p.find && res.Status == engines.StatusOK && !s.overBudget(p, out) {
+	if p.find && res.Status == engines.StatusOK && !s.overBudget(ctx, p, out) {
 		s.findBrands(ctx, p, answerID, res.Text, out)
 	}
 	return end, nil
