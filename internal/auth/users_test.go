@@ -875,6 +875,20 @@ func TestSessionCookieAttributes(t *testing.T) {
 		if len(got) != 4 {
 			t.Fatalf("%s: %d cookies, want 4", c.publicURL, len(got))
 		}
+		w = httptest.NewRecorder()
+		users.ClearSessionCookie(w)
+		users.ClearPendingCookie(w)
+		users.ClearOAuthCookie(w)
+		cleared := w.Result().Cookies()
+		if len(cleared) != len(got) {
+			t.Fatalf("%s: cleared %d of %d cookies", c.publicURL, len(cleared), len(got))
+		}
+		for i, ck := range cleared {
+			set := got[i]
+			if ck.Name != set.Name || ck.Path != set.Path || ck.Domain != set.Domain || ck.Secure != set.Secure || ck.MaxAge >= 0 {
+				t.Errorf("%s: deletion cookie %+v does not expire %s", c.publicURL, ck, set.Name)
+			}
+		}
 		ck := got[0]
 		if ck.Name != c.name || ck.Value != "token" || !ck.HttpOnly || ck.SameSite != http.SameSiteLaxMode || ck.Secure != c.secure || ck.MaxAge < 30*24*3600 {
 			t.Errorf("%s: cookie %+v", c.publicURL, ck)

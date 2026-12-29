@@ -207,7 +207,7 @@ func (u *Users) SetSessionCookie(w http.ResponseWriter, value string) {
 }
 
 func (u *Users) ClearSessionCookie(w http.ResponseWriter) {
-	u.setCookie(w, SessionCookie, "", -1)
+	u.setCookie(w, SessionCookie, "", -time.Second)
 }
 
 func (u *Users) SetPendingCookie(w http.ResponseWriter, value string) {
@@ -215,7 +215,7 @@ func (u *Users) SetPendingCookie(w http.ResponseWriter, value string) {
 }
 
 func (u *Users) ClearPendingCookie(w http.ResponseWriter) {
-	u.setCookie(w, PendingCookie, "", -1)
+	u.setCookie(w, PendingCookie, "", -time.Second)
 }
 
 func (u *Users) SetOAuthCookie(w http.ResponseWriter, state, back string) {
@@ -226,6 +226,6 @@ func (u *Users) SetOAuthCookie(w http.ResponseWriter, state, back string) {
 }
 
 func (u *Users) ClearOAuthCookie(w http.ResponseWriter) {
-	u.setCookie(w, OAuthCookie, "", -1)
-	u.setCookie(w, OAuthBackCookie, "", -1)
+	u.setCookie(w, OAuthCookie, "", -time.Second)
+	u.setCookie(w, OAuthBackCookie, "", -time.Second)
 }
