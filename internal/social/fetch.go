@@ -100,10 +100,6 @@ func (e *unavailable) Error() string {
 // free direct ones still run. A direct network that asks for sign-in is
 // skipped for the rest of the fetch and noted on the job.
 func (s *Service) fetch(ctx context.Context, job int64, st settings, nets []spec, treg engines.Treg) error {
-	spent, err := s.monthSpend(ctx, st)
-	if err != nil {
-		return err
-	}
 	var failed []string
 	var notes []string
 	var tregStop *stop
@@ -123,13 +119,18 @@ func (s *Service) fetch(ctx context.Context, job int64, st settings, nets []spec
 				q.Signals = st.brandSignals
 			}
 			for number := range n.Pages {
-				if n.Route == ViaTreg && st.monthCap != nil && spent >= *st.monthCap {
-					tregStop = &stop{"capped", fmt.Sprintf("stopped searching: checks and social searches have spent %s this month; the monthly spend cap is %s", money.Format(spent), money.Format(*st.monthCap))}
-					break terms
+				if n.Route == ViaTreg && st.monthCap != nil {
+					spent, err := s.monthSpend(ctx, st)
+					if err != nil {
+						return err
+					}
+					if spent >= *st.monthCap {
+						tregStop = &stop{"capped", fmt.Sprintf("stopped searching: checks and social searches have spent %s this month; the monthly spend cap is %s", money.Format(spent), money.Format(*st.monthCap))}
+						break terms
+					}
 				}
 				q.At = s.now()
-				page, cost, err := s.call(ctx, treg, n, q, s.callKey(job, n.Network, term, number+1))
-				spent += cost
+				page, err := s.call(ctx, treg, n, q, s.callKey(job, n.Network, term, number+1))
 				var refusal *engines.Refusal
 				var off *unavailable
 				switch {
@@ -264,7 +265,7 @@ func callStatus(err error) string {
 // call makes one search call and stores it with the posts it found, in
 // one transaction, so a run cut off midway leaves whole calls behind and
 // the next fetch picks up from the newest post stored.
-func (s *Service) call(ctx context.Context, treg engines.Treg, n spec, q search, key string) (Page, float64, error) {
+func (s *Service) call(ctx context.Context, treg engines.Treg, n spec, q search, key string) (Page, error) {
 	res, err := s.send(ctx, treg, n, q, key)
 	var page Page
 	switch {
@@ -281,10 +282,6 @@ func (s *Service) call(ctx context.Context, treg engines.Treg, n spec, q search,
 	var msg *string
 	if err != nil {
 		msg = new(err.Error())
-	}
-	var cost float64
-	if res.cost != nil {
-		cost = *res.cost
 	}
 	txErr := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		var callID int64
@@ -316,7 +313,7 @@ func (s *Service) call(ctx context.Context, treg engines.Treg, n spec, q search,
 		}
 		return nil
 	})
-	return page, cost, errors.Join(err, txErr)
+	return page, errors.Join(err, txErr)
 }
 
 // digestIfDue emits the digest of the latest period that has ended, once,
