@@ -141,3 +141,12 @@ func TestScoreWithoutASelfBrand(t *testing.T) {
 		t.Errorf("got %+v", got)
 	}
 }
+
+func TestLongerOverlapWinsEvenWhenItStartsLater(t *testing.T) {
+	bs := []Brand{{ID: 1, Name: "Big Blue"}, {ID: 2, Name: "Blue Mountain"}, {ID: 3, Name: "Elm"}}
+	got := Named("Elm, Big Blue Mountain and Big Blue", bs, "")
+	want := []Mention{{Brand: 3, Position: 1}, {Brand: 2, Position: 2}, {Brand: 1, Position: 3}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}

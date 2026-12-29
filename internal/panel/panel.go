@@ -7,6 +7,7 @@ package panel
 
 import (
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"unicode"
@@ -95,7 +96,7 @@ type Scored struct {
 // Score finds the brands an answer names and classifies what it cites.
 // brands should hold at most one KindSelf brand.
 func Score(r engines.Result, brands []Brand, s Settings) Scored {
-	out := Scored{Status: r.Status, Mentions: mentions(r.Text, brands, s.MatchMode)}
+	out := Scored{Status: r.Status, Mentions: Named(r.Text, brands, s.MatchMode)}
 	self, hasSelf := selfBrand(brands)
 	for _, m := range out.Mentions {
 		if hasSelf && m.Brand == self.ID {
@@ -120,18 +121,11 @@ func selfBrand(brands []Brand) (Brand, bool) {
 	return Brand{}, false
 }
 
-// Named is every brand text names, in order of first mention, by the rules
-// Score uses for an answer's text.
-func Named(text string, brands []Brand, mode MatchMode) []Mention {
-	return mentions(text, brands, mode)
-}
-
 type span struct{ start, end, brand int }
 
-// mentions finds every brand in text. Where two names overlap ("Northwind"
-// inside "Northwind Pages"), the longest match wins and the shorter one does
-// not count.
-func mentions(text string, brands []Brand, mode MatchMode) []Mention {
+// Named returns brands in first-mention order. Longer matches take
+// precedence over overlapping shorter names, even if they start later.
+func Named(text string, brands []Brand, mode MatchMode) []Mention {
 	var spans []span
 	for i, b := range brands {
 		for _, term := range append([]string{b.Name}, b.Aliases...) {
@@ -141,21 +135,33 @@ func mentions(text string, brands []Brand, mode MatchMode) []Mention {
 			spans = append(spans, anyCase(text, b.Name, i)...)
 		}
 	}
+	if len(spans) == 0 {
+		return nil
+	}
 	sort.SliceStable(spans, func(i, j int) bool {
-		if spans[i].start != spans[j].start {
-			return spans[i].start < spans[j].start
+		a, b := spans[i], spans[j]
+		al, bl := utf8.RuneCountInString(text[a.start:a.end]), utf8.RuneCountInString(text[b.start:b.end])
+		if al != bl {
+			return al > bl
 		}
-		return spans[i].end > spans[j].end
+		return a.start < b.start
 	})
-
-	var out []Mention
-	seen := map[int]bool{}
-	position, covered := 0, 0
+	occupied := make([]bool, len(text))
+	matches := spans[:0]
 	for _, sp := range spans {
-		if sp.start < covered {
+		if slices.Contains(occupied[sp.start:sp.end], true) {
 			continue
 		}
-		covered = sp.end
+		for i := sp.start; i < sp.end; i++ {
+			occupied[i] = true
+		}
+		matches = append(matches, sp)
+	}
+	sort.Slice(matches, func(i, j int) bool { return matches[i].start < matches[j].start })
+	var out []Mention
+	seen := map[int]bool{}
+	position := 0
+	for _, sp := range matches {
 		if seen[sp.brand] {
 			continue
 		}
