@@ -5,6 +5,7 @@ import { api, type SocialCounts, type SocialDecision, type SocialMention, type S
 import { useDebounced } from "../../config/naming";
 import { keys, useCan, useIsAdmin, useSocialMentions } from "../../queries";
 import { Button, buttonClass, Card, cx, EmptyState, ErrorNote, Icon, inputClass, Pending, RelativeTime, selectClass, useMedia } from "../../ui";
+import { sinceDay } from "../../format";
 import { useView } from "../../view";
 import { AnalyticsActions } from "../results/AnalyticsActions";
 import { MatchingButton, matchingSummary } from "./Matching";
@@ -28,7 +29,7 @@ export function Feed({ settings: s }: { settings: SocialSettings }) {
   const network = networkOrder.find((n) => n === view.get("network"));
   const sort = view.get("sort") === "engagement" ? "engagement" : "newest";
   const days = periods.find((days) => view.get("since") === `${days}d`);
-  const since = days ? new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10) : undefined;
+  const since = days ? sinceDay(days, s.time_zone) : undefined;
   const narrow = useMedia("(max-width: 389px)");
   const typed = view.get("search");
   const search = useDebounced(typed.trim(), 250);

@@ -8,6 +8,7 @@ import { nextCheckDay, nextCheckPhrase } from "../../checks";
 import { useToast } from "../../components/Toaster";
 import { money } from "../../money";
 import { andList, fidelityInfo, lineKey, normalRange, normalRangeMin, palette, pct, rangeLabel, shortDay, useLabels, type NormalBand } from "../../lines";
+import { sinceDay } from "../../format";
 import { isOpen, keys, useChanges, useCosts, useLeftOut, useMe, useMentionHistory, useOtherBrands, useQuestions, useRuns, useSearchProviders, useSettings, useSocialSettings, useSurfaces } from "../../queries";
 import { useEntity } from "../../routing";
 import { Button, buttonClass, Card, CardHeader, cx, EmptyState, ErrorNote, Icon, MetricHeading, Pending, reportBody, scrollArea, ScrollX, useLoading, type IconName } from "../../ui";
@@ -116,7 +117,6 @@ function Week({ runs }: { runs: Run[] }) {
   const latestRun = runs[0].id;
   const priorRun = runs[1];
   const latestStart = runTime(runs[0]);
-  const weekAgo = new Date(Date.now() - 7 * 86_400_000).toISOString();
   const summary = useQuery({ queryKey: keys.summary({}), queryFn: ({ signal }) => api.metrics.summary({}, signal) });
   const gaps = useQuery({ queryKey: keys.gaps(latestRun), queryFn: ({ signal }) => api.gaps(latestRun, {}, signal) });
   const sources = useQuery({ queryKey: keys.sources(filter), queryFn: ({ signal }) => api.sources(filter, signal) });
@@ -124,7 +124,8 @@ function Week({ runs }: { runs: Run[] }) {
   const others = useOtherBrands({ since: latestStart });
   const changes = useChanges();
   const social = useSocialSettings();
-  const socialNew = useQuery({ queryKey: keys.socialMentions({ since: weekAgo.slice(0, 10), limit: 1 }), queryFn: () => api.social.mentions({ since: weekAgo.slice(0, 10), limit: 1 }), enabled: !!social.data?.enabled });
+  const since = social.data ? sinceDay(7, social.data.time_zone) : undefined;
+  const socialNew = useQuery({ queryKey: keys.socialMentions({ since, limit: 1 }), queryFn: () => api.social.mentions({ since, limit: 1 }), enabled: !!social.data?.enabled });
   const leftOut = useLeftOut();
   const questions = useQuestions();
   const costs = useCosts();
