@@ -24,12 +24,12 @@ export function scheduleLine(s: SettingsView | undefined): string {
   return `Next check ${nextCheckPhrase(s.next_check)}.`;
 }
 
-/** One check's price in words: "about $0.38", with what it leaves out when some AI apps have no price yet. */
+/** One check's price in words: "about $0.38", with what it leaves out when some app/model pairs have no price yet. */
 export function checkPrice(c: Costs): { amount: string; unknown: string | null } {
   const e = c.checks.check;
   return {
     amount: money(e.known_usd, "about"),
-    unknown: e.unknown_pairs > 0 ? `${e.unknown_pairs === 1 ? "One AI app has" : `${e.unknown_pairs} AI apps have`} no price yet, so it may cost more.` : null,
+    unknown: e.unknown_pairs > 0 ? `${e.unknown_pairs === 1 ? "One app/model pair has" : `${e.unknown_pairs} app/model pairs have`} no price yet, so it may cost more.` : null,
   };
 }
 
