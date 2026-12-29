@@ -392,7 +392,7 @@ function ConnectedLogins({ a, providers }: { a: AccountData; providers: SignInPr
 
 function Password({ a }: { a: AccountData }) {
   const [password, setPassword] = useState("");
-  const save = useAccountMutation({ mutationFn: (p: string) => api.account.setPassword(p), onSuccess: () => setPassword("") });
+  const save = useAccountMutation({ mutationFn: api.account.setPassword, onSuccess: () => setPassword("") });
   const remove = useAccountMutation({ mutationFn: api.account.removePassword });
   const hasSecondFactor = a.totp || a.passkeys.length > 0;
   const submit = (e: FormEvent) => {
