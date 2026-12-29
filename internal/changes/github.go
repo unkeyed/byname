@@ -93,7 +93,6 @@ func (g *gitHub) get(ctx context.Context, path string, out any) error {
 }
 
 type repoInfo struct {
-	FullName      string `json:"full_name"`
 	DefaultBranch string `json:"default_branch"`
 }
 
