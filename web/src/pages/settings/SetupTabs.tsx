@@ -172,7 +172,10 @@ function CheckSchedule() {
   const canRun = useCan("runs:write");
   const toggle = useMutation({
     mutationFn: (pause: boolean) => (pause ? api.checks.pause() : api.checks.resume()),
-    onSuccess: (v) => qc.setQueryData(keys.settings, v),
+    onSuccess: (v) => {
+      qc.setQueryData(keys.settings, v);
+      return qc.invalidateQueries({ queryKey: keys.costs });
+    },
   });
   if (settings.isPending) return <Pending />;
   if (settings.isError) return <ErrorNote error={settings.error} />;
