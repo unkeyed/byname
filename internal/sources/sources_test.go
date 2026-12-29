@@ -602,14 +602,16 @@ func TestAPageIsFetchedOnceHoweverItsURLIsSpelled(t *testing.T) {
 
 func TestInterruptedRoundIsClosed(t *testing.T) {
 	e := setup(t)
-	if _, err := e.db.Exec(ctx, `INSERT INTO job_run (job, trigger, status) VALUES ('source_fetch', 'scheduled', 'running')`); err != nil {
+	var id int64
+	if err := e.db.QueryRow(ctx, `INSERT INTO job_run (job, trigger, status) VALUES ('source_fetch', 'scheduled', 'running') RETURNING id`).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.service(sources.Options{}).Run(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if n := e.count(t, `SELECT count(*) FROM job_run WHERE job = 'source_fetch' AND status = 'running'`); n != 0 {
-		t.Errorf("%d source_fetch jobs still running, want the interrupted one marked failed", n)
+	var failed bool
+	if err := e.db.QueryRow(ctx, `SELECT status = 'failed' AND finished_at IS NOT NULL AND error IS NOT NULL FROM job_run WHERE id = $1`, id).Scan(&failed); err != nil || !failed {
+		t.Errorf("interrupted round %d should have a recorded failure, got %v, %v", id, failed, err)
 	}
 }
 
