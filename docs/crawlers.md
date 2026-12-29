@@ -26,7 +26,7 @@ Crawlers are identified by user agent. Byname does not yet check that a request 
 Only an Admin can create the ingest URL. Open **Search > AI crawlers** and click **Create ingest URL**. Byname shows the URL once, with the token in it, such as:
 
 ```text
-https://byname.example.com/e/northwind/ingest/crawlers?token=byn_crawl_...
+https://byname.example.com/e/unkey/ingest/crawlers?token=byn_crawl_...
 ```
 
 Copy it then. Byname stores only the token's SHA-256 hash and its last 4 characters, which the page shows afterwards. **Replace URL** makes a new token, and the old one stops working at once. Someone who is not an Admin sees whether logs arrive and that an Admin creates the URL.

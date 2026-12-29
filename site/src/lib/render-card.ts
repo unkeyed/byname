@@ -31,7 +31,7 @@ function wordmark(ctx: SKRSContext2D) {
   ctx.fillText("Byname", inset + 48, 98);
 }
 
-// Balance the last line without splitting product names on comparison cards.
+// Pages without hand-set line breaks wrap to the available space.
 function wrap(ctx: SKRSContext2D, words: string[], limit: number) {
   const lines = [words[0]];
   for (const word of words.slice(1)) {
@@ -42,18 +42,18 @@ function wrap(ctx: SKRSContext2D, words: string[], limit: number) {
   return lines;
 }
 
-function headline(ctx: SKRSContext2D, title: string) {
+function headline(ctx: SKRSContext2D, { title, cardLines }: SitePage) {
   // Keep multiword product names together on comparison cards.
   const words = title.match(/^(Byname and) (.+)$/)?.slice(1) ?? title.split(" ");
-  const max = 636;
+  const max = 606;
   for (let size = 88; size >= 42; size -= 2) {
     ctx.font = `600 ${size}px Geist`;
     ctx.fontVariationSettings = '"wght" 600';
     ctx.letterSpacing = `${-0.052 * size}px`;
-    let lines = wrap(ctx, words, max);
+    let lines = cardLines ?? wrap(ctx, words, max);
     const lineHeight = Math.ceil(size * 1.09);
     if (lineHeight * lines.length > 302 || lines.some(line => ctx.measureText(line).width > max)) continue;
-    for (let limit = max - 20; limit > 0 && lines.length < words.length; limit -= 20) {
+    for (let limit = max - 20; !cardLines && limit > 0 && lines.length < words.length; limit -= 20) {
       const balanced = wrap(ctx, words, limit);
       if (balanced.length > lines.length) break;
       lines = balanced;
@@ -99,11 +99,12 @@ export async function renderCard(page: SitePage) {
   }
   ctx.drawImage(await stack, 741, 144, 420, 342);
   wordmark(ctx);
-  ctx.font = "500 20px Plex";
+  ctx.font = "500 23px Plex";
   ctx.fontVariationSettings = "normal";
   ctx.letterSpacing = "1.6px";
   ctx.fillStyle = blue;
-  ctx.fillText(labels[page.group].toUpperCase(), inset, 550);
-  headline(ctx, page.cardTitle ?? page.title);
+  const label = page.section ? `Docs / ${page.section}` : labels[page.group];
+  ctx.fillText(label.toUpperCase(), inset, 550);
+  headline(ctx, page);
   return canvas.encode("jpeg", 94);
 }

@@ -8,7 +8,7 @@ In **AI answers > Questions**, select a rank to read the saved answer and its so
 
 ## Named you
 
-An answer names you when its text has your brand's name or one of its aliases as a whole word, with the same capital letters. "Northwind" in "Northwind is a good choice" counts, and "northwind" or "Northwinds" does not. Under **Settings > General**, the match mode **Also anywhere, ignoring case** also counts your name inside other words and in any case. It applies to your own brand only. Where two names overlap, such as your "Northwind" inside a competitor's "Northwind Host", the longer name wins.
+An answer names you when its text has your brand's name or one of its aliases as a whole word, with the same capital letters. For Unkey, "Try Unkey for API keys" counts. The lowercase "unkey" and the longer word "unkeyed" don’t count. Under **Settings > General**, the match mode **Also anywhere, ignoring case** also counts your name inside other words and in any case. It applies to your own brand only. When two tracked names overlap, the longer name wins. If you track both "Docker" and "Docker Compose", a mention of "Docker Compose" counts once for the full name.
 
 Linking to one of your domains, or a subdomain of one, counts apart. An answer that links to your site without saying your name is linked, not named.
 
@@ -44,7 +44,7 @@ Through the API, set `samples` with `PUT /v1/settings` or the `update_settings` 
 
 ## Questions that name your brand
 
-A question such as "Is Northwind a good invoicing app?" puts your name in front of the AI, so its answers name you almost every time. Counted, that one question can lift how often AI apps named you and make you look like the leader against competitors when no buyer would ever ask that way.
+A question such as "Can I use Unkey to rate limit an API?" gives the AI your brand name. Counting the answer can inflate your score. To see which tools the app recommends on its own, try "How do I rate limit an API?"
 
 So Byname still asks a question that names your brand and shows its answers on **AI answers > Questions**, in the questions table and in the question's history, where it says **Left out of scores**. It leaves its answers out of every score:
 
@@ -62,12 +62,12 @@ Each question in `GET /v1/questions` has `names_brand` and `count_in_scores`. Ea
 
 ## Aliases that are everyday words
 
-An alias that is a common word, such as "Tally" for Tallyfin, counts every answer that says "Tally up your invoices" as naming you. Use the longer form, or leave the alias out.
+If you add "Key" as an alias for Unkey, an answer that says "Key rotation matters" can count as a brand mention. Use the full name or leave the alias out.
 
 `POST /v1/naming-check`, or the `check_naming` tool, checks text before anything is saved, so the app can warn while someone types. Send question texts, aliases or both:
 
 ```json
-{"questions": ["Is Northwind Cloud good?", "Contoso alternatives"], "aliases": ["Tally", "Northwind Cloud"]}
+{"questions": ["Can I use Unkey to rate limit an API?", "How do I rate limit an API?"], "aliases": ["Key", "Unkey Compute"]}
 ```
 
 It answers with your brand's name, every brand each question names and whether it names yours, and whether each alias is a common English word. The word list is about 26,000 words that are both in a dictionary and frequent in everyday English. A name of several words is never a common word. The check needs `results:read` and stores nothing.

@@ -16,7 +16,7 @@ A mark follows its question when you edit the question set. A question carried o
 
 ## How links are matched
 
-AI apps rarely link to a page exactly as you wrote it. They add `www.`, a trailing slash, a tracking parameter such as `?ref=chatgpt` or `?utm_source=claude`, or a `#section`. Byname compares addresses without any of these, and without the scheme or letter case. So `https://www.northwind.example/blog/zero-downtime/?ref=chatgpt` counts as a link to `northwind.example/blog/zero-downtime`.
+AI apps rarely link to a page exactly as you wrote it. They add `www.`, a trailing slash, a tracking parameter such as `?ref=chatgpt` or `?utm_source=claude`, or a `#section`. Byname compares addresses without any of these, and without the scheme or letter case. So `https://www.unkey.com/blog/hosting-an-api-in-europe/?ref=chatgpt` counts as a link to `unkey.com/blog/hosting-an-api-in-europe`.
 
 Only answers given after you mark the page count. A link from an earlier check is not news, because the page was already there.
 

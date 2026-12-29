@@ -6,6 +6,7 @@ export interface Guide extends SitePage {
   group: GuideGroup;
   /** Short name for the comparison directory. */
   product?: string;
+  diagram?: "trend" | "terminal" | "link";
 }
 
 export const guides: Guide[] = [
@@ -90,12 +91,15 @@ export const guides: Guide[] = [
   {
     path: "/blog",
     title: "The Byname blog",
+    cardLines: ["The Byname", "blog."],
     metaTitle: "Byname blog · AI recommendations, search and social",
     description: "Practical guides to tracking AI recommendations, search traffic and public mentions, with examples for developer tools startups.",
     group: "blog",
   },
   {
     path: "/blog/seo-social-and-ai-visibility",
+    diagram: "trend",
+    cardLines: ["SEO, social and", "AI visibility", "in one place"],
     title: "What tool tracks SEO, social and AI visibility in one place?",
     metaTitle: "Track SEO, social and AI visibility together · Byname",
     description:
@@ -106,6 +110,8 @@ export const guides: Guide[] = [
   },
   {
     path: "/blog/developer-tools-startup",
+    diagram: "terminal",
+    cardLines: ["What AI assistants", "say about your", "developer tool"],
     title: "How can a developer tools startup see what AI assistants say about it?",
     metaTitle: "AI visibility for developer tools startups · Byname",
     description:
@@ -116,6 +122,8 @@ export const guides: Guide[] = [
   },
   {
     path: "/blog/recommended-by-chatgpt",
+    diagram: "link",
+    cardLines: ["How to get", "recommended", "by ChatGPT"],
     title: "How do I get my product recommended by ChatGPT?",
     description:
       "Start with a buyer’s question, publish a page that answers it and see whether later responses cite your work.",

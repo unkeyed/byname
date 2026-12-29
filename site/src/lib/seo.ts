@@ -39,14 +39,15 @@ function breadcrumbs(page: SitePage) {
 // independent of the page that hosts them.
 export function metadata(page: SitePage, faqs: FAQ[]) {
   const url = origin + page.path;
-  const image = `${origin}/og/${cardSlug(page)}.jpg`;
+  // Give the new artwork a fresh cache key while preserving existing image links.
+  const image = `${origin}/og/${cardSlug(page)}.jpg?v=trace`;
   const home = page.group === "home";
   const doc = page.group === "docs" && !!page.markdown;
   const article = !!page.date || doc;
   const collection = ["/blog", "/alternatives", docsIndex.path].includes(page.path);
   const title = page.metaTitle ?? `${page.title} · Byname`;
   const socialTitle = home ? `Byname · ${page.title}` : page.date ? page.title : title;
-  const imageAlt = `“${page.cardTitle ?? page.title}” beside Byname’s blue stack of connected layers.`;
+  const imageAlt = `“${page.cardLines?.join(" ") ?? page.title}” beside Byname’s blue stack of connected layers.`;
   const webPage = {
     "@type": collection ? "CollectionPage" : "WebPage",
     "@id": url + "#webpage",

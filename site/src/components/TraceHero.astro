@@ -9,6 +9,8 @@ import "../styles/trace.css";
 const topic = 2;
 const example = questions[topic];
 const lanes = apps.slice(0, 4).map(({ name, icon }, i) => {
+  const result = example.answers[i];
+  const rank = result.position ? `#${result.position}` : "—";
   const y = 78 + i * 78;
   const x = i === 0 || i === 3 ? 227 : 300;
   const mid = 164 + i * 20;
@@ -16,7 +18,8 @@ const lanes = apps.slice(0, 4).map(({ name, icon }, i) => {
   const column = 53 + i * 82;
   const center = 147 + i * 20;
   return {
-    name: name.replace(/ app$/, ""), icon, result: example.answers[i], x, y,
+    name: name.replace(/ app$/, ""), icon, rank, result, x, y,
+    status: result.position ? rank + (result.linked ? " and linked" : "") : verdict(result),
     desktop: `M${x} ${y}h82 C435 ${y} 392 ${mid} 482 ${mid} H684 C818 ${mid} 789 ${row} 898 ${row} H920`,
     phone: `M${column} 45 V62 C${column} 92 ${center} 94 ${center} 129 V186 C${center} 229 ${column} 209 ${column} 275`,
   };
@@ -66,12 +69,12 @@ const lanes = apps.slice(0, 4).map(({ name, icon }, i) => {
       <img class="trace-stack" src={stack} width="300" height="244" alt="" fetchpriority="high" />
       <div class="trace-results">
         <div class="trace-label"><b>Unkey</b><span>Rank</span></div>
-        {lanes.map(({ name, icon, result }, i) => (
+        {lanes.map(({ name, icon, result, rank, status }, i) => (
           <a href="#questions" data-report-app={i} data-report-topic={topic}
-            aria-label={`${name}, ${verdict(result)}. Read example answer`} style={{ "--lane": i }}>
+            aria-label={`${name} ${status}. Read example answer`} style={{ "--lane": i }}>
             <AppMark name={icon} size={18} />
             <span>{name}</span>
-            <strong class:list={{ absent: !result.position }}>{result.position ? `#${result.position}` : "—"}</strong>
+            <strong class:list={{ absent: !result.position }}>{rank}</strong>
           </a>
         ))}
       </div>

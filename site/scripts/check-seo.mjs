@@ -68,6 +68,7 @@ const images = new Set();
 const pages = new Map();
 const links = new Set();
 let homeCard;
+let heroArt;
 
 function addLink(href, base = origin) {
   const target = new URL(href, base);
@@ -86,6 +87,15 @@ async function checkPage(path, robots, index) {
       const href = attr(link, "href");
       assert.equal(attr(link, "aria-current"), href === path ? "page" : undefined, label + " " + href);
     }
+  }
+  // The same illustration leads every page, including individual guides.
+  // Check all theme and viewport variants, even those hidden without JS.
+  if (path === "/") heroArt = attr(one(main, "img", "class", "trace-stack"), "src");
+  one(main, "img", "src", heroArt);
+  for (const img of elements(main, "img")) addLink(attr(img, "src"), url);
+  for (const picture of elements(main, "picture")) {
+    assert.ok(attr(one(picture, "img"), "alt"), `Missing screenshot description on ${path}`);
+    for (const source of elements(picture, "source")) addLink(attr(source, "srcset"), url);
   }
   const title = text(one(head, "title"));
   const meta = name => attr(one(head, "meta", name.startsWith("og:") || name.startsWith("article:") ? "property" : "name", name), "content");
@@ -117,7 +127,11 @@ async function checkPage(path, robots, index) {
     assert.equal(robots.isAllowed(url, bot), true, bot + " blocked on page");
     assert.equal(robots.isAllowed(image.href, bot), true, bot + " blocked on image");
   }
-  const bytes = Buffer.from(await (await get(image.pathname, "image/jpeg")).arrayBuffer());
+  // Both fresh shares and previously published links should serve this design.
+  assert.ok(image.searchParams.get("v"), `Missing artwork version for ${path}`);
+  const bytes = Buffer.from(await (await get(image.pathname + image.search, "image/jpeg")).arrayBuffer());
+  const original = await get(image.pathname, "image/jpeg");
+  assert.ok(bytes.equals(Buffer.from(await original.arrayBuffer())), `Stale card at ${image.pathname}`);
   const card = await loadImage(bytes);
   if (path === "/") homeCard = card;
   assert.deepEqual([card.width, card.height], [1200, 630]);
@@ -131,6 +145,7 @@ async function checkPage(path, robots, index) {
   assert.equal(page.primaryImageOfPage.url, image.href);
   if (path === "/") {
     assert.equal(node("WebApplication").name, "Byname");
+    assert.equal(node("WebApplication").image, image.href);
   } else {
     assert.equal(page.breadcrumb.itemListElement.at(-1).item, url);
   }

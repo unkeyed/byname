@@ -8,8 +8,7 @@
   padding-block: var(--docs-top) 42px;
 }
 .docs-main { min-width: 0; }
-.docs-main .eyebrow { margin-bottom: 18px; }
-.docs-main .prose > h1 + p { font-size: 19px; line-height: 1.55; margin-bottom: 24px; }
+.docs-main .prose > p:first-child { font-size: 19px; line-height: 1.55; margin-bottom: 24px; }
 .docs-rail {
   position: sticky;
   top: calc(var(--mast-height) + 26px);
@@ -88,7 +87,7 @@
     height: 54px;
     background: var(--paper);
     border-bottom: 1px solid var(--rule);
-    margin-bottom: 32px;
+    margin-bottom: 20px;
   }
   .docs-menu summary {
     list-style: none;
@@ -129,8 +128,7 @@
   .docs-tools .all-docs { display: inline-flex; min-height: 44px; }
 }
 @media (max-width: 759px) {
-  .docs-main .eyebrow { margin-bottom: 14px; }
-  .docs-main .prose > h1 + p { font-size: 18px; }
+  .docs-main .prose > p:first-child { font-size: 18px; }
   .docs-pager a { font-size: 21px; overflow-wrap: anywhere; }
   .docs-edit a { min-height: 44px; }
 }

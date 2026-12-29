@@ -1,6 +1,6 @@
 ---
 interface Props {
-  type: "alert" | "trend" | "link";
+  type: "alert" | "trend" | "link" | "terminal";
 }
 const { type } = Astro.props;
 ---
@@ -11,6 +11,7 @@ const { type } = Astro.props;
   <g transform="translate(43 22) scale(1.4)">
     {type === "alert" && <path d="M5 10a7 7 0 0 1 14 0v3l2 4H3l2-4zm5 10a2.6 2.6 0 0 0 4 0" />}
     {type === "trend" && <path d="M2 19l7-8 5 4 8-10M15 5h7v7" />}
+    {type === "terminal" && <path d="m4 6 6 6-6 6m8 0h8" />}
     {type === "link" && <path d="m9 15 6-6m-5-2 3-3a5 5 0 0 1 7 7l-3 3m-3 3-3 3a5 5 0 0 1-7-7l3-3" />}
   </g>
 </svg>

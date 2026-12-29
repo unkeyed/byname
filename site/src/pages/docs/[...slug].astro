@@ -1,10 +1,11 @@
 ---
 import Base from "../../layouts/Base.astro";
+import Intro from "../../components/Intro.astro";
 import DocsSidebar from "../../components/DocsSidebar.astro";
 import ReportFigure from "../../components/ReportFigure.astro";
 import Prose from "../../components/Prose.astro";
 import "../../styles/docs.css";
-import { allDocs, headings, html, label, sectionOf } from "../../lib/docs";
+import { allDocs, bodyHtml, headings, label } from "../../lib/docs";
 import { docPage } from "../../lib/pages";
 import { repo } from "../../lib/site";
 
@@ -15,12 +16,12 @@ if (index === -1) return Astro.rewrite("/404");
 const doc = docs[index];
 const previous = docs[index - 1];
 const next = docs[index + 1];
+const titleId = headings(doc).find(h => h.depth === 1)?.slug;
 const toc = headings(doc).filter(h => h.depth === 2);
 const page = docPage(doc);
-const example = doc.id === "scores" ? "this-week" : doc.id === "handled" ? "handled" : undefined;
 // Show the relevant report after the introduction, before the first section.
-const content = html(doc);
-const start = example ? content.indexOf("<h2 ") : -1;
+const content = bodyHtml(doc);
+const start = page.report ? content.indexOf("<h2 ") : -1;
 ---
 <Base page={page} bodyClass="doc-page">
   <div class="wrap docs-layout">
@@ -37,12 +38,14 @@ const start = example ? content.indexOf("<h2 ") : -1;
           </details>
         )}
       </div>
-      <p class="eyebrow">{sectionOf(doc.id)}</p>
+      <Intro section={page.section} guideId={titleId}>
+        <Fragment slot="title">{page.title}</Fragment>
+      </Intro>
       <Prose>
-        {example && start !== -1 ? (
+        {page.report && start !== -1 ? (
           <>
             <Fragment set:html={content.slice(0, start)} />
-            <ReportFigure name={example} />
+            <ReportFigure name={page.report} />
             <Fragment set:html={content.slice(start)} />
           </>
         ) : <Fragment set:html={content} />}

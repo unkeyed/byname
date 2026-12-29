@@ -56,10 +56,11 @@ export function resolve(from: string, href: string, markdown = false): string {
   return `${repo}/blob/main/${path}${suffix}`;
 }
 
-// html is the rendered page body with site links and a hover anchor on
-// every heading below the title.
-export function html(doc: Doc): string {
+// The intro renders the Markdown title and keeps its anchor. Add site links
+// and hover anchors to the rest of the article.
+export function bodyHtml(doc: Doc): string {
   return (doc.rendered?.html ?? "")
+    .replace(/^\s*<h1\b[^>]*>.*?<\/h1>/, "")
     .replace(/href="([^"]+)"/g, (_, href) => `href="${resolve(doc.id, href)}"`)
     .replaceAll("<table>", '<div class="table-scroll" tabindex="0"><table>')
     .replaceAll("</table>", "</table></div>")

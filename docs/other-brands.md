@@ -15,7 +15,7 @@ Right after a check stores an answer, a small model reads it, with the question 
 Byname keeps a brand from that list only when it is not one you track:
 
 - It drops technologies the model names, such as languages, standards and open-source projects with no single vendor.
-- It drops your own brand and every competitor and technology you track, under any spelling: "Northwind Cloud, Inc.", "Northwind Cloud's", "northwind.example" and a name that contains yours, such as "Northwind Cloud Pages", are all you.
+- It drops your own brand and every competitor and technology you track, including spelling variants. If you track Unkey, this covers "Unkey, Inc.", "Unkey’s", "unkey.com" and names that contain the brand, such as "Unkey Compute".
 - It joins the spellings of one brand. "Vercel", "Vercel Inc." and "vercel.com" are one brand, as are two names on the same domain.
 
 A read that fails never fails the check. The answer simply has no other brands until Byname reads it again, an hour later at the earliest and at most three times in all. A read Treg refuses, such as for an empty balance, costs nothing and uses up no try. A reply that is not the list asked for counts as a failed read.

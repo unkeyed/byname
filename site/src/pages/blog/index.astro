@@ -6,7 +6,6 @@ import { childGuides, guide, written } from "../../lib/reading";
 
 const page = guide("/blog");
 const posts = childGuides("blog");
-const diagrams = ["trend", "alert", "link"] as const;
 ---
 <Base page={page}>
   <main id="main">
@@ -15,9 +14,9 @@ const diagrams = ["trend", "alert", "link"] as const;
       <p>Practical guides to tracking AI recommendations, search traffic and the conversations about your product.</p>
     </Intro>
     <div class="wrap posts">
-      {posts.map((post, i) => (
+      {posts.map(post => (
         <article>
-          <Diagram type={diagrams[i % diagrams.length]} />
+          <Diagram type={post.diagram ?? "link"} />
           {post.date && <time datetime={post.date}>{written(post.date)}</time>}
           <h2><a href={post.path}>{post.title}</a></h2>
           <p>{post.description}</p>

@@ -4,34 +4,28 @@ import { screenshots } from "../lib/screenshots";
 
 const views = [
   {
-    id: "answers", title: "Questions", ...screenshots("questions"), docs: "scores",
+    id: "answers", ...screenshots("questions"), docs: "scores",
     description: "Compare rankings across AI apps. Open a question to read the saved answer and follow its sources.",
-    alt: "Three of four answers named Unkey. ChatGPT’s saved answer links to Unkey and Fly.io documentation.",
   },
   {
-    id: "week", title: "This week", ...screenshots("this-week"), docs: "scores",
+    id: "week", ...screenshots("this-week"), docs: "scores",
     description: "See how often AI recommends you, which answers link back and what to work on next.",
-    alt: "Unkey’s weekly dashboard. AI named Unkey in 69% of answers and linked to its site in 34%.",
   },
   {
-    id: "search", title: "Search", ...screenshots("traffic"), docs: "search",
+    id: "search", ...screenshots("traffic"), docs: "search",
     description: "Track clicks, appearances and rankings from Google Search Console and Bing Webmaster Tools.",
-    alt: "Search traffic for Unkey. Google recorded 14,836 clicks and 439,175 appearances over 28 days.",
   },
   {
-    id: "changes", title: "Site changes", ...screenshots("changes"), docs: "changes",
+    id: "changes", ...screenshots("changes"), docs: "changes",
     description: "Compare edited pages with untouched ones after Google crawls them. Results are experimental.",
-    alt: "Site changes in Byname. The API hosting guide is still waiting for Google’s first crawl.",
   },
   {
-    id: "crawlers", title: "AI crawlers", ...screenshots("crawlers"), docs: "crawlers",
+    id: "crawlers", ...screenshots("crawlers"), docs: "crawlers",
     description: "See which pages AI crawlers request to answer questions, build a search index or train a model.",
-    alt: "Unkey’s crawler report separates visits for live questions, search indexing and training.",
   },
   {
-    id: "social", title: "Social", ...screenshots("social"), docs: "social",
+    id: "social", ...screenshots("social"), docs: "social",
     description: "Read public mentions across seven networks. Exclude your team’s accounts from the daily or weekly digest.",
-    alt: "Unkey’s social inbox with 12 new mentions, including a Reddit question about API keys.",
   },
 ];
 ---
