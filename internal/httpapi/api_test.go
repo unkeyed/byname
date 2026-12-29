@@ -299,7 +299,7 @@ func TestErrorStatuses(t *testing.T) {
 		{"agent on an admin route", agent, "GET", "/v1/keys", nil, http.StatusForbidden},
 		{"agent mints a key", agent, "POST", "/v1/keys", map[string]any{"name": "x", "scopes": core.Scopes}, http.StatusForbidden},
 		{"agent on a session route", agent, "GET", "/v1/me", nil, http.StatusForbidden},
-		{"unknown body field", person, "POST", "/v1/invites", map[string]string{"emial": "a@b.co", "role": "viewer"}, http.StatusBadRequest},
+		{"unknown body field", person, "POST", "/v1/invites", map[string]string{"email": "a@b.co", "extra": "unexpected", "role": "viewer"}, http.StatusBadRequest},
 		{"empty body", person, "POST", "/v1/invites", nil, http.StatusBadRequest},
 		{"bad email", person, "POST", "/v1/invites", map[string]string{"email": "nope", "role": "viewer"}, http.StatusBadRequest},
 		{"unknown role", person, "POST", "/v1/invites", map[string]string{"email": "grace@example.com", "role": "owner"}, http.StatusBadRequest},
