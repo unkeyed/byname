@@ -283,23 +283,7 @@ export function Initials({ label, size, className, strong }: { label: string; si
   );
 }
 
-export function Avatar({ src, label, size = 28 }: { src?: string; label: string; size?: number }) {
-  const [failedSrc, setFailedSrc] = useState<string>();
-  if (src && src !== failedSrc) {
-    return (
-      <img
-        src={src}
-        alt=""
-        width={size}
-        height={size}
-        loading="lazy"
-        referrerPolicy="no-referrer"
-        onError={() => setFailedSrc(src)}
-        className="shrink-0 rounded-full bg-subtle object-cover ring-1 ring-line"
-        style={{ width: size, height: size }}
-      />
-    );
-  }
+export function Avatar({ label, size }: { label: string; size: number }) {
   return <Initials label={label} size={size} className="rounded-full" />;
 }
 
