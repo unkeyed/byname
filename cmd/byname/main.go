@@ -41,7 +41,7 @@ var version = "dev" // set by -ldflags at build
 // DATABASE_URL and ENCRYPTION_KEY are required.
 type config struct {
 	DB         *pgxpool.Config  // DATABASE_URL, required
-	DBSizeSet  bool             // DATABASE_URL sets pool_max_conns, which is then used as it is
+	DBSizeSet  bool             // DATABASE_URL explicitly sets the pool budget
 	MigrateDB  *pgxpool.Config  // MIGRATION_DATABASE_URL, optional: migrations run as this role instead of DATABASE_URL's
 	Port       string           // PORT, default 8080 (Unkey sets it)
 	Unkey      auth.UnkeyConfig // UNKEY_ROOT_KEY + UNKEY_API_ID, both or neither
@@ -236,11 +236,18 @@ func loadConfig() (config, error) {
 	// larger unless the URL sets it. An idle connection is closed after a
 	// minute, so a copy holds only what it uses, and each is named, so the
 	// database's own lists show which are Byname's.
-	c.DBSizeSet = strings.Contains(dbURL, "pool_max_conns")
+	// pgxpool consumes its options before returning the connection config.
+	// Use the driver parser to distinguish explicit options from defaults
+	// for both URI and keyword connection strings.
+	conn, err := pgx.ParseConfig(dbURL)
+	if err != nil {
+		return c, errors.New("invalid DATABASE_URL")
+	}
+	_, c.DBSizeSet = conn.RuntimeParams["pool_max_conns"]
 	if !c.DBSizeSet {
 		db.MaxConns = defaultPoolSize
 	}
-	if !strings.Contains(dbURL, "pool_max_conn_idle_time") {
+	if _, set := conn.RuntimeParams["pool_max_conn_idle_time"]; !set {
 		db.MaxConnIdleTime = time.Minute
 	}
 	if db.ConnConfig.RuntimeParams["application_name"] == "" {
