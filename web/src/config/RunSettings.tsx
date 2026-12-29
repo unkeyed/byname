@@ -159,7 +159,10 @@ function Body({
             <Disclosure summary="Change the time of day">
               <label className="block w-36">
                 <span className={labelClass}>Time of day</span>
-                <input type="time" className={cx(inputClass, "tabular-nums")} value={checkTime} onChange={(e) => setCheckTime(e.target.value)} aria-invalid={!!timeError} />
+                <input type="time" className={cx(inputClass, "tabular-nums")} value={checkTime} onChange={(e) => {
+                  setCheckTime(e.target.value);
+                  if (save.isSuccess) save.reset();
+                }} aria-invalid={!!timeError} />
               </label>
               {timeError && <p className="text-xs text-danger">{timeError}</p>}
             </Disclosure>

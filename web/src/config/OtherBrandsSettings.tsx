@@ -26,11 +26,9 @@ function Form({ s }: { s: Settings }) {
   const [logos, setLogos] = useState(s.logos.on);
   const [limit, setLimit] = useState(String(s.logos.month_limit));
   const [minQ, setMinQ] = useState(String(s.find.min_questions));
-  const [saved, setSaved] = useState(false);
   const save = useMutation({
     mutationFn: api.otherBrands.putSettings,
     onSuccess: () => {
-      setSaved(true);
       void qc.invalidateQueries({ queryKey: keys.otherBrandsSettings });
       void qc.invalidateQueries({ queryKey: keys.costs });
       void qc.invalidateQueries({ queryKey: keys.estimate });
@@ -42,7 +40,6 @@ function Form({ s }: { s: Settings }) {
   const badQ = !Number.isInteger(q) || q < 1 || q > 50;
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    setSaved(false);
     if (!bad && !badQ) save.mutate({ find, logos, logo_month_limit: n, min_questions: q });
   };
   const calls = costs.data?.checks.check.calls ?? 0;
@@ -111,7 +108,7 @@ function Form({ s }: { s: Settings }) {
         <ErrorNote error={save.error} />
         {canEdit && (
           <div className="flex flex-wrap items-center justify-end gap-2">
-            <SubmitButton pending={save.isPending} saved={saved} disabled={bad || badQ} />
+            <SubmitButton pending={save.isPending} saved={save.isSuccess && save.variables.find === find && save.variables.logos === logos && save.variables.logo_month_limit === n && save.variables.min_questions === q} disabled={bad || badQ} />
           </div>
         )}
       </form>
