@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -19,24 +20,22 @@ import (
 // and named no wait of its own.
 const retryPause = time.Second
 
-// paidAtOnce is how many pages a round reads through Treg at once, however
-// many hosts it fetches from. A call counts toward the spend cap only once it
-// is stored, so this is also how many calls can be under way when the cap is
-// reached.
 const paidAtOnce = 4
 
 // paidReader reads pages through Treg for one round.
 type paidReader struct {
 	treg engines.Treg
 	job  int64
-	// monthCap is the monthly spend cap, nil for none, and month when the
-	// month it counts began.
 	monthCap *float64
-	month    time.Time
+	loc      *time.Location
 	// stopped is set once Treg refuses a call in a way the round's next call
 	// would meet too.
 	stopped atomic.Bool
 	slots   chan struct{}
+	// A slot can be waiting for its budget check. Only calls admitted
+	// but not yet stored count against the next worker's remaining budget.
+	budget  sync.Mutex
+	pending int
 }
 
 // enter waits for one of the paidAtOnce slots, to be held until the call is
@@ -59,7 +58,39 @@ func (r *paidReader) enter(ctx context.Context, wait time.Duration) bool {
 	return false
 }
 
-func (r *paidReader) leave() { <-r.slots }
+func (r *paidReader) leave() {
+	if r.monthCap != nil {
+		r.budget.Lock()
+		r.pending--
+		r.budget.Unlock()
+	}
+	<-r.slots
+}
+
+// admit reserves the extraction ceiling until the actual charge is stored.
+// Serialize the cheap budget checks, not the HTTP requests to different hosts.
+func (s *Service) admit(ctx context.Context, r *paidReader) (bool, error) {
+	if r.stopped.Load() {
+		return false, nil
+	}
+	if r.monthCap == nil {
+		return true, nil
+	}
+	r.budget.Lock()
+	defer r.budget.Unlock()
+	now := s.o.Now().In(r.loc)
+	start := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, r.loc)
+	var capped bool
+	if err := s.db.QueryRow(ctx, `SELECT coalesce(sum(usd), 0) + $2::int * $3::numeric >= $4::numeric
+		FROM spend WHERE at >= $1`, start, r.pending, engines.PageExtract.MaxCostUSD, *r.monthCap).Scan(&capped); err != nil {
+		return false, err
+	}
+	if capped {
+		return false, nil
+	}
+	r.pending++
+	return true, nil
+}
 
 // tregCall is one finished call, as source_call stores it.
 type tregCall struct {
@@ -85,9 +116,7 @@ func (s *Service) paidReader(ctx context.Context, st config.SettingsView, job in
 	if err != nil || !ok {
 		return nil
 	}
-	loc := st.Schedule().Location
-	local := s.o.Now().In(loc)
-	return &paidReader{treg: treg, job: job, slots: make(chan struct{}, paidAtOnce), monthCap: st.SpendCapMonthUSD, month: time.Date(local.Year(), local.Month(), 1, 0, 0, 0, 0, loc)}
+	return &paidReader{treg: treg, job: job, slots: make(chan struct{}, paidAtOnce), monthCap: st.SpendCapMonthUSD, loc: st.Schedule().Location}
 }
 
 // readThroughTreg reads p, a page its own site did not serve or served
@@ -95,15 +124,6 @@ func (s *Service) paidReader(ctx context.Context, st config.SettingsView, job in
 // the call to record. The call is nil when none was made or, with ctx ended,
 // none finished; the next round then repeats it with the same key.
 func (s *Service) readThroughTreg(ctx context.Context, f *fetcher, r *paidReader, p page) (page, *tregCall, error) {
-	if r.stopped.Load() {
-		return p, nil, nil
-	}
-	if r.monthCap != nil {
-		var spent float64
-		if err := s.db.QueryRow(ctx, `SELECT coalesce(sum(usd), 0)::float8 FROM spend WHERE at >= $1`, r.month).Scan(&spent); err != nil || spent >= *r.monthCap {
-			return p, nil, err
-		}
-	}
 	// The key changes only once a call is recorded, so a call whose answer
 	// was lost to a crash is replayed, and a later refetch pays for a new one.
 	var attempt int

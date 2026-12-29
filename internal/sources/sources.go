@@ -317,6 +317,13 @@ func (s *Service) fetchAll(ctx context.Context, job int64, due []string) (int, e
 				if !paid.enter(ctx, deadline.Sub(s.o.Now())) {
 					return
 				}
+				if ok, err := s.admit(ctx, paid); !ok {
+					<-paid.slots
+					if ctx.Err() == nil {
+						store(p, nil, err)
+					}
+					continue
+				}
 				p, call, err := s.readThroughTreg(ctx, &f, paid, p)
 				if ctx.Err() == nil || call != nil {
 					store(p, call, err)

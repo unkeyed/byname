@@ -237,9 +237,6 @@ func TestAPageStaysUnreadWithoutATokenOrOverTheMonthlyCap(t *testing.T) {
 	})
 }
 
-// More hosts at once must not mean more money at risk: a call counts toward
-// the cap only once it is stored, so the calls under way when the cap is
-// reached are what a round can overspend.
 func TestTheMonthlyCapHoldsHoweverManyHostsAreFetchedAtOnce(t *testing.T) {
 	const pages, underWay = 24, 4
 	e := setup(t)
@@ -270,8 +267,8 @@ func TestTheMonthlyCapHoldsHoweverManyHostsAreFetchedAtOnce(t *testing.T) {
 		t.Errorf("%d reads through Treg at once, want at most %d", n, underWay)
 	}
 	calls := len(e.treg.Calls())
-	if calls < 5 || calls > 5+underWay-1 {
-		t.Errorf("%d Treg calls, want the 5 the cap pays for and at most the %d under way with the last", calls, underWay-1)
+	if calls != 5 {
+		t.Errorf("%d Treg calls, want exactly the 5 the cap pays for including in-flight reads", calls)
 	}
 	if n := e.count(t, `SELECT count(*) FROM source_page WHERE error = 'HTTP 403'`); n != pages-calls {
 		t.Errorf("%d pages kept the site's own answer, want the %d not paid for", n, pages-calls)
