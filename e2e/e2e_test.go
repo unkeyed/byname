@@ -106,11 +106,14 @@ func TestMCPStatus(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	if _, err := connectMCP(ctx, bearer{""}); err == nil {
-		t.Fatal("MCP accepted a session without a token")
-	}
-	if _, err := connectMCP(ctx, bearer{key}); err == nil {
-		t.Fatal("MCP accepted an API key")
+	for _, token := range []string{"", key} {
+		res := do(t, request{method: "POST", path: "/mcp", key: token,
+			body: map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/list"}})
+		res.expect(t, http.StatusUnauthorized)
+		challenge := res.Header.Get("WWW-Authenticate")
+		if !strings.HasPrefix(challenge, "Bearer resource_metadata=") || strings.Contains(challenge, "invalid_token") != (token != "") {
+			t.Fatalf("unexpected MCP challenge %q", challenge)
+		}
 	}
 
 	cs, err := connectMCPWithOAuth(ctx, session)
@@ -252,8 +255,12 @@ func createKey(t *testing.T, session string, scopes ...string) string {
 	}
 	do(t, request{method: "POST", path: "/v1/keys", session: session, body: map[string]any{"name": "e2e " + unique(), "scopes": scopes}}).decodeAs(t, http.StatusCreated, &key)
 	if !strings.HasPrefix(key.Key, "byn_") {
-		t.Fatalf("POST /v1/keys returned key %q, want byn_...", key.Key)
+		t.Fatal("POST /v1/keys returned a key without the expected prefix")
 	}
+	t.Cleanup(func() {
+		// Scope tests may already have revoked the key.
+		do(t, request{method: "DELETE", path: "/v1/keys/current", key: key.Key}).expect(t, http.StatusNoContent, http.StatusUnauthorized)
+	})
 	return key.Key
 }
 
@@ -348,15 +355,6 @@ func call(r request, out any) error {
 	return json.Unmarshal(res.body, out)
 }
 
-func connectMCP(ctx context.Context, rt http.RoundTripper) (*mcp.ClientSession, error) {
-	return mcp.NewClient(&mcp.Implementation{Name: "byname-e2e", Version: "0"}, nil).Connect(ctx, &mcp.StreamableClientTransport{
-		Endpoint:             baseURL + "/mcp",
-		HTTPClient:           &http.Client{Transport: rt, Timeout: 30 * time.Second},
-		DisableStandaloneSSE: true,
-		MaxRetries:           -1,
-	}, nil)
-}
-
 // connectMCPWithOAuth connects the way Claude Code does: the SDK's OAuth
 // client finds Byname's authorization server from the 401, registers, and
 // opens the authorization URL, where the signed-in person approves.
@@ -405,16 +403,6 @@ func approve(authorizeURL, session string) (*mcpauth.AuthorizationResult, error)
 		return nil, err
 	}
 	return &mcpauth.AuthorizationResult{Code: back.Query().Get("code"), State: back.Query().Get("state")}, nil
-}
-
-type bearer struct{ key string }
-
-func (b bearer) RoundTrip(r *http.Request) (*http.Response, error) {
-	if b.key != "" {
-		r = r.Clone(r.Context())
-		r.Header.Set("Authorization", "Bearer "+b.key)
-	}
-	return http.DefaultTransport.RoundTrip(r)
 }
 
 func toolText(res *mcp.CallToolResult) string {
