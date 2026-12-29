@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -131,7 +132,8 @@ func TestTokenURLIsUnderTheEntity(t *testing.T) {
 	if err := e.db.QueryRow(e.ctx, `SELECT crawler_token_hash FROM instance_settings`).Scan(&hash); err != nil {
 		t.Fatal(err)
 	}
-	if bytes.Contains(hash, []byte(tok.Token)) || len(hash) != 32 {
+	want := sha256.Sum256([]byte(tok.Token))
+	if !bytes.Equal(hash, want[:]) {
 		t.Fatalf("stored %x; want only the SHA-256 of the token", hash)
 	}
 }

@@ -174,9 +174,7 @@ func (s *Service) ingestURL(slug string) string {
 
 func (s *Service) RotateToken(ctx context.Context) (Token, error) {
 	b := make([]byte, 24)
-	if _, err := rand.Read(b); err != nil {
-		return Token{}, err
-	}
+	rand.Read(b)
 	t := Token{Token: tokenPrefix + base64.RawURLEncoding.EncodeToString(b)}
 	t.Hint = t.Token[len(t.Token)-4:]
 	var slug string
