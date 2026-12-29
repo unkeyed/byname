@@ -147,13 +147,7 @@ func (u *Users) Sessions(ctx context.Context, cur Current) ([]Session, error) {
 
 func (u *Users) RevokeSession(ctx context.Context, cur Current, id int64) error {
 	tag, err := u.db.Exec(ctx, `DELETE FROM sessions WHERE id = $1 AND user_id = $2`, id, cur.UserID)
-	if err != nil {
-		return err
-	}
-	if tag.RowsAffected() == 0 {
-		return fmt.Errorf("%w: no session %d", core.ErrNotFound, id)
-	}
-	return nil
+	return oneRow(tag, err, fmt.Errorf("%w: no session %d", core.ErrNotFound, id))
 }
 
 func revokeOthers(ctx context.Context, tx pgx.Tx, cur Current) error {

@@ -128,16 +128,13 @@ func (u *Users) FinishTOTP(ctx context.Context, cur Current, handle, code string
 	}
 	var codes []string
 	err = pgx.BeginFunc(ctx, u.db, func(tx pgx.Tx) error {
-		if ok, err := dropChallenge(ctx, tx, handle); err != nil || !ok {
-			return errOr(err, errChallenge)
+		if err := dropChallenge(ctx, tx, handle); err != nil {
+			return err
 		}
 		tag, err := tx.Exec(ctx, `INSERT INTO totp (user_id, secret, last_step) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
 			cur.UserID, u.cfg.Secrets.Seal(secret, totpContext(cur.UserID)), step)
-		if err != nil {
+		if err := oneRow(tag, err, errTOTPEnabled); err != nil {
 			return err
-		}
-		if tag.RowsAffected() == 0 {
-			return errTOTPEnabled
 		}
 		if codes, err = replaceRecoveryCodes(ctx, tx, cur.UserID); err != nil {
 			return err
@@ -147,21 +144,11 @@ func (u *Users) FinishTOTP(ctx context.Context, cur Current, handle, code string
 	return codes, err
 }
 
-func errOr(err, fallback error) error {
-	if err != nil {
-		return err
-	}
-	return fallback
-}
-
 func (u *Users) DisableTOTP(ctx context.Context, cur Current) error {
 	return u.changeMethods(ctx, cur, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `DELETE FROM totp WHERE user_id = $1`, cur.UserID)
-		if err != nil {
+		if err := oneRow(tag, err, errNoTOTP); err != nil {
 			return err
-		}
-		if tag.RowsAffected() == 0 {
-			return errNoTOTP
 		}
 		_, err = tx.Exec(ctx, `DELETE FROM recovery_codes WHERE user_id = $1`, cur.UserID)
 		return err
@@ -255,21 +242,15 @@ func checkCode(ctx context.Context, db dbtx, secrets *secretbox.Box, userID int6
 			return "", errBadCode
 		}
 		tag, err := db.Exec(ctx, `UPDATE totp SET last_step = $2 WHERE user_id = $1 AND last_step < $2`, userID, step)
-		if err != nil {
+		if err := oneRow(tag, err, errBadCode); err != nil {
 			return "", err
-		}
-		if tag.RowsAffected() == 0 {
-			return "", errBadCode
 		}
 		return MethodTOTP, nil
 	}
 	tag, err := db.Exec(ctx, `DELETE FROM recovery_codes WHERE user_id = $1 AND code_hash = $2`,
 		userID, hashToken(normalizeRecoveryCode(code)))
-	if err != nil {
+	if err := oneRow(tag, err, errBadCode); err != nil {
 		return "", err
-	}
-	if tag.RowsAffected() == 0 {
-		return "", errBadCode
 	}
 	return MethodRecovery, nil
 }

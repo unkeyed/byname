@@ -637,11 +637,8 @@ func (o *OAuthServer) RevokeApp(ctx context.Context, id string) error {
 	}
 	return pgx.BeginFunc(ctx, o.db, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `SELECT FROM oauth_grants WHERE id = $1`, n)
-		if err != nil {
+		if err := oneRow(tag, err, fmt.Errorf("%w: no connected app %s", core.ErrNotFound, id)); err != nil {
 			return err
-		}
-		if tag.RowsAffected() == 0 {
-			return fmt.Errorf("%w: no connected app %s", core.ErrNotFound, id)
 		}
 		return revokeGrant(ctx, tx, n)
 	})

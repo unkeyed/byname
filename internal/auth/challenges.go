@@ -79,8 +79,8 @@ func scanChallenge(row pgx.Row, out any) error {
 }
 
 // dropChallenge deletes a peeked challenge once its step succeeded. It
-// reports false when another request used it first.
-func dropChallenge(ctx context.Context, db dbtx, handle string) (bool, error) {
+// returns errChallenge when another request used it first.
+func dropChallenge(ctx context.Context, db dbtx, handle string) error {
 	tag, err := db.Exec(ctx, `DELETE FROM auth_challenges WHERE handle_hash = $1`, hashToken(handle))
-	return tag.RowsAffected() == 1, err
+	return oneRow(tag, err, errChallenge)
 }

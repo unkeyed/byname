@@ -115,8 +115,8 @@ func (u *Users) openSession(ctx context.Context, p pendingLogin, handle, second 
 		method := p.First
 		if handle != "" {
 			method += "+" + second
-			if ok, err := dropChallenge(ctx, tx, handle); err != nil || !ok {
-				return errOr(err, errChallenge)
+			if err := dropChallenge(ctx, tx, handle); err != nil {
+				return err
 			}
 		}
 		if p.Link != nil {

@@ -245,13 +245,7 @@ func (k *dbKeys) Revoke(ctx context.Context, id string) error {
 		return core.ErrNotFound
 	}
 	tag, err := k.db.Exec(ctx, `UPDATE api_keys SET revoked_at = coalesce(revoked_at, now()) WHERE id = $1`, n)
-	if err != nil {
-		return err
-	}
-	if tag.RowsAffected() == 0 {
-		return core.ErrNotFound
-	}
-	return nil
+	return oneRow(tag, err, core.ErrNotFound)
 }
 
 func (k *dbKeys) RevokeCreatedBy(ctx context.Context, tx pgx.Tx, userID int64) error {

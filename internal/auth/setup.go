@@ -180,11 +180,8 @@ func (u *Users) claimRecovery(ctx context.Context, tx pgx.Tx, tokenHash []byte, 
 		return 0, fmt.Errorf("%w: this recovery link is for another account; sign in with the email it was issued for", core.ErrInvalid)
 	}
 	tag, err := tx.Exec(ctx, `DELETE FROM setup_tokens WHERE token_hash = $1 AND user_id = $2`, tokenHash, g.userID)
-	if err != nil {
+	if err := oneRow(tag, err, errSetupClosed); err != nil {
 		return 0, err
-	}
-	if tag.RowsAffected() == 0 {
-		return 0, errSetupClosed
 	}
 	if _, err := tx.Exec(ctx, `UPDATE users SET webauthn_handle = coalesce(webauthn_handle, $2) WHERE id = $1`, g.userID, handle); err != nil {
 		return 0, err
