@@ -135,7 +135,10 @@ func TestOtherBrandsToolsOverMCP(t *testing.T) {
 		}
 	}
 	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "track_brand", Arguments: map[string]any{"id": 1}})
-	if err != nil || !res.IsError {
-		t.Fatalf("track_brand over a results:read connection: %v %+v, want a tool error", err, res)
+	if err != nil || !res.IsError || len(res.Content) == 0 {
+		t.Fatalf("track_brand: %v %+v, want a scope error", err, res)
+	}
+	if msg, ok := res.Content[0].(*mcp.TextContent); !ok || !strings.Contains(msg.Text, "needs the config:write scope") {
+		t.Fatalf("track_brand returned %v, want a config:write scope error", res.Content[0])
 	}
 }
