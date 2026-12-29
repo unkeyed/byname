@@ -7,8 +7,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -50,7 +48,7 @@ type fakeBluesky struct {
 }
 
 func newFakeBluesky(t *testing.T) *fakeBluesky {
-	body := socialtest.Naming(t, fixture(t, "bluesky.searchPosts.json"))
+	body := socialtest.Naming(t, socialtest.Fixture(t, "bluesky.searchPosts.json"))
 	f := &fakeBluesky{}
 	f.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
@@ -84,15 +82,6 @@ func (f *fakeBluesky) count() int {
 	return len(f.calls)
 }
 
-func fixture(t *testing.T, name string) []byte {
-	t.Helper()
-	b, err := os.ReadFile(filepath.Join("testdata", name))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return b
-}
-
 type env struct {
 	t    *testing.T
 	ctx  context.Context
@@ -112,7 +101,7 @@ func newEnv(t *testing.T, token bool) *env {
 	t.Helper()
 	e := &env{t: t, ctx: context.Background(), db: testdb.New(t), treg: tregtest.New(t), bsky: newFakeBluesky(t), now: time.Date(2026, 11, 18, 12, 0, 0, 0, time.UTC)}
 	for tool, file := range tregFixtures {
-		e.treg.SetBody(tool, socialtest.Naming(t, fixture(t, file)))
+		e.treg.SetBody(tool, socialtest.Naming(t, socialtest.Fixture(t, file)))
 	}
 	e.cfg = config.New(e.db, config.Options{Secrets: secretbox.ForTest(), TregBaseURL: e.treg.URL})
 	if _, err := e.cfg.PutSettings(e.ctx, checkstest.Settings()); err != nil {
@@ -260,7 +249,7 @@ func TestFetchStoresEachPostOnce(t *testing.T) {
 
 	e.treg.Reset()
 	e.now = e.now.Add(6 * time.Hour)
-	x := strings.Replace(string(fixture(t, "anyapi.x.search.posts.json")), `"likeCount": 0,`, `"likeCount": 31,`, 1)
+	x := strings.Replace(string(socialtest.Fixture(t, "anyapi.x.search.posts.json")), `"likeCount": 0,`, `"likeCount": 31,`, 1)
 	x = string(socialtest.Naming(t, []byte(x)))
 	e.treg.SetBody("anyapi.x.search.posts", []byte(x))
 	e.fetch()

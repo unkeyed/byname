@@ -2,25 +2,16 @@ package social
 
 import (
 	"net/url"
-	"os"
-	"path/filepath"
 	"reflect"
 	"testing"
 	"time"
+
+	"github.com/unkeyed/byname/internal/social/socialtest"
 )
 
 func ptr(n int) *int { return &n }
 
 var callAt = time.Date(2026, 11, 22, 12, 0, 0, 0, time.UTC)
-
-func readFixture(t *testing.T, name string) []byte {
-	t.Helper()
-	b, err := os.ReadFile(filepath.Join("testdata", name))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return b
-}
 
 // Each network's parser reads its fixture into posts: the example Treg's
 // catalog captured for its tool (<tool>.json, saved verbatim), a synthetic
@@ -60,7 +51,7 @@ func TestParsersReadTheirFixtures(t *testing.T) {
 	}
 	for _, c := range cases {
 		sp, _ := lookup(c.network)
-		page, err := sp.parse(readFixture(t, c.fixture), callAt)
+		page, err := sp.parse(socialtest.Fixture(t, c.fixture), callAt)
 		if err != nil {
 			t.Fatalf("%s: %v", c.fixture, err)
 		}
