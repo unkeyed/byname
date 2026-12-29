@@ -339,12 +339,18 @@ func TestBingRefusals(t *testing.T) {
 	}
 }
 
-func TestOneProviderFailingNeverHoldsUpAnother(t *testing.T) {
+func connectedProviders(t *testing.T) *env {
+	t.Helper()
 	e := newEnv(t)
 	e.seedBing()
 	e.fake.SetRows(domainProperty, site(e.day(1), 5, 50))
 	e.connectServiceAccount(domainProperty)
 	e.connectBing()
+	return e
+}
+
+func TestOneProviderFailingNeverHoldsUpAnother(t *testing.T) {
+	e := connectedProviders(t)
 	e.fake.FailQueriesFrom(e.day(1))
 	if err := e.svc.SyncIfDue(e.ctx); !errors.Is(err, core.ErrUpstream) || !strings.Contains(err.Error(), "Google") {
 		t.Fatalf("a round where Google fails: %v", err)
@@ -355,11 +361,7 @@ func TestOneProviderFailingNeverHoldsUpAnother(t *testing.T) {
 }
 
 func TestFailedBingSyncRetriesAfterOneHour(t *testing.T) {
-	e := newEnv(t)
-	e.seedBing()
-	e.fake.SetRows(domainProperty, site(e.day(1), 5, 50))
-	e.connectServiceAccount(domainProperty)
-	e.connectBing()
+	e := connectedProviders(t)
 	e.bing.Refuse("GetQueryStats", 4)
 	if err := e.svc.SyncIfDue(e.ctx); !errors.Is(err, core.ErrUpstream) || !strings.Contains(err.Error(), "Bing") {
 		t.Fatalf("a round where Bing throttles: %v", err)
