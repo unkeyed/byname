@@ -13,7 +13,7 @@ export const GET: APIRoute = async () => {
     "",
     "> Byname is a self-hosted, open source AI visibility tracker for answer engine optimization (AEO) and generative engine optimization (GEO). It records the brands, positions, links and provider cost for each answer to a buyer’s question.",
     "",
-    "Byname supports 12 AI apps and tools. It labels real app answers, checks of the models behind coding tools, and API stand-ins separately. ChatGPT, Gemini and Google AI Mode are enabled by default. Claude and Perplexity use stand-ins.",
+    "Byname supports 12 AI apps and tools. It labels real app answers, checks of the models behind coding tools, and API stand-ins separately. Byname selects ChatGPT, Gemini and Google AI Mode by default where they are available in your market. Claude and Perplexity use stand-ins.",
     "",
     "This week compares the latest scores with your normal range. In AI answers, review missed questions, read cited sources, create a writing brief and track whether later answers link to a page you published. In Search, inspect Google and Bing traffic separately, compare changed pages with untouched pages and see which AI crawlers fetched your site. In Social, review mentions across seven networks. Only relevant posts count in reports and digests.",
     "",
