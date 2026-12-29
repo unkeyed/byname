@@ -92,3 +92,36 @@ jobs:
         if: steps.scope.outputs.web != 'false'
       - run: npm run build
         if: steps.scope.outputs.web != 'false'
+      - run: npx playwright install --with-deps chromium webkit
+        if: steps.scope.outputs.web != 'false'
+      - run: npm run check-ui
+        if: steps.scope.outputs.web != 'false'
+
+  site:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: site
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - id: scope
+        if: github.event_name == 'pull_request'
+        shell: bash
+        working-directory: .
+        run: git diff --no-renames --name-only -z HEAD^1 HEAD | bash .github/ci-scope.sh >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4
+        if: steps.scope.outputs.site != 'false'
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      - run: npm ci
+        if: steps.scope.outputs.site != 'false'
+      - run: npm run build
+        if: steps.scope.outputs.site != 'false'
+      - run: npx playwright install --with-deps chromium webkit
+        if: steps.scope.outputs.site != 'false'
+      - run: npm run check-ui
+        if: steps.scope.outputs.site != 'false'

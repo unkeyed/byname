@@ -40,7 +40,7 @@ To try checks without paying for calls, point Byname at a fake Treg with `TREG_B
 
 ## Check your change
 
-CI runs these on every pull request:
+CI runs lint on every pull request and selects the remaining checks based on the files that changed. A push to main runs them all.
 
 ```sh
 make lint                 # gofmt, go vet (also on the e2e package), the web unit tests and the repo's grep rules
@@ -83,6 +83,11 @@ npm run build   # or npm run dev to preview at localhost:4321
 ```
 
 The build generates social cards and crawls the standalone site on a temporary loopback port. Run `npm run check-seo` in `site/` to recheck the last build. It checks the sitemap, crawler access, internal links, metadata, structured data and image sizes without contacting production.
+
+After building, run `npx playwright install chromium webkit` once in `site/` or `web/`, then `npm run check-ui` in each directory you built. On a fresh Linux host, add `--with-deps` to the install command. Both suites start a local server.
+
+- The site checks menus, the guide outline and the screenshot viewer. Changes to `site/` or `docs/` run these checks in CI.
+- The app checks the entity switcher, navigation, report tabs and team controls with fixture responses. Changes to `web/` run these checks in CI.
 
 For a new post or comparison, add its title, summary and dates to `site/src/lib/reading.ts`. Set each guide’s preview title and optional report screenshot in `site/src/lib/pages.ts`. Each entry in `cardLines` is one line of the social card. The last line appears in blue.
 
