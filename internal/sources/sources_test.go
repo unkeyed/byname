@@ -228,6 +228,29 @@ func TestLimits(t *testing.T) {
 	}
 }
 
+func TestRoundStopsWhenRobotsUsesRemainingTime(t *testing.T) {
+	e := setup(t)
+	var requests atomic.Int32
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		if r.URL.Path != "/robots.txt" {
+			t.Errorf("started %s after the deadline", r.URL.Path)
+		}
+		http.NotFound(w, r)
+	})
+	a, b := httptest.NewServer(handler), httptest.NewServer(handler)
+	t.Cleanup(a.Close)
+	t.Cleanup(b.Close)
+	e.cite(t, a.URL+"/a", b.URL+"/b")
+	svc := sources.New(e.db, e.config, sources.Options{
+		AllowPrivate: true, Hosts: 1, RoundTime: time.Second,
+		Now: func() time.Time { return e.now.Add(time.Duration(requests.Load()) * time.Second) },
+	})
+	if n, err := svc.Run(ctx); err != nil || n != 0 || requests.Load() != 1 {
+		t.Fatalf("Run = %d, %v, requests = %d, want only the first robots request", n, err, requests.Load())
+	}
+}
+
 func TestPublicClientRedirectLimit(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/" {

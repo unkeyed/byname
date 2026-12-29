@@ -269,7 +269,7 @@ func (s *Service) fetchAll(ctx context.Context, job int64, due []string) (int, e
 	}
 
 	deadline := s.o.Now().Add(s.o.RoundTime)
-	over := func() bool { return ctx.Err() != nil || s.o.Now().After(deadline) }
+	over := func() bool { return ctx.Err() != nil || !s.o.Now().Before(deadline) }
 	// A host holds a slot while it is asked for a page and gives it up for
 	// the pause before the next, so hosts with many pages do not keep the
 	// others out. Slots go to whoever has waited longest.
@@ -296,6 +296,9 @@ func (s *Service) fetchAll(ctx context.Context, job int64, due []string) (int, e
 				}
 				if !known {
 					o.rules, o.err = f.robots(ctx, &url.URL{Scheme: c.at.Scheme, Host: c.at.Host})
+					if over() {
+						return
+					}
 					origins[c.at.Scheme] = o
 				}
 				var p page
