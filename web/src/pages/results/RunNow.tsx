@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "react-router";
 import { api, type Run, type RunStatus } from "../../api";
 import { appCount, checkPrice, nextCheckPhrase } from "../../checks";
 import { useToast } from "../../components/Toaster";
-import { isOpen, keys, useCosts, useRuns, useSettings } from "../../queries";
-import { Badge, Button, Dialog, DialogBody, ErrorNote, Icon, Pending, Spinner, type Tone } from "../../ui";
+import { isOpen, keys, useCan, useCosts, useRuns, useSettings } from "../../queries";
+import { Badge, Button, buttonClass, Dialog, DialogBody, ErrorNote, Icon, Pending, Spinner, type Tone } from "../../ui";
 
 export const runStatus: Record<RunStatus, { label: string; tone: Tone }> = {
   queued: { label: "Queued", tone: "info" },
@@ -91,26 +92,44 @@ export function RunNowButton({ variant = "primary", label = "Check now" }: { var
 function ConfirmCheck({ onConfirm, onCancel, pending, error }: { onConfirm: () => void; onCancel: () => void; pending: boolean; error: unknown }) {
   const costs = useCosts();
   const settings = useSettings();
+  const canEdit = useCan("config:write");
   if (costs.isPending || settings.isPending) return <Pending />;
   const c = costs.data;
   const s = settings.data;
   const e = c?.checks.check;
   const price = c ? checkPrice(c) : null;
+  if (e && (!e.questions || !e.pairs)) {
+    return (
+      <DialogBody>
+        <p className="text-sm">
+          {e.questions ? "A check needs an active AI app and model." : "A check needs at least one question."}
+          {!canEdit && " Ask an editor or admin to finish setup."}
+        </p>
+        <div className="mt-4 flex justify-end gap-2">
+          <Button variant="ghost" onClick={onCancel}>Close</Button>
+          {canEdit && (
+            <Link to={e.questions ? "/settings/ai-apps" : "/settings/questions"} onClick={onCancel} className={buttonClass({ variant: "primary" })}>
+              {e.questions ? "Choose AI apps" : "Add questions"}
+            </Link>
+          )}
+        </div>
+      </DialogBody>
+    );
+  }
   return (
     <DialogBody>
       <div className="space-y-3 text-sm">
         {e && price ? (
           <p>
             Ask your {e.questions} {e.questions === 1 ? "question" : "questions"} in {appCount(c)} {appCount(c) === 1 ? "AI app" : "AI apps"}
-            {e.samples > 1 && `, ${e.samples} times each,`} now? That is {e.calls} answers, {price.amount}.
+            {e.samples > 1 && `, ${e.samples} times each,`} now? That is {e.calls} {e.calls === 1 ? "answer" : "answers"}{price.amount && `, ${price.amount}`}.
             {price.unknown && <span className="text-muted"> {price.unknown}</span>}
           </p>
         ) : (
           <p>Ask every question in every AI app you chose now?</p>
         )}
         <p className="text-muted">
-          {s?.next_check ? `Your next scheduled check still runs ${nextCheckPhrase(s.next_check)}.` : s?.checks_paused ? "Scheduled checks stay paused." : "This does not change the schedule."} Treg bills you for
-          the answers, not Byname.
+          {s?.next_check ? `Your next scheduled check still runs ${nextCheckPhrase(s.next_check)}.` : s?.checks_paused ? "Scheduled checks stay paused." : "This does not change the schedule."} Your providers bill you for the answers.
         </p>
         <ErrorNote error={costs.error ?? error} />
         <div className="flex justify-end gap-2 pt-1">

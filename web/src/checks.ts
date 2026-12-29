@@ -1,4 +1,5 @@
 import type { Costs, SettingsView, UpcomingCheck as NextCheck } from "./api";
+import { missingEstimate } from "./config/costs";
 import { money } from "./money";
 
 const weekday = new Intl.DateTimeFormat(undefined, { weekday: "long" });
@@ -25,8 +26,10 @@ export function scheduleLine(s: SettingsView | undefined): string {
 }
 
 /** One check's price in words: "about $0.38", with what it leaves out when some app/model pairs have no price yet. */
-export function checkPrice(c: Costs): { amount: string; unknown: string | null } {
+export function checkPrice(c: Costs) {
   const e = c.checks.check;
+  const missing = missingEstimate(e);
+  if (missing) return { amount: null, unknown: missing };
   return {
     amount: money(e.known_usd, "about"),
     unknown: e.unknown_pairs > 0 ? `${e.unknown_pairs === 1 ? "One app/model pair has" : `${e.unknown_pairs} app/model pairs have`} no price yet, so it may cost more.` : null,

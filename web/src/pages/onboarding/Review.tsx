@@ -8,6 +8,7 @@ import { keys, useBrands, useCosts, useOnboarding, useSearchProviders, useQuesti
 import { Badge, Button, buttonClass, Card, CardHeader, ErrorNote, Icon, Pending, RelativeTime, ScrollX, SteadyLabel, useLoading } from "../../ui";
 import { nextCheckPhrase } from "../../checks";
 import { modelLabel } from "../../config/appSelection";
+import { missingEstimate } from "../../config/costs";
 import { SpendCapNote } from "../../config/AppSummary";
 import { Disclosure } from "../../config/forms";
 import { FidelityBadge, routeInfo } from "../../config/WherePeopleAsk";
@@ -79,7 +80,7 @@ export function Review({ nav }: { nav: StepNav }) {
   const next = onboarding.data?.first_scheduled_check ?? null;
   const est = c.checks.check;
   const apps = surfaces.data.filter((app) => est.rows.some((row) => row.surface === app.key));
-  const priceKnown = est.unknown_pairs < est.pairs;
+  const missingPrice = missingEstimate(est);
   const socialMonth = c.social.month_usd;
   const cap = s.spend_cap_month_usd ?? (s.onboarded_at ? null : c.default_month_cap_usd);
   const synced = engines.data?.filter((e) => e.connected && e.site) ?? [];
@@ -90,19 +91,21 @@ export function Review({ nav }: { nav: StepNav }) {
         <CardHeader title="What it costs" description="These estimates use your selected apps, models and schedule. Your providers bill you per answer." />
         <div className="space-y-3 border-t border-line px-4 py-3 text-sm">
           <p className="text-base font-semibold tabular-nums first-letter:uppercase">
-            {priceKnown ? <>{money(est.known_usd, "about")} per check{!c.checks.paused && <>, {money(c.checks.month_usd, "about")} per month</>}</> : "Check estimate unavailable"}
+            {missingPrice ?? <>{money(est.known_usd, "about")} per check{!c.checks.paused && <>, {money(c.checks.month_usd, "about")} per month</>}</>}
           </p>
           <p className="text-muted">
-            Each check asks {plural(est.questions, "question")} across {plural(apps.length, "AI app")}
-            {est.samples > 1 && `, ${est.samples} times each`}, for {plural(est.calls, "answer")} in all.
-            {est.pairs > apps.length && " Each selected model answers separately."}
+            {est.calls > 0 && <>
+              Each check asks {plural(est.questions, "question")} across {plural(apps.length, "AI app")}
+              {est.samples > 1 && `, ${est.samples} times each`}, for {plural(est.calls, "answer")} in all.
+              {est.pairs > apps.length && " Each selected model answers separately."}
+            </>}
             {c.checks.paused ? " Scheduled checks are paused." : ` Checks run ${s.check_every_days === 1 ? "daily" : `every ${s.check_every_days} days`}.`}
             {socialMonth > 0 && <> Social mentions add {money(socialMonth, "about")} per month.</>}
-            {est.unknown_pairs > 0 && <span className="text-warn"> Some answer prices are unavailable. Your provider may charge for those answers separately.</span>}
+            {!missingPrice && est.unknown_pairs > 0 && <span className="text-warn"> Some answer prices are unavailable. Your provider may charge for those answers separately.</span>}
           </p>
           {est.find_brands && (
             <p className="text-muted">
-              Finding other brands in the answers costs {money(est.find_brands.cost_usd, "about")} per check{priceKnown && ", included above"}.
+              Finding other brands in the answers costs {money(est.find_brands.cost_usd, "about")} per check{!missingPrice && ", included above"}.
               Logos for those brands cost {money(c.other_brands.logos.cost_per_brand_usd, "about")} each, once, at most {c.other_brands.logos.month_limit} new brands a month. Both can be turned off in Settings &gt; Competitors.
             </p>
           )}

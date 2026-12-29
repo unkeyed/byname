@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../api";
 import { BrandForm } from "../../config/BrandForm";
+import { count } from "../../config/AppSummary";
 import { BrandTable } from "../../config/BrandTable";
 import { OtherBrandsSettings } from "../../config/OtherBrandsSettings";
 import { CredentialForm, ProviderKeyList, testTone, useCredentials } from "../../config/Credentials";
@@ -259,16 +260,23 @@ function MonthSpend() {
         <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-[auto_1fr]">
           <dt className="text-muted">One check</dt>
           <dd className="first-letter:uppercase">
-            {price.amount}: {e.questions} questions in {appCount(c)} AI apps{e.samples > 1 && `, ${e.samples} times each`}, {e.calls} answers
-            {e.find_brands ? `, with ${money(e.find_brands.cost_usd)} to read them for other brands.` : "."}
+            {price.amount && <>
+              {price.amount} for {count(e.questions, "question")} in {count(appCount(c), "AI app")}{e.samples > 1 && `, ${e.samples} times each`}, {count(e.calls, "answer")}
+              {e.find_brands ? `, with ${money(e.find_brands.cost_usd)} to read them for other brands.` : "."}
+            </>}
             {price.unknown && <span className="text-muted"> {price.unknown}</span>}
           </dd>
-          <dt className="text-muted">Expected this month</dt>
-          <dd className="first-letter:uppercase">
-            {money(c.month_estimate_usd, "about")}:{" "}
-            {c.checks.paused ? "no scheduled checks while paused" : `${money(c.checks.month_usd)} for a check every ${c.checks.check_every_days === 1 ? "day" : `${c.checks.check_every_days} days`}`}
-            {c.social.enabled ? `, plus ${money(c.social.month_usd)} for social searches` : ", with social searches off"}.
-          </dd>
+          {price.amount || c.checks.paused ? <>
+            <dt className="text-muted">Expected this month</dt>
+            <dd className="first-letter:uppercase">
+              {money(c.month_estimate_usd, "about")}:{" "}
+              {c.checks.paused ? "no scheduled checks while paused" : `${money(c.checks.month_usd)} for a check every ${c.checks.check_every_days === 1 ? "day" : `${c.checks.check_every_days} days`}`}
+              {c.social.enabled ? `, plus ${money(c.social.month_usd)} for social searches` : ", with social searches off"}.
+            </dd>
+          </> : c.social.enabled && <>
+            <dt className="text-muted">Social searches</dt>
+            <dd className="first-letter:uppercase">{money(c.social.month_usd, "about")} per month.</dd>
+          </>}
         </dl>
       </div>
     </Card>

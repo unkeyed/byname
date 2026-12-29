@@ -1,3 +1,13 @@
+import type { Estimate } from "../api";
+
+/** An incomplete setup or missing rates should never look like a free check. */
+export function missingEstimate(e: Pick<Estimate, "questions" | "pairs" | "unknown_pairs">) {
+  if (!e.questions) return "Add questions to see the cost per check.";
+  if (!e.pairs) return "Choose an AI app and any required models to see the cost per check.";
+  if (e.unknown_pairs === e.pairs) return "Prices are unavailable for the selected models.";
+  return null;
+}
+
 /** The average calendar month, as internal/config counts it. */
 const daysPerMonth = 365.25 / 12;
 
