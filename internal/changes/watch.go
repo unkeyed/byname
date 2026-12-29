@@ -13,7 +13,7 @@ import (
 )
 
 // recrawl inspects each page with a change Google has not crawled since,
-// the oldest change first, up to what is left of the day's inspections.
+// uninspected pages first, then those waiting longest since their last check.
 // When Google's last crawl is after a change's merge, that crawl is the
 // change's first crawl, and its interim and verdict days follow from its
 // date in the instance's time zone. Google reports only the latest crawl,
@@ -27,7 +27,9 @@ func (s *Service) recrawl(ctx context.Context, st instanceSettings) error {
 	if err := s.db.QueryRow(ctx, `SELECT count(*) FROM url_inspection WHERE checked_at >= $1`, dayStart(s.now())).Scan(&used); err != nil {
 		return err
 	}
-	rows, err := s.db.Query(ctx, `SELECT url FROM change WHERE first_crawl_at IS NULL GROUP BY url ORDER BY min(merged_at), url LIMIT $1`, max(s.cap-used, 0))
+	rows, err := s.db.Query(ctx, `SELECT c.url FROM change c WHERE first_crawl_at IS NULL GROUP BY c.url
+		ORDER BY (SELECT max(i.checked_at) FROM url_inspection i WHERE i.url = c.url) NULLS FIRST,
+			min(merged_at), c.url LIMIT $1`, max(s.cap-used, 0))
 	if err != nil {
 		return err
 	}

@@ -239,6 +239,7 @@ func TestRecrawlSetsTheDatesInTheInstanceTimeZone(t *testing.T) {
 	e.seedChange(pricing, merged)
 	e.seedChange(blog, merged.Add(time.Hour))
 	e.seedChange(docs, merged.Add(2*time.Hour))
+	e.seedChange(site+"later", merged.Add(3*time.Hour))
 	// 03:30 UTC on Nov 20 is 22:30 on Nov 19 in New York.
 	e.google.SetInspection(pricing, searchtest.Inspection{Verdict: "PASS", CoverageState: "Submitted and indexed", LastCrawl: time.Date(2026, 11, 20, 3, 30, 0, 0, time.UTC)})
 	// Crawled before the merge: not the crawl that counts.
@@ -274,11 +275,15 @@ func TestRecrawlSetsTheDatesInTheInstanceTimeZone(t *testing.T) {
 		t.Fatal("docs was inspected past the daily cap")
 	}
 
-	// The next day's sync frees the quota, and the next tick inspects what is left.
+	// Both uninspected URLs get a turn before the unresolved blog page.
+	e.google.SetInspection(site+"later", searchtest.Inspection{Verdict: "PASS", LastCrawl: merged.Add(48 * time.Hour)})
 	e.now = e.now.Add(24 * time.Hour)
 	e.syncCompleted()
 	if err := cap2.Tick(e.ctx); err != nil {
 		t.Fatal(err)
+	}
+	if e.count("SELECT count(*) FROM url_inspection WHERE url = $1", site+"later") != 1 {
+		t.Fatal("unresolved blog page crowded out the last uninspected URL")
 	}
 	d, err := e.svc.Get(e.ctx, byURL[docs].ID)
 	if err != nil || d.FirstCrawlAt == nil || *d.InterimOn != "2026-12-07" || len(d.Inspections) != 1 || d.Timeline[len(d.Timeline)-1].Kind != "verdict" {
