@@ -267,11 +267,7 @@ paths:
       security:
         - session: [admin]
       parameters:
-        - name: slug
-          in: path
-          required: true
-          schema:
-            type: string
+        - $ref: "#/components/parameters/entitySlug"
       requestBody:
         required: true
         content:
@@ -315,11 +311,7 @@ paths:
       security:
         - session: [admin]
       parameters:
-        - name: slug
-          in: path
-          required: true
-          schema:
-            type: string
+        - $ref: "#/components/parameters/entitySlug"
       responses:
         "204":
           description: Deleted.
@@ -3712,11 +3704,7 @@ paths:
           $ref: "#/components/responses/Unavailable"
   /v1/keys/{id}:
     parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: string
+      - $ref: "#/components/parameters/stringId"
     delete:
       tags: [settings]
       operationId: revokeKey
@@ -3774,11 +3762,7 @@ paths:
           $ref: "#/components/responses/Unavailable"
   /v1/apps/{id}:
     parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: string
+      - $ref: "#/components/parameters/stringId"
     delete:
       tags: [settings]
       operationId: revokeApp
@@ -4395,12 +4379,7 @@ paths:
           $ref: "#/components/responses/Unavailable"
   /v1/account/identities/{provider}:
     parameters:
-      - name: provider
-        in: path
-        required: true
-        schema:
-          type: string
-          enum: [google, github, oidc]
+      - $ref: "#/components/parameters/signInProvider"
     delete:
       tags: [account]
       operationId: unlinkIdentity
@@ -4849,12 +4828,7 @@ paths:
           $ref: "#/components/responses/Unavailable"
   /auth/oauth/{provider}/start:
     parameters:
-      - name: provider
-        in: path
-        required: true
-        schema:
-          type: string
-          enum: [google, github, oidc]
+      - $ref: "#/components/parameters/signInProvider"
       - name: intent
         in: query
         description: login (default), link or reauth (signed in), setup or invite (with token).
@@ -4883,12 +4857,7 @@ paths:
           $ref: "#/components/responses/Unavailable"
   /auth/oauth/{provider}/callback:
     parameters:
-      - name: provider
-        in: path
-        required: true
-        schema:
-          type: string
-          enum: [google, github, oidc]
+      - $ref: "#/components/parameters/signInProvider"
     get:
       tags: [auth]
       operationId: oauthCallback
@@ -4989,11 +4958,7 @@ paths:
                     type: string
   /auth/setup/{token}:
     parameters:
-      - name: token
-        in: path
-        required: true
-        schema:
-          type: string
+      - $ref: "#/components/parameters/token"
     get:
       tags: [auth]
       operationId: checkSetup
@@ -5017,11 +4982,7 @@ paths:
           $ref: "#/components/responses/Unavailable"
   /auth/invites/{token}:
     parameters:
-      - name: token
-        in: path
-        required: true
-        schema:
-          type: string
+      - $ref: "#/components/parameters/token"
     get:
       tags: [auth]
       operationId: getInvite
@@ -5131,6 +5092,31 @@ components:
       name: byname_session
       description: Set by a completed sign-in under /auth. Unsafe cross-site browser requests are rejected.
   parameters:
+    entitySlug:
+      name: slug
+      in: path
+      required: true
+      schema:
+        type: string
+    stringId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+    token:
+      name: token
+      in: path
+      required: true
+      schema:
+        type: string
+    signInProvider:
+      name: provider
+      in: path
+      required: true
+      schema:
+        type: string
+        enum: [google, github, oidc]
     id:
       name: id
       in: path
