@@ -1,5 +1,4 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type ComponentType, type ReactNode } from "react";
-import { Link } from "react-router";
 import { ApiError } from "./api";
 import observatory from "./assets/observatory.webp";
 import observatorySmall from "./assets/observatory-512.webp";
@@ -716,22 +715,6 @@ export function PageHeader({ title, context, children, tabs }: { title: ReactNod
         {nav?.end && <div className="flex shrink-0">{nav.end}</div>}
       </div>
     </header>
-  );
-}
-
-export function Crumbs({ parent, to, current }: { parent: string; to: string; current: string }) {
-  return (
-    <span className="flex min-w-0 items-center gap-2">
-      <Link to={to} className="shrink-0 font-normal text-muted transition-colors hover:text-fg">
-        {parent}
-      </Link>
-      <span className="text-faint" aria-hidden="true">
-        /
-      </span>
-      <span className="min-w-0 truncate" aria-current="page">
-        {current}
-      </span>
-    </span>
   );
 }
 

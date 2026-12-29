@@ -13,7 +13,7 @@ import { useView } from "./view";
 import { nav } from "./nav";
 import { QuickNav } from "./components/QuickNav";
 import { useTheme, type ThemeMode } from "./theme";
-import { Avatar, Button, buttonClass, Crumbs, cx, EmptyState, ErrorNote, Icon, LoadBoundary, Logo, NavMenu, PageHeader, scrollArea, Spinner, useModal, useWide, type IconName } from "./ui";
+import { Avatar, Button, buttonClass, cx, EmptyState, ErrorNote, Icon, LoadBoundary, Logo, NavMenu, PageHeader, scrollArea, Spinner, useModal, useWide, type IconName } from "./ui";
 
 const themes: { mode: ThemeMode; icon: IconName; label: string }[] = [
   { mode: "system", icon: "monitor", label: "System theme" },
@@ -234,33 +234,23 @@ function NavBody({ label, theme: [theme, setTheme], rail, onNavigate, close }: {
   );
 }
 
-export function NotFound({
-  title = "Page not found",
-  body = "That page does not exist.",
-  parent,
-}: {
-  title?: string;
-  body?: string;
-  /** The page to go back to, as in "This week". */
-  parent?: { label: string; to: string };
-}) {
-  const back = parent ?? { label: "This week", to: "/" };
+export function NotFound() {
   return (
     <>
-      <PageHeader title={parent ? <Crumbs parent={parent.label} to={parent.to} current="Not found" /> : "Not found"} />
+      <PageHeader title="Not found" />
       <div className={cx("relative min-h-0 flex-1 px-4 py-16", scrollArea)}>
         <div className="mx-auto max-w-md">
           <EmptyState
             icon="search"
-            title={title}
+            title="Page not found"
             action={
-              <Link to={back.to} className={buttonClass()}>
+              <Link to="/" className={buttonClass()}>
                 <Icon name="left" className="size-3.5" />
-                Back to {back.label.toLowerCase()}
+                Back to this week
               </Link>
             }
           >
-            {body}
+            That page does not exist.
           </EmptyState>
         </div>
       </div>
