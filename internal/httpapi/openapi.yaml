@@ -972,8 +972,9 @@ paths:
       description: >-
         Never starts a second run while one is queued or running. It returns
         that run instead, with 200, so pressing Run now twice is safe. Works
-        while scheduled checks are paused. 400 until your brand, questions, an
-        enabled surface and the Treg token are all set.
+        while scheduled checks are paused. Returns 400 until onboarding is
+        complete and you have a brand, a question set and an enabled surface
+        with an active model. Only enabled surfaces using Treg need a Treg token.
       security:
         - apiKey: [runs:write]
         - session: [runs:write]
