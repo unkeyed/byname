@@ -63,13 +63,23 @@ func (s *Service) Competitors(ctx context.Context, since *time.Time, sc Scope, b
 		return Competitors{}, err
 	}
 	return s.competitors.history(ctx, s.db, rangeKey{sinceKey(since), sc, by}, func(ctx context.Context) (Competitors, error) {
-		return s.readCompetitors(ctx, since, sc, by)
+		// A check can add a series between the column and mention queries.
+		var out Competitors
+		err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+			if _, err := tx.Exec(ctx, "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"); err != nil {
+				return err
+			}
+			var err error
+			out, err = readCompetitors(ctx, tx, since, sc, by)
+			return err
+		})
+		return out, err
 	})
 }
 
-func (s *Service) readCompetitors(ctx context.Context, since *time.Time, sc Scope, by Grouping) (Competitors, error) {
+func readCompetitors(ctx context.Context, tx pgx.Tx, since *time.Time, sc Scope, by Grouping) (Competitors, error) {
 	args := scopeArgs(since, sc, by)
-	rows, err := s.db.Query(ctx, `SELECT `+lineKey+`, min(m.id), `+lineModels+`, sum(a.answered),
+	rows, err := tx.Query(ctx, `SELECT `+lineKey+`, min(m.id), `+lineModels+`, sum(a.answered),
 			array_agg(DISTINCT a.run_id)`+linesFrom+linesWhere+`GROUP BY 1, 2, 3, 4, 5`, args...)
 	if err != nil {
 		return Competitors{}, err
@@ -104,13 +114,13 @@ func (s *Service) readCompetitors(ctx context.Context, since *time.Time, sc Scop
 
 	byBrand := map[int64]*BrandStanding{}
 	var self BrandStanding
-	switch err := s.db.QueryRow(ctx, `SELECT id, name, kind FROM brand WHERE kind = 'self'`).Scan(&self.BrandID, &self.Name, &self.Kind); {
+	switch err := tx.QueryRow(ctx, `SELECT id, name, kind FROM brand WHERE kind = 'self'`).Scan(&self.BrandID, &self.Name, &self.Kind); {
 	case err == nil:
 		byBrand[self.BrandID] = &self
 	case !errors.Is(err, pgx.ErrNoRows):
 		return Competitors{}, err
 	}
-	rows, err = s.db.Query(ctx, `SELECT `+lineKey+`, b.id, b.name, b.kind, sum(a.answered_mentions)`+brandLinesFrom+
+	rows, err = tx.Query(ctx, `SELECT `+lineKey+`, b.id, b.name, b.kind, sum(a.answered_mentions)`+brandLinesFrom+
 		inLines+`AND a.answered_mentions > 0 GROUP BY 1, 2, 3, 4, 5, 6, 7, 8`, args...)
 	if err != nil {
 		return Competitors{}, err
