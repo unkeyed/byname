@@ -46,7 +46,6 @@ type Mail struct {
 // SMTPServer is an SMTP sink. It speaks EHLO, STARTTLS (when it has a
 // certificate), AUTH PLAIN, MAIL, RCPT, DATA, RSET, NOOP and QUIT.
 type SMTPServer struct {
-	Addr string
 	// Users is who may sign in, by username to password. Empty accepts
 	// mail without AUTH.
 	Users map[string]string
@@ -71,7 +70,7 @@ const (
 // self-signed certificate for localhost and 127.0.0.1, which RootCAs
 // trusts.
 func StartSMTP(ln net.Listener, mode SMTPMode) (*SMTPServer, error) {
-	s := &SMTPServer{Addr: ln.Addr().String(), Users: map[string]string{}}
+	s := &SMTPServer{Users: map[string]string{}}
 	if mode != Plain {
 		cfg, err := selfSigned()
 		if err != nil {
@@ -106,14 +105,8 @@ func NewSMTP(t testing.TB, mode SMTPMode) *SMTPServer {
 
 func (s *SMTPServer) Close() { _ = s.ln.Close() }
 
-// Host and Port split Addr.
-func (s *SMTPServer) Host() string { h, _, _ := net.SplitHostPort(s.Addr); return h }
-func (s *SMTPServer) Port() int {
-	_, p, _ := net.SplitHostPort(s.Addr)
-	var n int
-	fmt.Sscan(p, &n)
-	return n
-}
+func (s *SMTPServer) Host() string { return s.ln.Addr().(*net.TCPAddr).IP.String() }
+func (s *SMTPServer) Port() int    { return s.ln.Addr().(*net.TCPAddr).Port }
 
 // RootCAs trusts the server's certificate.
 func (s *SMTPServer) RootCAs() *x509.CertPool {
