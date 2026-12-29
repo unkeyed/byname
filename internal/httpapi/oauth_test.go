@@ -341,7 +341,7 @@ func TestOAuthConnectionsEnd(t *testing.T) {
 		t.Fatalf("revoking an unknown token = %d, want 200 (RFC 7009 section 2.2)", r.code)
 	}
 
-	_, tok = connect(t, anon, person, "Cursor")
+	id, tok := connect(t, anon, person, "Cursor")
 	var apps []auth.App
 	person.call("GET", "/v1/apps", nil, http.StatusOK, &apps)
 	if len(apps) != 1 {
@@ -349,11 +349,11 @@ func TestOAuthConnectionsEnd(t *testing.T) {
 	}
 	person.call("DELETE", "/v1/apps/"+apps[0].ID, nil, http.StatusNoContent, nil)
 	wantChallenge(t, anon, mcpStatus(anon, tok.AccessToken), true)
-	if _, e := tokenRequest(t, anon, url.Values{"grant_type": {"refresh_token"}, "client_id": {"x"}, "refresh_token": {tok.RefreshToken}}, http.StatusBadRequest); e.Error != "invalid_grant" {
+	if _, e := tokenRequest(t, anon, url.Values{"grant_type": {"refresh_token"}, "client_id": {id}, "refresh_token": {tok.RefreshToken}}, http.StatusBadRequest); e.Error != "invalid_grant" {
 		t.Fatalf("refreshing a revoked connection got %+v", e)
 	}
 
-	id := register(t, anon, "Claude Code", loopbackRedirect)
+	id = register(t, anon, "Claude Code", loopbackRedirect)
 	p := authorizeQuery(anon, id, loopbackRedirect)
 	got := decide(t, person, consentHandle(t, anon, "/oauth/authorize?"+p.query.Encode()), true)
 	exchange := url.Values{"grant_type": {"authorization_code"}, "client_id": {id}, "code": {got.Get("code")}, "redirect_uri": {loopbackRedirect}, "code_verifier": {p.verifier}}
@@ -366,7 +366,7 @@ func TestOAuthConnectionsEnd(t *testing.T) {
 	var invite struct{ Token string }
 	person.call("POST", "/v1/invites", map[string]string{"email": "grace@example.com", "role": "viewer"}, http.StatusCreated, &invite)
 	teammate := anon.signup(map[string]string{"invite_token": invite.Token, "email": "grace@example.com"})
-	_, tok = connect(t, anon, teammate, "Claude Code")
+	id, tok = connect(t, anon, teammate, "Claude Code")
 	if r := mcpStatus(anon, tok.AccessToken); r.code != http.StatusOK {
 		t.Fatalf("teammate's token = %d before removal", r.code)
 	}
@@ -378,7 +378,7 @@ func TestOAuthConnectionsEnd(t *testing.T) {
 		}
 	}
 	wantChallenge(t, anon, mcpStatus(anon, tok.AccessToken), true)
-	if _, e := tokenRequest(t, anon, url.Values{"grant_type": {"refresh_token"}, "client_id": {"x"}, "refresh_token": {tok.RefreshToken}}, http.StatusBadRequest); e.Error != "invalid_grant" {
+	if _, e := tokenRequest(t, anon, url.Values{"grant_type": {"refresh_token"}, "client_id": {id}, "refresh_token": {tok.RefreshToken}}, http.StatusBadRequest); e.Error != "invalid_grant" {
 		t.Fatalf("a removed teammate's refresh token got %+v", e)
 	}
 }
