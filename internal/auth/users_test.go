@@ -216,24 +216,28 @@ func TestTOTPRejectsReplay(t *testing.T) {
 	f := newFixture(t)
 	_, cookie := f.firstUser("ada@example.com")
 	f.must(f.users.SetPassword(f.ctx, f.current(cookie), "correct-horse-battery"))
-	secret, _ := f.enrolTOTP(cookie)
+	cur := f.current(cookie)
+	enrol, err := f.users.BeginTOTP(f.ctx, cur)
+	f.must(err)
+	enrolCode := code(t, enrol.Secret, time.Now())
+	_, err = f.users.FinishTOTP(f.ctx, cur, enrol.Handle, enrolCode)
+	f.must(err)
 
 	login := func() SignIn {
 		t.Helper()
 		in, err := f.users.PasswordLogin(f.ctx, "ada@example.com", "correct-horse-battery", browser)
 		f.must(err)
-		if in.Pending == "" || !strings.Contains(strings.Join(in.SecondFactors, ","), MethodTOTP) {
+		if in.Pending == "" || !slices.Contains(in.SecondFactors, MethodTOTP) {
 			t.Fatalf("password sign-in with an app enrolled gave %+v", in)
 		}
 		return in
 	}
 
-	enrolCode := code(t, secret, time.Now())
 	in := login()
 	if _, err := f.users.SecondFactorCode(f.ctx, in.Pending, enrolCode, browser); !errors.Is(err, errBadCode) {
 		t.Fatalf("the code used to enrol, used again: %v, want errBadCode", err)
 	}
-	next := code(t, secret, time.Now().Add(totpPeriod*time.Second))
+	next := code(t, enrol.Secret, time.Now().Add(totpPeriod*time.Second))
 	done, err := f.users.SecondFactorCode(f.ctx, in.Pending, next, browser)
 	if err != nil || done.Session == "" {
 		t.Fatalf("a fresh code after a wrong one: %+v, %v", done, err)
@@ -241,7 +245,7 @@ func TestTOTPRejectsReplay(t *testing.T) {
 	if _, err := f.users.SecondFactorCode(f.ctx, login().Pending, next, browser); !errors.Is(err, errBadCode) {
 		t.Fatalf("a code replayed on a second login: %v, want errBadCode", err)
 	}
-	far := code(t, secret, time.Now().Add(5*totpPeriod*time.Second))
+	far := code(t, enrol.Secret, time.Now().Add(5*totpPeriod*time.Second))
 	if _, err := f.users.SecondFactorCode(f.ctx, login().Pending, far, browser); !errors.Is(err, errBadCode) {
 		t.Fatalf("a code five steps ahead: %v, want errBadCode", err)
 	}

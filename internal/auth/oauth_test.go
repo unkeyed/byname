@@ -214,7 +214,7 @@ func TestSocialSignInAsksForTheAuthenticatorCode(t *testing.T) {
 	if n := f.count(`SELECT count(*) FROM user_identities`); n != 0 {
 		t.Fatal("the provider login was linked before the second factor passed")
 	}
-	if _, err := f.users.SecondFactorCode(f.ctx, res.SignIn.Pending, "000000", browser); !errors.Is(err, errBadCode) {
+	if _, err := f.users.SecondFactorCode(f.ctx, res.SignIn.Pending, "xxxxxx", browser); !errors.Is(err, errBadCode) {
 		t.Fatalf("wrong code: %v", err)
 	}
 	if n := f.count(`SELECT count(*) FROM user_identities`); n != 0 {
@@ -241,7 +241,7 @@ func TestLinkingByEmailNeedsThePasskey(t *testing.T) {
 	if res.SignIn.Session != "" || !slices.Equal(res.SignIn.SecondFactors, []string{MethodPasskey}) {
 		t.Fatalf("a provider login matched by email to a passkey user: %+v, want a pending login that takes the passkey", res)
 	}
-	if _, err := f.users.SecondFactorCode(f.ctx, res.SignIn.Pending, "000000", browser); err == nil {
+	if _, err := f.users.SecondFactorCode(f.ctx, res.SignIn.Pending, "xxxxxx", browser); err == nil {
 		t.Fatal("a code finished a login that needs the passkey")
 	}
 	if n := f.count(`SELECT count(*) FROM user_identities`); n != 0 {
