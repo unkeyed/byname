@@ -177,7 +177,7 @@ function Passkeys({ a }: { a: AccountData }) {
       <SettingsSubhead>Passkeys</SettingsSubhead>
       <p className="-mt-1 mb-3 text-sm text-muted">A passkey signs you in with your fingerprint, face or device PIN. Add one on each device you use.</p>
       <form onSubmit={submit} className="flex flex-col gap-2 sm:flex-row">
-        <input aria-label="Passkey name" placeholder="Name it, like Work laptop (optional)" value={name} onChange={(e) => setName(e.target.value)} className={inputClass} />
+        <input aria-label="Passkey name" placeholder="Passkey name (optional)" value={name} onChange={(e) => setName(e.target.value)} className={inputClass} />
         <Button type="submit" variant="primary" disabled={add.isPending}>
           <Icon name="plus" className="size-3.5" />
           {add.isPending ? "Waiting for your passkey…" : "Add passkey"}

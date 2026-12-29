@@ -39,9 +39,9 @@ const kindOrder: ChannelKind[] = ["smtp", "email_api", "slack_webhook", "webhook
 const defaultEvents: EventKindName[] = ["check_completed", "check_refused", "check_failed", "spend_cap_reached", "pair_paused"];
 
 const tlsModes: { value: SMTPTLS; label: string }[] = [
-  { value: "starttls", label: "STARTTLS, port 587" },
-  { value: "tls", label: "TLS, port 465" },
-  { value: "none", label: "None, local relay" },
+  { value: "starttls", label: "STARTTLS (587)" },
+  { value: "tls", label: "TLS (465)" },
+  { value: "none", label: "None (local relay)" },
 ];
 
 const useChannels = () => useQuery({ queryKey: keys.channels, queryFn: api.channels.list });
@@ -282,7 +282,7 @@ function ChannelForm({ channel, events, onDone }: { channel?: NotificationChanne
               <Field label="Host">
                 <input className={inputClass} placeholder="smtp.example.com" value={host} onChange={(e) => setHost(e.target.value)} />
               </Field>
-              <div className="grid grid-cols-[5rem_1fr] gap-3">
+              <div className="grid gap-3 min-[360px]:grid-cols-[4.5rem_minmax(0,1fr)]">
                 <Field label="Port">
                   <input className={inputClass} inputMode="numeric" value={port} onChange={(e) => setPort(e.target.value.replace(/\D/g, ""))} />
                 </Field>
@@ -306,7 +306,7 @@ function ChannelForm({ channel, events, onDone }: { channel?: NotificationChanne
           {(kind === "smtp" || kind === "email_api") && (
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="From">
-                <input className={inputClass} placeholder="Byname <notifications@example.com>" value={from} onChange={(e) => setFrom(e.target.value)} />
+                <input className={inputClass} placeholder="alerts@example.com" value={from} onChange={(e) => setFrom(e.target.value)} />
               </Field>
               <Field label="To" hint="Up to 20 addresses, separated by commas.">
                 <input className={inputClass} placeholder="team@example.com" value={to} onChange={(e) => setTo(e.target.value)} />
@@ -314,10 +314,10 @@ function ChannelForm({ channel, events, onDone }: { channel?: NotificationChanne
             </div>
           )}
           {kind === "slack_webhook" &&
-            secretField("webhook_url", "Webhook URL", "https://hooks.slack.com/services/…", editing ? secretHint : "In Slack, add the Incoming Webhooks app and copy the URL it gives.")}
+            secretField("webhook_url", "Webhook URL", "Paste the webhook URL", editing ? secretHint : "In Slack, add the Incoming Webhooks app and copy the URL it gives.")}
           {kind === "webhook" && (
             <Field label="URL" hint={editing ? undefined : "Byname makes a signing secret when you add it and shows it once."}>
-              <input className={inputClass} placeholder="https://example.com/hooks/byname" value={url} onChange={(e) => setURL(e.target.value)} />
+              <input className={inputClass} placeholder="https://example.com/hook" value={url} onChange={(e) => setURL(e.target.value)} />
             </Field>
           )}
 

@@ -166,7 +166,7 @@ function SearchForm({ s, costs, canEdit, saved, setSaved }: { saved: boolean; se
                     {n.route === "direct" ? (
                       <Badge tone="success">Free, no token</Badge>
                     ) : (
-                      <Badge tone="outline">{costs ? `${money(n.cost_per_call_usd * costs.terms * costs.fetches_per_month, "about")} a month through Treg` : "Through Treg"}</Badge>
+                      <Badge tone="outline">{costs ? `Treg · ${money(n.cost_per_call_usd * costs.terms * costs.fetches_per_month, "about")}/month` : "Through Treg"}</Badge>
                     )}
                     {n.unavailable && <Badge tone="warn">Unavailable</Badge>}
                   </span>

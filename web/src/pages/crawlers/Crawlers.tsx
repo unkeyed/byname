@@ -76,9 +76,9 @@ function Connect({ summary, admin, token, onToken }: { summary: CrawlerSummary; 
           </Button>
         )}
         {admin && status.connected && (
-          <ConfirmButton label="Replace the ingest URL" confirmLabel="Replace: the old URL stops working" onConfirm={() => rotate.mutate()} disabled={rotate.isPending}>
+          <ConfirmButton label="Replace ingest URL" confirmLabel="Replace and disable the old URL" onConfirm={() => rotate.mutate()} disabled={rotate.isPending}>
             <Icon name="refresh" className="size-3.5" />
-            Replace URL
+            Replace ingest URL
           </ConfirmButton>
         )}
       </CardHeader>

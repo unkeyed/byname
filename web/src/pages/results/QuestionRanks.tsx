@@ -86,7 +86,7 @@ export function QuestionRanks({ rows, columns, details, stale, children }: Props
                 <table className="w-full bg-surface text-sm">
                   <thead className="border-b border-line bg-header text-xs text-muted">
                     <tr>
-                      <th scope="col" className="sticky left-0 z-[1] min-w-36 bg-header px-3 py-3 text-left font-medium md:min-w-64 md:px-4">Buyer’s question</th>
+                      <th scope="col" className="sticky left-0 z-[1] min-w-[6.75rem] bg-header px-2 py-3 text-left font-medium min-[360px]:min-w-36 min-[360px]:px-3 md:min-w-64 md:px-4">Buyer’s question</th>
                       {columns.map((c, i) => (
                         <th key={i} scope="col" title={label(i)} className="w-11 min-w-11 bg-header px-1 py-3 font-medium md:w-[8.5%] md:min-w-16">
                           <span className="flex flex-col items-center gap-1">
@@ -107,7 +107,7 @@ export function QuestionRanks({ rows, columns, details, stale, children }: Props
                       return (
                         <tr key={q.id} aria-current={active || undefined} className="group">
                           <th scope="row" data-sticky className={cx("sticky left-0 z-[1] text-left font-[475]", active ? "bg-accent-soft text-accent shadow-[inset_3px_0_var(--accent)]" : "bg-surface group-hover:bg-header")}>
-                            <button type="button" onClick={() => first ? show(first.answer_id) : history(q.id)} className="block min-h-14 w-full px-3 py-3 text-left [overflow-wrap:anywhere] hover:text-accent focus-visible:-outline-offset-2 md:min-h-[3.75rem] md:px-4">
+                            <button type="button" onClick={() => first ? show(first.answer_id) : history(q.id)} className="block min-h-14 w-full px-2 py-3 text-left min-[360px]:px-3 [overflow-wrap:anywhere] hover:text-accent focus-visible:-outline-offset-2 md:min-h-[3.75rem] md:px-4">
                               {q.text} <LeftOutBadge question={q} />
                             </button>
                           </th>

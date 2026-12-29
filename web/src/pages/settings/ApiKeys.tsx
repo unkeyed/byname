@@ -40,7 +40,7 @@ function CreateKeyForm({ onCreated }: { onCreated: (k: CreatedKey) => void }) {
   return (
     <form onSubmit={submit} className="space-y-2">
       <div className="flex flex-col gap-2 sm:flex-row">
-        <input aria-label="Key name" placeholder="What will use it? Like a CI job or a reporting script" value={name} onChange={(e) => setName(e.target.value)} className={inputClass} />
+        <input aria-label="Key name" placeholder="Key name, e.g. CI job" value={name} onChange={(e) => setName(e.target.value)} className={inputClass} />
         <Button type="submit" variant="primary" disabled={!name.trim() || !chosen.length || create.isPending}>
           <Icon name="plus" className="size-3.5" />
           Create key

@@ -209,7 +209,7 @@ function SettingsOverview() {
         <label className="relative w-full max-w-xl">
           <span className="sr-only">Find a setting</span>
           <Icon name="search" className="pointer-events-none absolute top-1/2 left-3.5 size-5 -translate-y-1/2 text-faint" />
-          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} className={cx(inputClass, "min-h-11 pl-11")} placeholder="Find a setting by name or purpose…" />
+          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} className={cx(inputClass, "min-h-11 pl-11")} placeholder="Find a setting…" />
         </label>
         <span role="status" className="text-xs text-muted">
           {query ? `${count} matching ${resultLabel}${count === 1 ? "" : "s"}` : `${count} settings`}

@@ -1,11 +1,11 @@
-import { useId, useRef, useState, type FormEvent, type MouseEvent } from "react";
+import { useState, type FormEvent, type MouseEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "react-router";
 import { api, ApiError, type Entity } from "./api";
 import { keys, useIsAdmin } from "./queries";
 import { go, openRoutes, useEntity } from "./routing";
 import { samePage } from "./samePage";
-import { Badge, Button, Card, CardHeader, cx, Dialog, DialogBody, ErrorNote, Field, Icon, Initials, inputClass, scrollArea, Spinner } from "./ui";
+import { Badge, Button, Card, CardHeader, cx, Dialog, DialogBody, ErrorNote, Field, Icon, Initials, inputClass, scrollArea, Spinner, usePopover } from "./ui";
 
 /** The slug the server gives a name when none is typed, as db.Slug makes it. */
 export function slugify(name: string): string {
@@ -32,27 +32,20 @@ export function EntitySwitcher() {
   const { slug, current, list } = useEntity();
   const admin = useIsAdmin();
   const { pathname } = useLocation();
-  const id = useId();
-  const menu = useRef<HTMLDivElement>(null);
-  const [at, setAt] = useState({ top: 0, left: 0 });
+  const { id, ref: menu, onBlur } = usePopover();
   const [adding, setAdding] = useState(false);
   const name = current?.name ?? slug;
   const page = samePage(pathname, openRoutes());
-
-  const place = (e: MouseEvent<HTMLButtonElement>) => {
-    const r = e.currentTarget.getBoundingClientRect();
-    setAt({ top: r.bottom + 4, left: Math.max(8, Math.min(r.left, innerWidth - 264)) });
-  };
 
   return (
     <>
       <button
         type="button"
         popoverTarget={id}
-        onClick={place}
+        onBlur={onBlur}
         aria-label={`${name}, switch entity`}
         title={name}
-        className="flex h-11 min-w-0 max-w-[40vw] items-center gap-1.5 rounded-control px-1.5 text-left transition-colors hover:bg-subtle md:h-9 md:max-w-[26vw] md:gap-2 md:px-2"
+        className="flex h-11 min-w-0 max-w-[40vw] items-center gap-1.5 rounded-control px-1.5 text-left transition-colors [anchor-name:--entity-switcher] hover:bg-subtle md:h-9 md:max-w-[26vw] md:gap-2 md:px-2"
       >
         <Initials label={name} size={20} className="rounded-inner max-[350px]:hidden" strong />
         <span className="min-w-0 truncate text-sm font-semibold">{name}</span>
@@ -62,46 +55,54 @@ export function EntitySwitcher() {
         ref={menu}
         id={id}
         popover="auto"
-        style={at}
-        className="m-0 w-64 rounded-overlay border border-line bg-surface p-1 text-fg shadow-floating [inset:auto]"
-      >
-        <p className="px-2 pt-1.5 pb-1 text-xs font-medium text-faint">Entities</p>
-        <ul aria-label="Entities" className={cx("max-h-[60dvh]", scrollArea)}>
-          {(list.data ?? []).map((w) => (
-            <li key={w.id}>
-              <a
-                href={`/e/${w.slug}${page}`}
-                aria-current={w.slug === slug ? "page" : undefined}
-                onClick={(e) => {
-                  menu.current?.hidePopover();
-                  if (w.slug === slug) e.preventDefault();
-                  else follow(e, `/e/${w.slug}${page}`);
-                }}
-                className="flex h-11 items-center gap-2 rounded-control px-2 text-sm transition-colors hover:bg-subtle md:h-9"
-              >
-                <Initials label={w.name} size={20} className="rounded-inner" />
-                <span className="min-w-0 flex-1 truncate">{w.name}</span>
-                {!w.onboarded && <Badge>Not set up</Badge>}
-                <Icon name="check" className={cx("size-3.5 shrink-0", w.slug !== slug && "invisible")} />
-              </a>
-            </li>
-          ))}
-        </ul>
-        {admin && (
-          <div className="mt-1 border-t border-line pt-1">
-            <button
-              type="button"
-              onClick={() => {
-                menu.current?.hidePopover();
-                setAdding(true);
-              }}
-              className="flex h-11 w-full items-center gap-2 rounded-control px-2 text-sm text-muted transition-colors hover:bg-subtle hover:text-fg md:h-9"
-            >
-              <Icon name="plus" className="size-4" />
-              Add entity
-            </button>
-          </div>
+        onBlur={onBlur}
+        // Keep the phone backdrop inside the popover. A tap on an outside
+        // backdrop can also activate the report underneath it in mobile Safari.
+        onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.hidePopover(); }}
+        className={cx(
+          "inset-x-0 top-(--app-bar) bottom-0 m-0 h-auto w-auto overflow-visible border-0 bg-transparent p-0 text-fg max-sm:bg-(--scrim) max-sm:backdrop-blur-xs",
+          "sm:top-[calc(var(--app-bar)+0.5rem)] sm:right-auto sm:bottom-auto sm:left-40 sm:w-72 sm:supports-[left:anchor(left)]:left-[anchor(--entity-switcher_left,10rem)]",
         )}
+      >
+        <div className="flex max-h-[calc(100dvh-var(--app-bar)-1rem)] flex-col overflow-hidden rounded-b-overlay border-b border-line bg-surface px-3 py-2 shadow-floating sm:rounded-overlay sm:border sm:p-1.5">
+          <p className="px-2 pt-1.5 pb-2 text-xs font-medium text-faint">Entities</p>
+          <ul aria-label="Entities" className={cx("min-h-0 max-h-[60dvh] overscroll-contain", scrollArea)}>
+            {(list.data ?? []).map((w) => (
+              <li key={w.id}>
+                <a
+                  href={`/e/${w.slug}${page}`}
+                  aria-current={w.slug === slug ? "page" : undefined}
+                  onClick={(e) => {
+                    menu.current?.hidePopover();
+                    if (w.slug === slug) e.preventDefault();
+                    else follow(e, `/e/${w.slug}${page}`);
+                  }}
+                  className="flex min-h-11 items-center gap-2 rounded-control px-2 py-2 text-sm transition-colors hover:bg-subtle aria-[current=page]:bg-accent-soft aria-[current=page]:text-accent focus-visible:-outline-offset-2 md:min-h-9"
+                >
+                  <Initials label={w.name} size={20} className="rounded-inner" />
+                  <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{w.name}</span>
+                  {!w.onboarded && <Badge>Not set up</Badge>}
+                  <Icon name="check" className={cx("size-3.5 shrink-0", w.slug !== slug && "invisible")} />
+                </a>
+              </li>
+            ))}
+          </ul>
+          {admin && (
+            <div className="mt-1 border-t border-line pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  menu.current?.hidePopover();
+                  setAdding(true);
+                }}
+                className="flex h-11 w-full items-center gap-2 rounded-control px-2 text-sm text-muted transition-colors hover:bg-subtle hover:text-fg md:h-9"
+              >
+                <Icon name="plus" className="size-4" />
+                Add entity
+              </button>
+            </div>
+          )}
+        </div>
       </div>
       <Dialog open={adding} onClose={() => setAdding(false)} title="Add entity">
         <AddEntity
@@ -139,7 +140,7 @@ function AddEntity({ onAdded }: { onAdded: (w: Entity) => void }) {
       <form onSubmit={submit} className="space-y-4">
         <p className="text-sm text-muted">Another company or product to track, with its own brand, questions, results and settings. Your team, API keys and provider keys work in every entity.</p>
         <Field label="Name">
-          <input data-autofocus required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} placeholder="Acme" className={inputClass} />
+          <input data-autofocus required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} placeholder="Unkey" className={inputClass} />
         </Field>
         <Field label="Slug (optional)" hint={<>Its pages live at /e/{slug.trim() || derived}. The slug never changes.</>}>
           <input

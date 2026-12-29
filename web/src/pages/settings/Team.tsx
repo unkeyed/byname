@@ -69,14 +69,14 @@ function Members() {
   if (users.isError) return <ErrorNote error={users.error} />;
   return (
     <>
-      <Card>
+      <Card className="@container">
         {/* One grid for every row, so the joined dates, roles and Remove line up whatever each Remove's confirm text reserves.
-            On a phone the role and Remove go on a second line, under the name. */}
-        <ul aria-label="Team members" className="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-3 divide-y divide-line sm:grid-cols-[auto_minmax(0,1fr)_auto_auto_auto]">
+            On a phone keep room for the whole role, even beside the longer self-removal confirmation. */}
+        <ul aria-label="Team members" className="grid grid-cols-[auto_minmax(3.75rem,1fr)_auto] gap-x-3 divide-y divide-line @xs:grid-cols-[auto_minmax(6.5rem,1fr)_auto] @xl:grid-cols-[auto_minmax(0,1fr)_auto_auto] @2xl:grid-cols-[auto_minmax(0,1fr)_auto_auto_auto]">
           {users.data.map((u) => (
             <li key={u.id} className="col-span-full grid grid-cols-subgrid items-center gap-y-2 px-4 py-3">
               <Avatar label={u.name || u.email} size={32} />
-              <div className="col-span-2 min-w-0 sm:col-span-1">
+              <div className="col-span-2 min-w-0 @xl:col-span-1">
                 <div className="flex min-w-0 items-center gap-2">
                   <span className="min-w-0 truncate font-medium" title={u.name || u.email}>
                     {u.name || u.email}
@@ -84,17 +84,17 @@ function Members() {
                   {me.data?.user_id === u.id && <Badge>You</Badge>}
                 </div>
                 {u.name && (
-                  <div className="truncate text-xs text-muted" title={u.email}>
+                  <div className="text-xs text-muted [overflow-wrap:anywhere]">
                     {u.email}
                   </div>
                 )}
               </div>
-              <span className="hidden text-right text-xs whitespace-nowrap text-muted sm:block">
+              <span className="hidden text-right text-xs whitespace-nowrap text-muted @2xl:block">
                 Joined <RelativeTime iso={u.created_at} />
               </span>
               <select
                 aria-label={`Role of ${u.name || u.email}`}
-                className={cx(selectClass, "col-start-2 w-28 sm:col-start-auto")}
+                className={cx(selectClass, "col-span-2 w-28 @xs:col-span-1 @xs:col-start-2 @xl:col-start-auto")}
                 value={u.role}
                 disabled={setRole.isPending}
                 onChange={(e) => setRole.mutate({ id: u.id, role: e.target.value as Role })}

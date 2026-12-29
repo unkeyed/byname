@@ -195,24 +195,25 @@ export function dedupe<T extends DraftQuestion>(existing: DraftQuestion[], incom
 
 /** The numeric settings, each with the server's bounds. optional fields may be left empty, which saves null. */
 export const numberFields = {
-  check_every_days: { label: "Run AI checks every", unit: "days", min: 1, max: 30, int: true },
+  check_every_days: { label: "Run AI checks every", unit: "days", singular: "day", min: 1, max: 30, int: true },
   spend_cap_run_usd: { label: "Spend cap per check", unit: "USD", above: 0 },
   spend_cap_month_usd: { label: "Monthly spend cap", unit: "USD", above: 0, optional: true },
-  concurrency: { label: "Concurrency", unit: "calls at once", min: 1, max: 32, int: true },
+  concurrency: { label: "Concurrency", unit: "calls at once", singular: "call at once", min: 1, max: 32, int: true },
   retries: { label: "Retries", unit: "per call", min: 0, max: 3, int: true },
   timeout_s: { label: "Timeout", unit: "seconds per call", min: 30, max: 600, int: true },
-  samples: { label: "Ask each question", unit: "times in each AI app", min: 1, max: 5, int: true },
-  raw_retention_days: { label: "Keep raw responses for", unit: "days", min: 1, int: true, optional: true },
+  samples: { label: "Ask each question", unit: "times in each AI app", singular: "time in each AI app", min: 1, max: 5, int: true },
+  raw_retention_days: { label: "Keep raw responses for", unit: "days", singular: "day", min: 1, int: true, optional: true },
   interim_days: { label: "First result", unit: "days after Google saw the change", min: 7, max: 90, int: true },
   verdict_days: { label: "Final result", unit: "days after Google saw the change", min: 14, max: 180, int: true },
-  position: { label: "Average position", unit: "places", above: 0, max: 50 },
-  ctr_points: { label: "Click rate", unit: "percentage points", above: 0, max: 50 },
+  position: { label: "Average position", unit: "places", singular: "place", above: 0, max: 50 },
+  ctr_points: { label: "Click rate", unit: "percentage points", singular: "percentage point", above: 0, max: 50 },
   impressions_ratio: { label: "Appearances", unit: "times, against the comparison pages", above: 1, max: 100 },
 } satisfies Record<string, NumberRule>;
 
-interface NumberRule {
+export interface NumberRule {
   label: string;
   unit: string;
+  singular?: string;
   min?: number;
   max?: number;
   above?: number;

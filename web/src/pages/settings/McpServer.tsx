@@ -180,7 +180,7 @@ function UrlForm({ url }: { url: string }) {
   return (
     <form onSubmit={submit} className="space-y-3">
       <Field label="Server URL" hint={url ? "Use the Streamable HTTP endpoint. Changing the host signs you out of the server." : "Use the Streamable HTTP endpoint that agents connect to."}>
-        <input className={cx(inputClass, "font-mono text-[16px] md:text-xs")} value={value} onChange={(e) => setValue(e.target.value)} placeholder="https://mcp.example.com/mcp" type="url" autoCapitalize="none" spellCheck={false} />
+        <input className={cx(inputClass, "font-mono text-[16px] max-sm:placeholder:text-sm md:text-xs")} value={value} onChange={(e) => setValue(e.target.value)} placeholder="https://example.com/mcp" type="url" autoCapitalize="none" spellCheck={false} />
       </Field>
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" variant="primary" disabled={!trimmed || busy}>

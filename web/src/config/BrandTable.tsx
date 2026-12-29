@@ -160,13 +160,13 @@ function BrandRowForm({ all, editing, onDone }: { all: BrandEntry[]; editing?: B
       <div className="grid gap-3 sm:grid-cols-2">
         <div>
           <Field label="Name">
-            <input className={inputClass} value={d.name} onChange={(e) => set({ name: e.target.value })} placeholder="Kestrel" aria-invalid={tried && !!nameError} ref={editing ? focusInPlace : undefined} />
+            <input className={inputClass} value={d.name} onChange={(e) => set({ name: e.target.value })} placeholder="Cloudflare" aria-invalid={tried && !!nameError} ref={editing ? focusInPlace : undefined} />
           </Field>
           <NoteSlot>{tried && nameError && <FieldNote tone="error">{nameError}</FieldNote>}</NoteSlot>
         </div>
         <div>
           <Field label="Domain">
-            <input className={inputClass} value={d.domains} onChange={(e) => set({ domains: e.target.value })} placeholder="kestrel.io" autoCapitalize="none" spellCheck={false} />
+            <input className={inputClass} value={d.domains} onChange={(e) => set({ domains: e.target.value })} placeholder="cloudflare.com" autoCapitalize="none" spellCheck={false} />
           </Field>
           {"error" in hosts ? (
             <FieldNote tone="error">{hosts.error}</FieldNote>
@@ -178,7 +178,7 @@ function BrandRowForm({ all, editing, onDone }: { all: BrandEntry[]; editing?: B
         </div>
         <div>
           <Field label="Aliases">
-            <input className={inputClass} value={d.aliases} onChange={(e) => set({ aliases: e.target.value })} placeholder="Kestrel Cloud, KestrelDB" />
+            <input className={inputClass} value={d.aliases} onChange={(e) => set({ aliases: e.target.value })} placeholder="Cloudflare Workers" />
           </Field>
           {common.length > 0 ? (
             <FieldNote tone="warn">

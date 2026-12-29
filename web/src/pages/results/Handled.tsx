@@ -99,7 +99,7 @@ export function MarkHandled({ question, marked }: { question: number; marked: bo
           inputMode="url"
           autoComplete="url"
           aria-label="The page that answers this question"
-          placeholder="northwind.example/blog/your-answer"
+          placeholder="example.com/guide"
           value={url}
           onChange={(e) => setUrl(e.target.value)}
         />

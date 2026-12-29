@@ -31,7 +31,7 @@ export function QuickNav({ header, onNavigate }: { header?: boolean; onNavigate?
         aria-label="Go to page"
         aria-keyshortcuts="Control+k Meta+k"
         title="Go to page"
-        className={cx("flex h-11 w-full items-center gap-2 rounded-control px-3 text-sm text-faint transition-colors hover:bg-subtle hover:text-fg md:h-9", header && "border border-line-strong bg-surface shadow-raised")}
+        className="flex h-11 w-full items-center gap-2 rounded-control border border-line-strong bg-surface px-3 text-sm text-faint shadow-raised transition-colors hover:bg-subtle hover:text-fg md:h-9"
       >
         <Icon name="search" className="size-4" />
         <span>Go to page</span>
@@ -40,7 +40,7 @@ export function QuickNav({ header, onNavigate }: { header?: boolean; onNavigate?
       <dialog
         ref={ref}
         aria-label="Go to page"
-        className="mx-auto mt-[10dvh] w-[calc(100%-2rem)] max-w-lg overflow-hidden rounded-overlay bg-surface p-0 text-fg shadow-floating"
+        className="mx-auto mt-0 h-dvh max-h-none w-full max-w-none overflow-hidden bg-surface p-0 text-fg shadow-floating md:mt-[10dvh] md:h-auto md:w-[calc(100%-2rem)] md:max-w-lg md:rounded-overlay"
         onClose={(e) => { e.stopPropagation(); setOpen(false); }}
         onClick={(e) => e.target === ref.current && setOpen(false)}
       >
@@ -83,8 +83,8 @@ function Destinations({ close, onNavigate }: { close: () => void; onNavigate?: (
   }, [index, search]);
 
   return (
-    <div>
-      <div className="flex items-center gap-3 border-b border-line py-2 pr-2 pl-4">
+    <div className="flex h-full flex-col">
+      <div className="flex shrink-0 items-center gap-3 border-b border-line py-2 pr-2 pl-4">
         <Icon name="search" className="size-5 text-muted" />
         <input
           data-autofocus
@@ -108,7 +108,7 @@ function Destinations({ close, onNavigate }: { close: () => void; onNavigate?: (
         />
         <Button onClick={close} aria-label="Close" size="sm" variant="ghost" icon><Icon name="x" /></Button>
       </div>
-      <ul ref={list} id={id} role="listbox" aria-label="Pages" className={cx("max-h-[min(56dvh,25rem)] scroll-py-2 p-2", scrollArea)}>
+      <ul ref={list} id={id} role="listbox" aria-label="Pages" className={cx("min-h-0 scroll-py-2 p-2 md:max-h-[min(56dvh,25rem)]", scrollArea)}>
         {matches.map((p, i) => (
           <li key={p.to} role="option" id={`${id}-${i}`} aria-selected={index === i}
             onMouseDown={(e) => e.preventDefault()} onClick={() => goTo(p)}

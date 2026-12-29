@@ -1,6 +1,6 @@
-import { createContext, useContext, useLayoutEffect, useRef } from "react";
+import { createContext, useContext, useState } from "react";
 import { Navigate, NavLink, Outlet, useLocation } from "react-router";
-import { cx, type IconName } from "./ui";
+import { cx, Dialog, DialogBody, Icon, useMedia, type IconName } from "./ui";
 import { useView } from "./view";
 
 export type SectionTab = { path: string; label: string; filters?: boolean };
@@ -67,35 +67,61 @@ export function Section({ item }: { item: NavItem }) {
   );
 }
 
-/** Keep the current tab in view on phones, including on deep links. */
+/** Keep whole labels visible, including when a phone opens a deep link. */
 export function SectionTabs({ item }: { item: NavItem }) {
   const view = useView();
   const query = item.filters ? view.filterSearch() : "";
-  const { pathname } = useLocation();
-  const ref = useRef<HTMLElement>(null);
-  useLayoutEffect(() => {
-    const nav = ref.current;
-    const link = nav?.querySelector<HTMLElement>('a[aria-current="page"]');
-    if (nav && link && nav.scrollWidth > nav.clientWidth)
-      nav.scrollLeft = Math.max(0, (link.previousElementSibling as HTMLElement | null)?.offsetLeft ?? 0) - 16;
-  }, [pathname]);
-
+  const compact = useMedia("(width < 40rem)");
+  const tabs = item.tabs!;
+  const main = compact && tabs.length > 3 ? tabs.slice(0, 2) : tabs;
+  const more = tabs.slice(main.length);
+  const to = (tab: SectionTab) => `${item.to}/${tab.path}${tab.filters === false ? "" : query}`;
   return (
-    <nav ref={ref} aria-label={item.label} data-load-visible className="report-inset relative shrink-0 overflow-x-auto border-b border-line bg-bg [scrollbar-width:none] max-md:[mask-image:linear-gradient(90deg,transparent,#000_1rem,#000_calc(100%_-_1.5rem),transparent)]">
-      <div className="report-width flex min-w-max gap-x-5 pr-4 lg:gap-x-8">
-        {item.tabs!.map((t) => (
-          <NavLink
-            key={t.path}
-            to={`${item.to}/${t.path}${t.filters === false ? "" : query}`}
-            className={({ isActive }) => cx(
-              "flex h-11 items-center border-b-2 text-sm font-medium transition-colors focus-visible:-outline-offset-2 md:h-12",
-              isActive ? "border-accent text-accent" : "border-transparent text-muted hover:text-fg",
-            )}
-          >
-            {t.label}
+    <nav aria-label={item.label} data-load-visible className="report-inset shrink-0 border-b border-line bg-bg">
+      <div className="report-width flex items-center gap-x-5 max-[360px]:gap-x-3 lg:gap-x-8">
+        {main.map((tab) => (
+          <NavLink key={tab.path} to={to(tab)} className={({ isActive }) => tabClass(isActive)}>
+            {tab.label}
           </NavLink>
         ))}
+        {more.length > 0 && <MoreReports tabs={more} to={to} />}
       </div>
     </nav>
+  );
+}
+
+function tabClass(active: boolean) {
+  return cx(
+    "flex h-11 items-center border-b-2 text-sm font-medium transition-colors focus-visible:-outline-offset-2 md:h-12",
+    active ? "border-accent text-accent" : "border-transparent text-muted hover:text-fg",
+  );
+}
+
+function MoreReports({ tabs, to }: { tabs: SectionTab[]; to: (tab: SectionTab) => string }) {
+  const [open, setOpen] = useState(false);
+  const { pathname } = useLocation();
+  const path = pathname.split("/").filter(Boolean).at(-1)?.toLowerCase();
+  const current = tabs.find((tab) => tab.path === path);
+  return (
+    <>
+      <button type="button" className={cx(tabClass(!!current), "ml-auto gap-1")} aria-haspopup="dialog" onClick={() => setOpen(true)}>
+        {current?.label ?? "More reports"} <Icon name="down" className="size-3.5" />
+      </button>
+      <Dialog open={open} onClose={() => setOpen(false)} title="More reports">
+        <DialogBody>
+          {tabs.map((tab) => (
+            <NavLink
+              key={tab.path}
+              to={to(tab)}
+              onClick={() => setOpen(false)}
+              className="flex min-h-11 items-center justify-between rounded-control px-3 text-sm font-medium hover:bg-subtle aria-[current=page]:bg-accent-soft aria-[current=page]:text-accent"
+            >
+              {tab.label}
+              {tab === current && <Icon name="check" />}
+            </NavLink>
+          ))}
+        </DialogBody>
+      </Dialog>
+    </>
   );
 }

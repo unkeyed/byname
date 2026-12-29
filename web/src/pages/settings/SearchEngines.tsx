@@ -43,7 +43,7 @@ function Engine({ s }: { s: SearchStatus }) {
         <h2 id={`engine-${s.provider}`} className="text-base font-semibold">
           {s.title}
         </h2>
-        <span className="text-sm text-muted">{s.product}</span>
+        <span className="text-sm text-muted max-sm:order-last max-sm:basis-full">{s.product}</span>
         <Badge tone={s.connected ? "success" : "neutral"} className="ml-auto">
           {s.connected ? "Connected" : "Not connected"}
         </Badge>

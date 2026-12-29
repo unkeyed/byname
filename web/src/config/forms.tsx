@@ -4,7 +4,7 @@ import { api, type Settings, type SettingsView } from "../api";
 import { keys } from "../queries";
 import { Button, cx, Icon, inputClass, labelClass, SteadyLabel } from "../ui";
 import { forgetNaming } from "./naming";
-import { editable, numberFields, type NumberKey } from "./rules";
+import { editable, numberFields, type NumberKey, type NumberRule } from "./rules";
 
 /**
  * Saves some settings fields. PUT /v1/settings takes the whole object, so it
@@ -65,14 +65,14 @@ export function NumberField({
   hint?: ReactNode;
   placeholder?: string;
 }) {
-  const f: { label: string; unit: string; min?: number; max?: number; int?: boolean } = numberFields[name];
+  const f: NumberRule = numberFields[name];
   const id = `field-${name}`;
   return (
     <div>
       <label htmlFor={id} className={labelClass}>
         {f.label}
       </label>
-      <div className="grid grid-cols-[7rem_auto] items-center justify-start gap-2">
+      <div className="flex items-center gap-2">
         <input
           id={id}
           type="number"
@@ -85,9 +85,9 @@ export function NumberField({
           aria-invalid={error ? true : undefined}
           aria-describedby={error || hint ? `${id}-note` : undefined}
           onChange={(e) => onChange(e.target.value)}
-          className={cx(inputClass, "tabular-nums", error && "border-danger")}
+          className={cx(inputClass, "basis-28 tabular-nums", error && "border-danger")}
         />
-        <span className="text-sm text-muted">{f.unit}</span>
+        <span className="text-sm text-muted">{Number(value) === 1 && f.singular ? f.singular : f.unit}</span>
       </div>
       {(error || hint) && (
         <p id={`${id}-note`} className={cx("mt-1 text-xs", error ? "text-danger" : "text-faint")}>

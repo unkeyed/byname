@@ -350,12 +350,12 @@ function AnswerList({ run, runs, filter }: { run: Run; runs: Run[]; filter: Resu
 
   return (
     <Card>
-      <div className="flex flex-col gap-2 border-b border-line px-4 py-3 sm:flex-row sm:flex-wrap sm:items-center">
+      <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
         <input type="search" aria-label="Search answers by question" placeholder="Search by question" value={view.get("search")} onChange={(e) => view.set({ search: e.target.value })} className={cx(inputClass, "sm:max-w-64")} />
-        <select aria-label="Check" value={run.id} className={selectClass} onChange={(e) => view.set({ run: Number(e.target.value) === runs[0].id ? null : e.target.value })}>
+        <select aria-label="Check" value={run.id} className={cx(selectClass, "max-sm:w-full")} onChange={(e) => view.set({ run: Number(e.target.value) === runs[0].id ? null : e.target.value })}>
           {runs.map((r) => <option key={r.id} value={r.id}>Check #{r.id} · {shortDay(runTime(r))}</option>)}
         </select>
-        <p className="text-xs text-muted sm:ml-auto">{shown.length} of {answers.data.length} answers</p>
+        <p className="mr-auto text-xs text-muted sm:mr-0 sm:ml-auto">{shown.length} of {answers.data.length} {answers.data.length === 1 ? "answer" : "answers"}</p>
         <AnalyticsActions page="answers" scope={`Check #${run.id} · ${shortDay(runTime(run))} · ${filter.surface ?? "All apps"} · ${filter.model ?? "All models"}`} csv={answers.isPlaceholderData ? undefined : {
           headers: ["Question", "Group", "AI app", "Model", "Sample", "Status", "Named you", "Cited you", "Position", "Links"],
           rows: shown.map((a) => [a.question.text, a.question.group, a.pair.surface, a.pair.model, a.sample, a.status, a.mentioned, a.cited, a.position, a.citation_count]),
@@ -400,12 +400,8 @@ function AnswerList({ run, runs, filter }: { run: Run; runs: Run[]; filter: Resu
                 <span className="block text-xs text-muted">{pairLabel(a)}</span>
                 <span className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted tabular-nums">
                   {mark(a)}
-                  <span>
-                    <span className="font-medium text-fg">{competitors(a)}</span> competitors
-                  </span>
-                  <span>
-                    <span className="font-medium text-fg">{a.citation_count}</span> links
-                  </span>
+                  <AnswerCount value={competitors(a)} label="competitor" />
+                  <AnswerCount value={a.citation_count} label="link" />
                 </span>
               </button>
             </li>
@@ -415,4 +411,8 @@ function AnswerList({ run, runs, filter }: { run: Run; runs: Run[]; filter: Resu
       {shown.length === 0 && <p className="px-4 py-8 text-center text-sm text-muted">No answer matches these filters.</p>}
     </Card>
   );
+}
+
+function AnswerCount({ value, label }: { value: number; label: string }) {
+  return <span><span className="font-medium text-fg">{value}</span> {label}{value === 1 ? "" : "s"}</span>;
 }

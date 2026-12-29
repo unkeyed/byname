@@ -154,8 +154,8 @@ function ConnectForm({ initialRepo, label }: { initialRepo: string; label: strin
   };
   return (
     <form onSubmit={submit} className="space-y-4">
-      <Field label="Repository" hint="owner/name, such as northwind/site.">
-        <input className={inputClass} value={repo} onChange={(e) => setRepo(e.target.value)} placeholder="northwind/site" autoCapitalize="none" spellCheck={false} />
+      <Field label="Repository" hint="owner/name, such as unkeyed/byname.">
+        <input className={inputClass} value={repo} onChange={(e) => setRepo(e.target.value)} placeholder="unkeyed/byname" autoCapitalize="none" spellCheck={false} />
       </Field>
       <Field
         label="Token"

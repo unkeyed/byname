@@ -216,7 +216,7 @@ function SecondFactorStep({ factors, onRestart }: { factors: SecondFactor[]; onR
                 spellCheck={false}
                 required
                 autoFocus
-                placeholder="123456 or abcd-efgh-ijkl-mnop"
+                placeholder="123456 or recovery code"
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
               />

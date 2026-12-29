@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, Navigate, NavLink, Outlet, useLocation } from "react-router";
 import { api, ApiError, roleLabel } from "./api";
 import { useCan, useMe } from "./queries";
@@ -13,7 +13,7 @@ import { useView } from "./view";
 import { nav } from "./nav";
 import { QuickNav } from "./components/QuickNav";
 import { useTheme, type ThemeMode } from "./theme";
-import { Avatar, Button, buttonClass, cx, EmptyState, ErrorNote, Icon, LoadBoundary, Logo, PageHeader, scrollArea, Spinner, useModal, useWide, type IconName } from "./ui";
+import { Avatar, Button, buttonClass, cx, EmptyState, ErrorNote, Icon, LoadBoundary, Logo, PageHeader, scrollArea, Spinner, useModal, usePopover, useWide, type IconName } from "./ui";
 
 const themes: { mode: ThemeMode; icon: IconName; label: string }[] = [
   { mode: "system", icon: "monitor", label: "System theme" },
@@ -41,6 +41,10 @@ export function Layout() {
   const notSetUp = current?.onboarded === false && !location.pathname.startsWith("/settings") && location.pathname !== "/mcp-checker";
   const missing = list.isSuccess && !current;
 
+  useEffect(() => {
+    if (wide) setMenuOpen(false);
+  }, [wide]);
+
   if (me.isPending || (list.isPending && !me.isError) || (me.error instanceof ApiError && me.error.status === 401)) {
     return (
       <div className="grid h-full place-items-center">
@@ -67,10 +71,10 @@ export function Layout() {
 
   return (
     <Toaster>
-      <div className="flex h-full flex-col">
-        <header className="flex h-14 shrink-0 items-center gap-1 border-b border-line bg-bg pr-2 pl-4 md:h-16 md:gap-3 md:px-6">
-          <Link to="/" aria-label="Byname home" className="inline-flex shrink-0 rounded-control">
-            <Logo className="text-[1.2rem] md:text-[1.35rem]" />
+      <div className="flex h-full flex-col [--app-bar:3.5rem] md:[--app-bar:4rem]">
+        <header className="flex h-(--app-bar) shrink-0 items-center gap-1 border-b border-line bg-bg pr-2 pl-4 md:gap-3 md:px-6">
+          <Link to="/" aria-label="Byname home" className="inline-flex min-h-11 shrink-0 items-center rounded-control max-[360px]:-ml-2 max-[360px]:min-w-11 max-[360px]:justify-center">
+            <Logo className="text-[1.2rem] max-[360px]:[&>span]:hidden md:text-[1.35rem]" />
           </Link>
           <span aria-hidden="true" className="mx-1 text-xl text-line-hover">/</span>
           <EntitySwitcher />
@@ -85,7 +89,7 @@ export function Layout() {
                 <AccountMenu label={me.data.name} theme={theme} />
               </>
             ) : (
-              <Button variant="ghost" icon aria-label="Open menu" onClick={() => setMenuOpen(true)}><Icon name="menu" className="size-5" /></Button>
+              <Button variant="ghost" icon aria-label="Open menu" aria-haspopup="dialog" onClick={() => setMenuOpen(true)}><Icon name="menu" className="size-5" /></Button>
             )}
           </div>
         </header>
@@ -152,12 +156,12 @@ function MenuSheet({ open, onClose, label, theme }: { open: boolean; onClose: ()
       onClick={(e) => e.target === ref.current && onClose()}
       aria-label="Menu"
       data-sheet
-      className="m-0 h-dvh max-h-none w-72 max-w-[90vw] border-0 border-r border-line bg-sidebar p-0 text-fg shadow-floating"
+      className="m-0 h-dvh max-h-none w-80 max-w-[90vw] overscroll-contain border-0 border-r border-line bg-sidebar p-0 text-fg shadow-floating"
     >
-      <div className="flex min-h-full flex-col gap-3 p-3">
-        <div className="flex items-center justify-between pl-2">
+      <div className="flex min-h-full flex-col gap-3 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <div className="sticky top-0 z-10 flex h-(--app-bar) items-center justify-between border-b border-line bg-sidebar pl-1">
           <Logo className="text-xl" />
-          <Button variant="ghost" size="sm" onClick={onClose} aria-label="Close menu" icon><Icon name="x" /></Button>
+          <Button variant="ghost" size="sm" onClick={onClose} aria-label="Close menu" className="focus-visible:-outline-offset-2" icon><Icon name="x" className="size-5" /></Button>
         </div>
         <QuickNav onNavigate={onClose} />
         <Navigation onNavigate={onClose} />
@@ -197,14 +201,13 @@ function Navigation({ onNavigate }: { onNavigate?: () => void }) {
 }
 
 function AccountMenu({ label, theme }: { label: string; theme: ThemeState }) {
-  const id = useId();
-  const ref = useRef<HTMLDivElement>(null);
+  const { id, ref, onBlur } = usePopover();
   return (
     <>
-      <button type="button" popoverTarget={id} aria-label="Account and theme" title={label} className="ml-1 inline-flex rounded-full hover:ring-2 hover:ring-halo">
+      <button type="button" popoverTarget={id} onBlur={onBlur} aria-label="Account and theme" title={label} className="ml-1 inline-flex rounded-full hover:ring-2 hover:ring-halo">
         <Avatar label={label} size={32} />
       </button>
-      <div popover="auto" id={id} ref={ref} className="inset-auto top-14 right-5 m-0 max-h-[calc(100dvh-4rem)] w-64 rounded-overlay bg-surface p-3 text-fg shadow-floating">
+      <div popover="auto" id={id} ref={ref} onBlur={onBlur} className="inset-auto top-[calc(var(--app-bar)+0.5rem)] right-6 m-0 max-h-[calc(100dvh-var(--app-bar)-1rem)] w-64 rounded-overlay border border-line bg-surface p-3 text-fg shadow-floating">
         <Account label={label} theme={theme} onNavigate={() => ref.current?.hidePopover()} />
       </div>
     </>

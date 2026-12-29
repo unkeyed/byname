@@ -5,7 +5,7 @@ import { api, type HistoryPoint, type HistorySeries } from "../../api";
 import { BrandMark } from "../../brandmark";
 import { fidelityInfo, firstCheckShown, lineKey, shortDay, useLabels } from "../../lines";
 import { keys, useSurfaces } from "../../queries";
-import { Badge, Button, cx, ErrorNote, Icon, LoadBoundary, Pending, scrollArea, ScrollX, selectClass, useModal, useWide } from "../../ui";
+import { Badge, Button, cx, ErrorNote, Icon, LoadBoundary, Pending, scrollArea, ScrollX, selectClass, useMedia, useModal, useWide } from "../../ui";
 import { useFilter, useView } from "../../view";
 import { AgentPromptButton } from "./AgentPrompt";
 import { AnswerPicker, AnswerView } from "./AnswerView";
@@ -40,7 +40,19 @@ export function QuestionDrawer() {
   );
 }
 
+// In landscape, a fixed question, filters and tabs can leave no room to
+// read the answer. Let the whole drawer scroll together on short screens.
+function useDrawerLayout() {
+  const short = useMedia("(max-height: 32rem)");
+  return {
+    container: short ? cx("h-full", scrollArea) : "flex h-full flex-col",
+    heading: !short && cx("max-h-[40dvh] shrink-0", scrollArea),
+    body: !short && cx("min-h-0 flex-1", scrollArea),
+  };
+}
+
 function AnswerComparison({ onClose }: { onClose: () => void }) {
+  const layout = useDrawerLayout();
   const view = useView();
   const labels = useLabels(useSurfaces().data);
   const before = Number(view.get("qbefore"));
@@ -49,15 +61,15 @@ function AnswerComparison({ onClose }: { onClose: () => void }) {
   const last = useQuery({ queryKey: keys.answer(after), queryFn: () => api.answer(after), enabled: after > 0 });
   const answer = last.data ?? first.data;
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex items-start justify-between gap-3 border-b border-line bg-surface px-5 py-4">
-        <div>
+    <div className={layout.container}>
+      <div className={cx("flex items-start justify-between gap-3 border-b border-line bg-surface px-5 py-4", layout.heading)}>
+        <div className="min-w-0 [overflow-wrap:anywhere]">
           <p className="text-xs font-medium text-muted">{answer ? labels.line(answer.pair) : "Check comparison"}</p>
           <h2 className="mt-1 text-lg font-semibold">{answer?.question.text ?? "Compare answers"}</h2>
         </div>
         <Button variant="ghost" size="sm" onClick={onClose} aria-label="Close" icon><Icon name="x" /></Button>
       </div>
-      <div className={cx("grid min-h-0 flex-1 content-start gap-4 p-4 md:grid-cols-2 md:p-5", scrollArea)}>
+      <div className={cx("grid content-start gap-4 p-4 md:grid-cols-2 md:p-5", layout.body)}>
         {[{ label: "Before", id: before, check: view.get("before"), data: first.data }, { label: "After", id: after, check: view.get("after"), data: last.data }].map(({ label, id, check, data }) => (
           <section key={label} className="min-w-0 rounded-surface border border-line bg-surface p-4">
             <h3 className="mb-3 border-b border-line pb-2 text-sm font-semibold">{label}{data ? ` · Check #${data.run_id}` : check ? ` · Check #${check}` : ""}{data && <span className="ml-2 font-normal text-muted">{shortDay(data.answered_at)}</span>}</h3>
@@ -108,6 +120,7 @@ function Body({ question, onClose }: { question: number; onClose: () => void }) 
   const history = useQuery({ queryKey: keys.history(question, since), queryFn: () => api.history(question, since) });
   const marked = useMarkedPages(question);
   const wide = useWide();
+  const layout = useDrawerLayout();
   const [all, setAll] = useState(false);
 
   if (history.isPending) return <Pending />;
@@ -140,10 +153,10 @@ function Body({ question, onClose }: { question: number; onClose: () => void }) 
   const pick = (answer: number, patch: { qv?: string | null } = {}) => view.set({ qa: answer, ...patch });
 
   return (
-    <div className="flex h-full flex-col">
-      <div className={cx("flex max-h-[40dvh] shrink-0 items-start gap-3 border-b border-line bg-surface px-4 pt-3 md:px-5 md:py-4", scrollArea)}>
+    <div className={layout.container}>
+      <div className={cx("flex items-start gap-3 border-b border-line bg-surface px-4 pt-3 md:px-5 md:py-4", layout.heading)}>
         <div className="min-w-0 flex-1">
-          <div className="text-xs text-muted">{history.data.question.group || "Question"}</div>
+          <div className="text-xs text-muted [overflow-wrap:anywhere]">{history.data.question.group || "Question"}</div>
           <h2 className="mt-1 text-lg leading-snug font-semibold tracking-tight [overflow-wrap:anywhere]">{history.data.question.text}</h2>
           <details open={wide || undefined} className="group/actions">
             <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 text-xs font-medium text-accent md:hidden">
@@ -197,7 +210,7 @@ function Body({ question, onClose }: { question: number; onClose: () => void }) 
           <Segmented compact={selPoint.answer_ids.length > 1} className="col-span-full max-md:[&_label]:flex-1" label="View" value={raw ? "raw" : "analysis"} options={[{ id: "analysis", label: "Summary" }, { id: "raw", label: "Full answer" }]} onChange={(v) => view.set({ qv: v === "raw" ? "raw" : null })} />
         </div>
       )}
-      <div key={raw || (qa && !exact) ? `answer-${qa || selAnswer}` : "analysis"} className={cx("min-h-0 flex-1 space-y-6 p-4 md:p-5", scrollArea)}>
+      <div key={raw || (qa && !exact) ? `answer-${qa || selAnswer}` : "analysis"} className={cx("space-y-6 p-4 md:p-5", layout.body)}>
         {qa && !exact ? <AnswerView id={qa} /> : !selSeries || !selPoint || selAnswer === undefined ? (
           <p className="text-sm text-muted">No answers to this question in this range.</p>
         ) : raw ? (

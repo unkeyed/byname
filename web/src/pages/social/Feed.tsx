@@ -30,7 +30,7 @@ export function Feed({ settings: s }: { settings: SocialSettings }) {
   const sort = view.get("sort") === "engagement" ? "engagement" : "newest";
   const days = periods.find((days) => view.get("since") === `${days}d`);
   const since = days ? sinceDay(days, s.time_zone) : undefined;
-  const narrow = useMedia("(max-width: 389px)");
+  const narrow = useMedia("(max-width: 430px)");
   const typed = view.get("search");
   const search = useDebounced(typed.trim(), 250);
   const n = Number(view.get("page"));
@@ -131,7 +131,7 @@ export function Feed({ settings: s }: { settings: SocialSettings }) {
             <label className="relative min-w-0 flex-1 md:min-w-48">
               <Icon name="search" className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-faint" />
               <input value={typed} type="search" className={cx(inputClass, "pl-9 placeholder:text-sm")} aria-label="Search posts or authors"
-                placeholder={narrow ? "Search" : "Search posts or authors"} maxLength={200} onChange={(e) => view.set({ search: e.target.value, page: null })} />
+                placeholder={narrow ? "Search posts" : "Posts or authors"} maxLength={200} onChange={(e) => view.set({ search: e.target.value, page: null })} />
             </label>
             <Button size="sm" className={cx("md:hidden", filterCount > 0 && "text-accent")}
               aria-expanded={showFilters} aria-controls="social-filters" onClick={() => setShowFilters(!showFilters)}>

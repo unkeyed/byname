@@ -212,7 +212,7 @@ function ChangeResults({ changes, zone, interimDays, verdictDays }: { changes: C
       <div className="flex flex-wrap items-center gap-2 border-t border-line bg-header px-4 py-3">
         <label className="relative min-w-0 flex-[1_1_14rem] md:max-w-80">
           <Icon name="search" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-faint" />
-          <input type="search" aria-label="Search changes" placeholder="Find a page or change" value={search} onChange={(e) => view.set({ search: e.target.value })} className={cx(inputClass, "pl-9")} />
+          <input type="search" aria-label="Search changes" placeholder="Search changes" value={search} onChange={(e) => view.set({ search: e.target.value })} className={cx(inputClass, "pl-9")} />
         </label>
         <select aria-label="Change result" className={cx(selectClass, "max-md:w-full")} value={result} onChange={(e) => view.set({ result: e.target.value })}>
           {filters.map((item) => <option key={item.id} value={item.id}>{item.label} ({item.count})</option>)}

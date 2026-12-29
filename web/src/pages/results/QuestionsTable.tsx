@@ -196,7 +196,7 @@ export function QuestionToolbar({ groups, outcomes, sorts, columnSort, compact, 
     <div className={cx("flex flex-wrap items-center gap-2", compact ? "max-md:w-full md:max-w-[19rem]" : "px-3 py-3 md:px-4")}>
       <label className={cx("relative min-w-0 flex-1", compact ? "md:w-48 md:flex-none" : "md:min-w-48 md:max-w-72")}>
         <Icon name="search" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-faint" />
-        <input type="search" aria-label="Search questions" placeholder="Search questions" value={view.get("search")} onChange={(e) => view.set({ search: e.target.value })} className={cx(inputClass, "pl-9")} />
+        <input type="search" aria-label="Search questions" placeholder="Search questions" value={view.get("search")} onChange={(e) => view.set({ search: e.target.value })} className={cx(inputClass, "pl-9 max-[360px]:placeholder:text-sm")} />
       </label>
       {wide ? (
         <>

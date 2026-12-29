@@ -161,7 +161,7 @@ function TermsForm({ onDone }: { onDone: () => void }) {
           )}
         </div>
         <form onSubmit={add} className="flex gap-2">
-          <input aria-label="Add a term" placeholder="Add a term, such as a product name" value={draft} onChange={(e) => setDraft(e.target.value)} className={inputClass} />
+          <input aria-label="Add a term" placeholder="Product name" value={draft} onChange={(e) => setDraft(e.target.value)} className={inputClass} />
           <Button type="submit" disabled={!draft.trim()}>
             Add
           </Button>

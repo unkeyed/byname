@@ -141,7 +141,7 @@ export function PageURL({ url, setUrl, disabled, hint }: { url: string; setUrl: 
       <input
         className={inputClass} type="url" inputMode="url" autoCapitalize="none" spellCheck={false}
         required disabled={disabled} value={url} onChange={(e) => setUrl(e.target.value)}
-        placeholder="https://www.example.com/pricing" data-autofocus
+        placeholder="https://example.com/plans" data-autofocus
       />
     </Field>
   );

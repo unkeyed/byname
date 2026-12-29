@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type ComponentType, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type ComponentType, type FocusEvent, type ReactNode } from "react";
 import { ApiError } from "./api";
 import { absoluteTime, initials, relativeTime } from "./format";
 
@@ -126,7 +126,7 @@ export function Logo({ className = "text-2xl" }: { className?: string }) {
       <svg viewBox="0 0 36 36" className="size-[1.2em] fill-current text-accent" aria-hidden="true">
         <path d="M3 3h7v11l21-11v8L10 22v5l15-8v-1l7-4v9L10 35l-7-4Z" />
       </svg>
-      Byname
+      <span>Byname</span>
     </span>
   );
 }
@@ -234,7 +234,7 @@ export function CodeBlock({ code, label }: { code: string; label: string }) {
   return (
     <div className="rounded-surface border border-line bg-header">
       <div className="flex items-center justify-between gap-2 border-b border-line py-1 pr-1.5 pl-3 text-xs font-medium text-muted">
-        <span className="min-w-0 truncate">{label}</span>
+        <span className="min-w-0 [overflow-wrap:anywhere]">{label}</span>
         <CopyButton text={code} />
       </div>
       <pre className="min-w-0 flex-1 px-3 py-2.5 font-mono text-xs leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">
@@ -441,6 +441,19 @@ export function ErrorNote({ error, retry }: { error: unknown; retry?: () => void
   );
 }
 
+/** Native popovers dismiss on pointer input and Escape, but Tab can move
+ * focus behind one. Watch both the trigger and panel for focus leaving. */
+export function usePopover() {
+  const id = useId();
+  const ref = useRef<HTMLDivElement>(null);
+  const onBlur = ({ relatedTarget }: FocusEvent) => {
+    if (!(relatedTarget instanceof Element) || relatedTarget.getAttribute("popovertarget") === id) return;
+    const panel = ref.current;
+    if (panel?.matches(":popover-open") && !panel.contains(relatedTarget)) panel.hidePopover();
+  };
+  return { id, ref, onBlur };
+}
+
 /**
  * Opens and closes a native <dialog> as a modal, which traps focus and closes
  * on Escape. React focuses autoFocus elements before the dialog is shown, which
@@ -490,9 +503,9 @@ export function Dialog({ open, onClose, title, children, wide }: { open: boolean
       {opening > 0 && (
         <div key={opening} className="flex max-h-[calc(92dvh-1rem)] flex-col">
           <div className="flex shrink-0 items-center justify-between gap-4 border-b border-line py-2.5 pr-2.5 pl-4">
-            <h2 className="min-w-0 truncate text-base font-semibold">{title}</h2>
-            <Button variant="ghost" size="sm" onClick={onClose} aria-label="Close" icon>
-              <Icon name="x" />
+            <h2 className="min-w-0 text-base font-semibold text-pretty [overflow-wrap:anywhere]">{title}</h2>
+            <Button variant="ghost" size="sm" onClick={onClose} aria-label="Close" className="focus-visible:-outline-offset-2" icon>
+              <Icon name="x" className="size-5 md:size-4" />
             </Button>
           </div>
           <LoadBoundary className="flex min-h-0 flex-col">{children}</LoadBoundary>
@@ -594,7 +607,7 @@ export function ScrollX({ children, startAtEnd, label }: { children: ReactNode; 
   const nudge = "pointer-events-auto absolute top-1.5 hidden size-7 md:grid place-items-center rounded-full bg-surface text-muted shadow-floating transition-colors hover:text-fg";
   return (
     <div className="relative">
-      <div ref={ref} role="region" aria-label={label} tabIndex={0} className="relative overflow-x-auto overscroll-x-contain">
+      <div ref={ref} role="region" aria-label={label} tabIndex={0} style={{ scrollPaddingInlineStart: edge.sticky }} className="relative overflow-x-auto overscroll-x-contain">
         {children}
       </div>
       <div aria-hidden={!edge.left} className={cx("pointer-events-none absolute inset-y-0 w-8 bg-gradient-to-r from-surface transition-opacity", edge.left ? "opacity-100" : "opacity-0")} style={{ left: edge.sticky }}>

@@ -72,13 +72,13 @@ function AddLeftOut({ brand, labels }: { brand: string; labels: string[] }) {
     setTried(true);
     if (!missing) add.mutate();
   };
-  const slug = brand.toLowerCase().replace(/\s+/g, "");
+  const slug = /^[\w-]{1,14}$/.test(brand) ? brand.toLowerCase() : "";
   const hint = network === "youtube" ? "Channel name or link" : network === "bluesky" ? `${slug || "name"}.bsky.social` : `@${slug || "handle"} or a link`;
   return (
     <form onSubmit={submit} noValidate className="rounded-surface border border-line p-3">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_9rem_minmax(0,1fr)_auto] sm:items-end">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_9rem_minmax(0,1fr)_auto] lg:items-end">
         <Field label="Who">
-          <input className={inputClass} list="left-out-labels" value={label} maxLength={80} onChange={(e) => setLabel(e.target.value)} placeholder="Our accounts, or a teammate's name" />
+          <input className={inputClass} list="left-out-labels" value={label} maxLength={80} onChange={(e) => setLabel(e.target.value)} placeholder="Team or person" />
           <datalist id="left-out-labels">
             {[ours, ...labels.filter((l) => l !== ours)].map((l) => (
               <option key={l} value={l} />

@@ -180,7 +180,7 @@ function EditorBody({
       <form onSubmit={submit} noValidate className="space-y-5">
         {canEdit && history && current && (
           <Field label="Notes for this version" hint="Why the set changed, shown in the version history.">
-            <input className={inputClass} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Added three pricing questions" />
+            <input className={inputClass} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Added pricing questions" />
           </Field>
         )}
         {tried && rows.length === 0 && <FieldNote tone="error">Add at least one question.</FieldNote>}
@@ -303,7 +303,7 @@ function AddQuestions({
                       addOne();
                     }
                   }}
-                  placeholder="What's the best invoicing app for freelancers?"
+                  placeholder="Best app for invoices?"
                 />
               </Field>
             </div>
@@ -326,7 +326,7 @@ function AddQuestions({
                 placeholder={
                   mode === "csv"
                     ? 'group,text\nComparisons,"What\'s the best invoicing app for freelancers?"\nPricing,"Which invoicing apps have a free plan?"'
-                    : "What's the best invoicing app for freelancers?\nWhich invoicing apps have a free plan?"
+                    : "Best app for invoices?\nWhich invoicing apps have a free plan?"
                 }
               />
             </label>

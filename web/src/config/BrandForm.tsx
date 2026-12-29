@@ -11,12 +11,12 @@ const matchModes: { mode: MatchMode; title: string; detail: string }[] = [
   {
     mode: "whole_word",
     title: "Whole word, case-sensitive",
-    detail: "Matches your name and aliases exactly. “Northwind” must appear as a whole word with that capitalization.",
+    detail: "Matches your name and aliases exactly. “Unkey” must appear as a whole word with that capitalization.",
   },
   {
     mode: "self_anywhere",
     title: "Include partial matches",
-    detail: "Also counts your brand inside other words, ignoring case, as in “northwind-cli”. Competitors still use exact matches.",
+    detail: "Also counts your brand inside other words, ignoring case, as in “unkey-cli”. Competitors still use exact matches.",
   },
 ];
 
@@ -52,7 +52,7 @@ function BrandFormBody({ initial, retention, footer, onSaved, submitLabel }: { i
   const qc = useQueryClient();
 
   const nameError = name.trim().length < 2 || name.trim().length > 80 ? "Brand name must be 2 to 80 characters." : null;
-  const primaryParse = primary.trim() ? parseHost(primary) : { error: "Your primary domain is required, such as northwind.com." };
+  const primaryParse = primary.trim() ? parseHost(primary) : { error: "Your primary domain is required, such as unkey.com." };
   const othersParse = parseHosts(others);
   const aliasList = splitList(aliases);
   const common = useCommonWords(aliasList);
@@ -93,13 +93,13 @@ function BrandFormBody({ initial, retention, footer, onSaved, submitLabel }: { i
   const changed = () => save.isSuccess && save.reset();
 
   return (
-    <form onSubmit={submit} onChange={changed} noValidate className="space-y-6">
+    <form onSubmit={submit} onChange={changed} noValidate className="@container space-y-6">
       {!canEdit && <ReadOnlyNote />}
       <fieldset disabled={!canEdit} className="space-y-5">
         <div className="grid gap-5 sm:grid-cols-2">
           <div>
             <Field label="Brand name">
-              <input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} placeholder="Northwind" autoComplete="organization" aria-invalid={tried && !!nameError} />
+              <input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} placeholder="Unkey" autoComplete="organization" aria-invalid={tried && !!nameError} />
             </Field>
             <NoteSlot>{tried && nameError && <FieldNote tone="error">{nameError}</FieldNote>}</NoteSlot>
           </div>
@@ -110,7 +110,7 @@ function BrandFormBody({ initial, retention, footer, onSaved, submitLabel }: { i
                 value={primary}
                 onChange={(e) => setPrimary(e.target.value)}
                 onBlur={() => "host" in primaryParse && setPrimary(primaryParse.host)}
-                placeholder="northwind.com"
+                placeholder="unkey.com"
                 inputMode="url"
                 autoCapitalize="none"
                 spellCheck={false}
@@ -131,12 +131,12 @@ function BrandFormBody({ initial, retention, footer, onSaved, submitLabel }: { i
 
         <div>
           <Field label="Other names (optional)">
-            <input className={inputClass} value={aliases} onChange={(e) => setAliases(e.target.value)} placeholder="Northwind Cloud, NW Deploy" />
+            <input className={inputClass} value={aliases} onChange={(e) => setAliases(e.target.value)} placeholder="Unkey API, Unkey Auth" />
           </Field>
           {common.length > 0 ? (
             <FieldNote tone="warn">
               {common.map((c) => `“${c}”`).join(", ")} {common.length === 1 ? "is an everyday word" : "are everyday words"}. An answer that says “{common[0]} up the totals” would count
-              as naming you. Use a longer form, such as “{common[0]} by {name.trim() || "Northwind"}”, or remove it.
+              as naming you. Use a longer form, such as “{common[0]} by {name.trim() || "Unkey"}”, or remove it.
             </FieldNote>
           ) : (
             <FieldNote tone="info">Include short names or product names that count as a mention. Separate them with commas.</FieldNote>
@@ -150,7 +150,7 @@ function BrandFormBody({ initial, retention, footer, onSaved, submitLabel }: { i
           </p>
           <div>
             <Field label="Words that mean your brand" hint={!termsError && "Comma separated, saved lowercased."}>
-              <input className={inputClass} value={shownTerms} onChange={(e) => setTermsEdit({ text: e.target.value })} placeholder={defaultTerms.join(", ") || "northwind"} autoCapitalize="none" spellCheck={false} />
+              <input className={inputClass} value={shownTerms} onChange={(e) => setTermsEdit({ text: e.target.value })} placeholder={defaultTerms.join(", ") || "unkey"} autoCapitalize="none" spellCheck={false} />
             </Field>
             {termsError && <FieldNote tone="error">{termsError}</FieldNote>}
             {!following && (
@@ -190,7 +190,7 @@ function BrandFormBody({ initial, retention, footer, onSaved, submitLabel }: { i
               value={others}
               onChange={(e) => setOthers(e.target.value)}
               onBlur={() => "hosts" in othersParse && "host" in primaryParse && setOthers(otherHosts.join(", "))}
-              placeholder="northwind.dev"
+              placeholder="docs.example.com"
               autoCapitalize="none"
               spellCheck={false}
             />
@@ -204,7 +204,7 @@ function BrandFormBody({ initial, retention, footer, onSaved, submitLabel }: { i
           )}
         </div>
 
-        <div className="grid gap-5 sm:grid-cols-3">
+        <div className="grid gap-5 @md:grid-cols-2 @xl:grid-cols-3">
           <Field label="Market" hint="Used by apps that support location.">
             <select className={cx(selectClass, "w-full")} value={market} onChange={(e) => setMarket(e.target.value)}>
               {markets(market).map((m) => (
@@ -223,15 +223,17 @@ function BrandFormBody({ initial, retention, footer, onSaved, submitLabel }: { i
               ))}
             </select>
           </Field>
-          <Field label="Time zone" hint="Checks run on this clock.">
-            <select className={cx(selectClass, "w-full")} value={timeZone} onChange={(e) => setTimeZone(e.target.value)}>
-              {timeZones(timeZone).map((z) => (
-                <option key={z} value={z}>
-                  {z.replaceAll("_", " ")}
-                </option>
-              ))}
-            </select>
-          </Field>
+          <div className="@md:col-span-2 @xl:col-span-1">
+            <Field label="Time zone" hint="Checks run on this clock.">
+              <select className={cx(selectClass, "w-full")} value={timeZone} onChange={(e) => setTimeZone(e.target.value)}>
+                {timeZones(timeZone).map((z) => (
+                  <option key={z} value={z}>
+                    {z.replaceAll("_", " ")}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
         </div>
 
         {retention && (
