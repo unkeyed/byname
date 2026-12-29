@@ -12,6 +12,7 @@ test("normalRange needs at least 3 earlier checks and uses at most the latest 5"
   assert.equal(normalRange([0.4, null, 0.5]), null);
   assert.deepEqual(normalRange([0.2, null, 0.4, 0.6]), { low: 0.2, high: 0.6, checks: 3 });
   assert.deepEqual(normalRange([0.05, 0.99, 0.3, 0.4, 0.5, 0.45, 0.35]), { low: 0.3, high: 0.5, checks: 5 });
+  assert.equal(rangeLabel({ low: 0.031, high: 0.034, checks: 4 }), "3.1 to 3.4%");
   assert.equal(rangeLabel({ low: 0.31, high: 0.56, checks: 5 }), "31 to 56%");
   assert.equal(rangeLabel({ low: 0.501, high: 0.504, checks: 3 }), "50%");
 });

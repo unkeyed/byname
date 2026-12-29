@@ -90,7 +90,7 @@ export function normalRange(earlier: (number | null)[]): NormalBand | null {
 }
 
 export const rangeLabel = (b: NormalBand) =>
-  Math.round(b.low * 100) === Math.round(b.high * 100) ? pct(b.low) : `${Math.round(b.low * 100)} to ${pct(b.high)}`;
+  pct(b.low) === pct(b.high) ? pct(b.low) : `${pct(b.low).replace(/%$/, "")} to ${pct(b.high)}`;
 
 /** Which of count x positions get a label: every every-th one and the last, minus any regular one closer than every to the last, whose label would overlap it. */
 export function axisLabels(count: number, every: number): Set<number> {
