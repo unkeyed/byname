@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"regexp"
 	"strings"
 )
 
@@ -50,10 +49,6 @@ func gatewayRequest(_ RouteSpec, r Request) (apiRequest, error) {
 	}}, nil
 }
 
-// thinkBlock is the reasoning some models (Perplexity's sonar-reasoning
-// models among them) put ahead of the answer in the message content.
-var thinkBlock = regexp.MustCompile(`(?s)^\s*<think>.*?</think>`)
-
 // parseChatCompletion reads a chat completion. Citations come from the
 // message's url_citation annotations (OpenRouter and OpenAI's shape), then
 // Perplexity's search_results and the bare citations list some gateways
@@ -89,6 +84,14 @@ func parseChatCompletion(name string) func(raw []byte) Result {
 			return failed("%s: response has no choices", name)
 		}
 		msg := resp.Choices[0].Message
+		text := strings.TrimSpace(msg.Content)
+		for strings.HasPrefix(text, "<think>") {
+			_, rest, closed := strings.Cut(text, "</think>")
+			if !closed {
+				return failed("%s: incomplete reasoning block", name)
+			}
+			text = strings.TrimSpace(rest)
+		}
 		var urls []string
 		for _, a := range msg.Annotations {
 			if a.Type == "url_citation" {
@@ -100,7 +103,7 @@ func parseChatCompletion(name string) func(raw []byte) Result {
 		}
 		urls = append(urls, resp.Citations...)
 		return answered(Result{
-			Text:          strings.TrimSpace(thinkBlock.ReplaceAllString(msg.Content, "")),
+			Text:          text,
 			ReportedModel: resp.Model,
 			Citations:     citations(urls),
 		})

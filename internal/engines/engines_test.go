@@ -264,3 +264,19 @@ func TestDecodeEdgeCases(t *testing.T) {
 		})
 	}
 }
+
+func TestChatCompletionReasoning(t *testing.T) {
+	for _, tc := range []struct {
+		content, want string
+		status        Status
+	}{
+		{" <think>Contoso", "", StatusFailed},
+		{"<think>one</think> <think>two", "", StatusFailed},
+		{"<think>one</think> <think>two</think> Northwind", "Northwind", StatusOK},
+	} {
+		got := parseChatCompletion("gateway")([]byte(`{"choices":[{"message":{"content":"` + tc.content + `"}}]}`))
+		if got.Status != tc.status || got.Text != tc.want {
+			t.Errorf("%q: got %+v", tc.content, got)
+		}
+	}
+}
