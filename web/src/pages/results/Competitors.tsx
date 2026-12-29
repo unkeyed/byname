@@ -130,10 +130,6 @@ function ShareOfMentions({ data, scope, updating }: { data: Data; scope: string;
   );
 }
 
-/**
- * You first, then by name, so changing the date range never reorders the
- * rows under the reader; the rank is its own column.
- */
 /** A rate's step on the sequential ramp in index.css; 0 stays off the ramp so "never named" reads as empty. */
 const heatStep = (rate: number) => Math.min(12, Math.max(0, Math.round(rate * 12)));
 
@@ -145,8 +141,9 @@ function Heatmap({ data }: { data: Data }) {
   // You first, then by name, so changing the date range never reorders the rows under the reader. The ranking is in Share of mentions above.
   const rows = data.brands
     .filter((b) => b.mentions > 0 || b.kind === "self")
-    .slice(0, 12)
-    .sort((a, b) => Number(b.kind === "self") - Number(a.kind === "self") || a.name.localeCompare(b.name));
+    .sort((a, b) => Number(b.kind === "self") - Number(a.kind === "self"))
+    .slice(0, 12);
+  rows.sort((a, b) => Number(b.kind === "self") - Number(a.kind === "self") || a.name.localeCompare(b.name));
   if (data.columns.length === 0) return null;
   return (
     <Card>
