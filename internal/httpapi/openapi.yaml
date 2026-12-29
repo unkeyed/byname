@@ -359,7 +359,8 @@ paths:
       operationId: putSettings
       summary: Replace the settings and your own brand.
       description: >-
-        Send every field as GET returns them, leaving out the schedule's state.
+        Send the fields returned by GET except the schedule's state. Omitting
+        samples defaults it to 1.
         spend_cap_month_usd and raw_retention_days take null for none. A
         schedule change moves the next check to the next scheduled time and
         never makes a check due at once.
@@ -6102,7 +6103,7 @@ components:
     Settings:
       type: object
       description: Your brand, market, schedule, spend caps and call limits.
-      required: [brand, match_mode, market, language, time_zone, check_every_days, check_time, spend_cap_run_usd, spend_cap_month_usd, concurrency, retries, timeout_s, samples, raw_retention_days]
+      required: [brand, match_mode, market, language, time_zone, check_every_days, check_time, spend_cap_run_usd, spend_cap_month_usd, concurrency, retries, timeout_s, raw_retention_days]
       properties:
         brand:
           $ref: "#/components/schemas/SelfBrand"
@@ -6165,7 +6166,7 @@ components:
       allOf:
         - $ref: "#/components/schemas/Settings"
         - type: object
-          required: [checks_paused, next_check_at, last_check_at, last_check, next_check, updated_at, onboarded_at, branded_terms, branded_terms_default]
+          required: [samples, checks_paused, next_check_at, last_check_at, last_check, next_check, updated_at, onboarded_at, branded_terms, branded_terms_default]
           properties:
             checks_paused:
               type: boolean
